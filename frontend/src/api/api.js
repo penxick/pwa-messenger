@@ -1,11 +1,13 @@
 
+import { sessionSignal, endSession } from './session.js';
+
 const API_BASE_URL = "";
 
 // Максимальное время ожидания ответа сервера
 const REQUEST_TIMEOUT = 25000;
 
 // Выполнение запросов с JWT-токеном
-export function authFetch(url, options = {}) {
+export async function authFetch(url, options = {}) {
   const token = localStorage.getItem("authToken");
   const headers = {
     ...(options.headers || {}),
@@ -15,10 +17,15 @@ export function authFetch(url, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  return fetch(url, {
+  const signal = AbortSignal.any([sessionSignal(), ...(options.signal ? [options.signal] : [])]);
+  const response = await fetch(url, {
     ...options,
     headers,
+    signal,
   });
+  if (signal.aborted || token !== localStorage.getItem('authToken')) throw new DOMException('Session changed', 'AbortError');
+  if (response.status === 401 && token) endSession();
+  return response;
 }
 
 // Общая функция API-запросов

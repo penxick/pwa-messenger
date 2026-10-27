@@ -62,7 +62,8 @@ public class UserController {
     @GetMapping("/public/{publicId}")
     public UserResponse getUserByPublicId(@PathVariable String publicId) {
         User user = userService.getUserByPublicId(publicId);
-        return toResponse(user);
+        return new UserResponse(user.getId(), user.getPublicId(), user.getUsername(),
+                null, user.getCreatedAt(), user.getAvatarUrl());
     }
 
     // Подсказки новых пользователей по префиксу publicId, без email и других приватных полей.

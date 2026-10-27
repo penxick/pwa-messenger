@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { loginUser } from "../api/api";
+import { startSession } from "../api/session";
 
 function LoginPage() {
   const [publicId, setPublicId] = useState("");
@@ -27,8 +28,7 @@ function LoginPage() {
         password,
       });
 
-      localStorage.setItem("authToken", token);
-      localStorage.setItem("user", JSON.stringify(user));
+      startSession(user, token);
 
       navigate("/chats", { replace: true });
     } catch (err) {

@@ -7,6 +7,8 @@ import ChatThemePage from "./ChatThemePage";
 import ChatPage from "./ChatPage";
 import BottomNav from "../components/ui/BottomNav";
 import PushSettings from "../components/ui/PushSettings";
+import { endSession } from '../api/session';
+import { disablePush } from '../api/push';
 
 function getSavedThemeSettings() {
   try {
@@ -249,10 +251,10 @@ function SettingsPage() {
     });
   }, [chatList, chatSearch]);
 
-  function handleLogout() {
-    localStorage.removeItem("user");
-    localStorage.removeItem("authToken");
-    navigate("/login");
+  async function handleLogout() {
+    try { await disablePush(); }
+    catch { /* Local logout must also work offline; browser unsubscribe is attempted in finally. */ }
+    finally { endSession(); navigate("/login", { replace: true }); }
   }
 
   const username = profile?.username || storedUser?.username || "Пользователь";

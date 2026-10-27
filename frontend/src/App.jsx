@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import { subscribeSession, sessionSnapshot } from './api/session';
 import { useLocation } from "react-router-dom";
 import { authFetch } from "./api/api";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
@@ -74,6 +75,30 @@ function PersistentSections() {
   );
 }
 
+function SessionContent() {
+  const token = useSyncExternalStore(subscribeSession, sessionSnapshot);
+  const { pathname } = useLocation();
+  const isPublic = ['/', '/login', '/register', '/verify-email'].includes(pathname);
+  if (!token && !isPublic) return <Navigate to="/login" replace />;
+  return <div key={token || 'anonymous'}>
+    <PresenceHeartbeat />
+    <PersistentSections />
+    <Routes>
+      <Route path="/" element={<Navigate to="/login" replace />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/chats" element={null} />
+      <Route path="/settings" element={null} />
+      <Route path="/chats/:chatId" element={<ChatPage />} />
+      <Route path="/profile" element={<ProfilePage />} />
+      <Route path="/theme" element={<ThemePage />} />
+      <Route path="/chat-theme" element={<ChatThemePage />} />
+      <Route path="/users/:userId" element={<UserProfilePage />} />
+    </Routes>
+  </div>;
+}
+
 function App() {
   useEffect(() => {
     const oldHtmlOverflow = document.documentElement.style.overflow;
@@ -84,21 +109,7 @@ function App() {
   }, []);
   return (
     <BrowserRouter>
-      <PresenceHeartbeat />
-      <PersistentSections />
-      <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/verify-email" element={<VerifyEmailPage />} />
-        <Route path="/chats" element={null} />
-        <Route path="/settings" element={null} />
-        <Route path="/chats/:chatId" element={<ChatPage />} />
-        <Route path="/profile" element={<ProfilePage />} />
-        <Route path="/theme" element={<ThemePage />} />
-        <Route path="/chat-theme" element={<ChatThemePage />} />
-        <Route path="/users/:userId" element={<UserProfilePage />} />
-      </Routes>
+      <SessionContent />
     </BrowserRouter>
   );
 }

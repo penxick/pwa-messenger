@@ -48,9 +48,8 @@ export async function disablePush() {
   const reg = await navigator.serviceWorker.getRegistration('/');
   const sub = await reg?.pushManager.getSubscription();
   if (!sub) return;
-  await api('/unsubscribe', {
+  try { await api('/unsubscribe', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ endpoint: sub.endpoint })
-  });
-  await sub.unsubscribe();
+    body: JSON.stringify({ endpoint: sub.endpoint }), signal: AbortSignal.timeout(5000)
+  }); } finally { await sub.unsubscribe(); }
 }
