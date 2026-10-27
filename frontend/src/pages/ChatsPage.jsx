@@ -159,7 +159,6 @@ function ChatsPage({ isActive = true }) {
             cacheChats(user.id, data);
             if (snapshot !== latestChatsRef.current) {
               latestChatsRef.current = snapshot;
-              cacheChats(user.id, data);
               setChats(data);
             }
             setError("");

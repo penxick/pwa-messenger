@@ -131,7 +131,7 @@ function useDesktopLayout() {
   return desktop;
 }
 
-function SettingsPage() {
+function SettingsPage({ isActive = true }) {
   const navigate = useNavigate();
   const desktop = useDesktopLayout();
   const [chatList, setChatList] = useState([]);
@@ -185,6 +185,7 @@ function SettingsPage() {
   const userId = storedUser?.id;
 
   useEffect(() => {
+    if (!isActive) return;
     if (!userId) {
       navigate("/login");
       return;
@@ -213,10 +214,10 @@ function SettingsPage() {
       active = false;
       controller.abort();
     };
-  }, [userId, navigate]);
+  }, [userId, navigate, isActive]);
 
   useEffect(() => {
-    if (!desktop || !userId) return;
+    if (!isActive || !desktop || !userId) return;
     const controller = new AbortController();
     let active = true;
     getUserChats(userId, { signal: controller.signal })
@@ -239,7 +240,7 @@ function SettingsPage() {
       active = false;
       controller.abort();
     };
-  }, [desktop, userId]);
+  }, [desktop, userId, isActive]);
 
   const filteredChatList = useMemo(() => {
     const words = chatSearch.trim().toLocaleLowerCase();
@@ -461,7 +462,7 @@ function SettingsPage() {
           {chatError && <p style={{ margin: 16, color: "#ff5b5b" }}>{chatError}</p>}
           {selectedChatId ? (
             <div className="settings-embedded-chat" style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
-              <ChatPage embedded embeddedChatId={selectedChatId} />
+              <ChatPage key={selectedChatId} embedded embeddedChatId={selectedChatId} isActive={isActive} />
             </div>
           ) : (
             <div style={{ flex: 1, display: "grid", placeItems: "center", color: palette.muted }}>

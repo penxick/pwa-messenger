@@ -40,7 +40,7 @@ public class ChatController {
     public MessageResponse sendMessage(@RequestBody SendMessageRequest request) {
         currentUser.require(request.getSenderId());
         MessageResponse result = chatService.sendMessage(request);
-        push.notifyChat(request.getChatId(), request.getSenderId(), result.getSender().getUsername(), request.getText());
+        notifySafely(request.getChatId(), request.getSenderId(), result.getSender().getUsername(), request.getText());
         return result;
     }
 
@@ -50,7 +50,7 @@ public class ChatController {
                                             @RequestParam("file") MultipartFile file) {
         currentUser.require(senderId);
         MessageResponse result = chatService.uploadAttachment(chatId, senderId, file);
-        push.notifyChat(chatId, senderId, result.getSender().getUsername(), "📎 " + (file.getOriginalFilename() == null ? "Вложение" : file.getOriginalFilename()));
+        notifySafely(chatId, senderId, result.getSender().getUsername(), "📎 " + (file.getOriginalFilename() == null ? "Вложение" : file.getOriginalFilename()));
         return result;
     }
 
@@ -68,8 +68,14 @@ public class ChatController {
 
     @GetMapping("/{chatId}/messages")
     public List<MessageResponse> getChatMessages(@PathVariable long chatId) {
-        chatService.requireChatMembership(chatId, currentUser.id());
         return chatService.getChatMessages(chatId, currentUser.id());
+    }
+
+    private void notifySafely(long chatId, long senderId, String name, String text) {
+        try { push.notifyChat(chatId, senderId, name, text); }
+        catch (RuntimeException failure) {
+            org.slf4j.LoggerFactory.getLogger(ChatController.class).warn("Push scheduling failed after message commit");
+        }
     }
 
     @PostMapping("/{chatId}/read/{messageId}")

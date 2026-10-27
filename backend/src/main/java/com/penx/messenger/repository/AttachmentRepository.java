@@ -10,5 +10,6 @@ import java.util.Optional;
 
 public interface AttachmentRepository extends JpaRepository<Attachment, Long> {
     List<Attachment> findByMessageId(long messageId);
+    List<Attachment> findByMessageIdIn(java.util.Collection<Long> messageIds);
     Optional<Attachment> findByStoredName(String storedName);
 }

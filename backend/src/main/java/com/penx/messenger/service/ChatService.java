@@ -39,6 +39,10 @@ import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.ArrayList;
+import jakarta.persistence.LockModeType;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -82,6 +86,7 @@ public class ChatService {
     }
 
     // Открывает личный чат между текущим пользователем и найденным пользователем по publicId.
+    @Transactional
     public ChatResponse openPrivateChat(OpenPrivateChatRequest request) {
         if (request.getCurrentUserId() <= 0) {
             throw new BadRequestException("currentUserId обязателен");
@@ -106,6 +111,9 @@ public class ChatService {
             throw new BadRequestException("Нельзя открыть личный чат с самим собой");
         }
 
+        // Serialize pair creation without changing the existing schema. Consistent order avoids deadlocks.
+        entityManager.lock(currentUserId < targetUserId ? currentUser : targetUser, LockModeType.PESSIMISTIC_WRITE);
+        entityManager.lock(currentUserId < targetUserId ? targetUser : currentUser, LockModeType.PESSIMISTIC_WRITE);
         Optional<Chat> existingChat = findExistingPrivateChat(currentUserId, targetUserId);
 
         Chat chat = existingChat.orElseGet(() -> createPrivateChat(currentUser, targetUser));
@@ -114,6 +122,7 @@ public class ChatService {
     }
 
     // Отправляет текстовое сообщение в чат.
+    @Transactional
     public MessageResponse sendMessage(SendMessageRequest request) {
         if (request.getChatId() == null) {
             throw new BadRequestException("chatId обязателен");
@@ -129,6 +138,7 @@ public class ChatService {
 
         Chat chat = chatRepository.findById(request.getChatId())
                 .orElseThrow(() -> new BadRequestException("Чат не найден"));
+        entityManager.lock(chat, LockModeType.PESSIMISTIC_WRITE);
 
         User sender = userRepository.findById(request.getSenderId())
                 .orElseThrow(() -> new UserNotFoundException("Отправитель не найден"));
@@ -155,6 +165,7 @@ public class ChatService {
     }
 
     // Загружает вложение и создаёт сообщение с ним.
+    @Transactional
     public MessageResponse uploadAttachment(Long chatId, Long senderId, MultipartFile file) {
         if (chatId == null) {
             throw new BadRequestException("chatId обязателен");
@@ -179,6 +190,7 @@ public class ChatService {
 
         Chat chat = chatRepository.findById(chatId)
                 .orElseThrow(() -> new BadRequestException("Чат не найден"));
+        entityManager.lock(chat, LockModeType.PESSIMISTIC_WRITE);
 
         User sender = userRepository.findById(senderId)
                 .orElseThrow(() -> new UserNotFoundException("Отправитель не найден"));
@@ -212,6 +224,16 @@ public class ChatService {
         } catch (Exception e) {
             throw new RuntimeException("Не удалось зашифровать и сохранить файл", e);
         }
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+            new org.springframework.transaction.support.TransactionSynchronization() {
+                @Override public void afterCompletion(int status) {
+                    if (status == STATUS_ROLLED_BACK) {
+                        try { Files.deleteIfExists(targetPath); }
+                        catch (IOException e) { org.slf4j.LoggerFactory.getLogger(ChatService.class).warn("Attachment rollback cleanup failed"); }
+                    }
+                }
+            });
 
         AttachmentType attachmentType = detectAttachmentType(contentType);
 
@@ -288,19 +310,21 @@ public class ChatService {
     // For everyone: delete the database conversation transactionally, then remove attachment bytes.
     @org.springframework.transaction.annotation.Transactional
     public void deleteChat(long chatId, long userId, boolean forEveryone) {
+        Chat lockedChat = entityManager.find(Chat.class, chatId, LockModeType.PESSIMISTIC_WRITE);
+        if (lockedChat == null) throw new BadRequestException("Чат не найден");
         List<ChatMember> chatMembers = chatMemberRepository.findByChatId(chatId);
         ChatMember requester = chatMembers.stream()
                 .filter(m -> requireUserId(m.getUser()) == userId)
                 .findFirst()
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Нет доступа к чату"));
-        List<Message> history = messageRepository.findByChatIdOrderByCreatedAtAsc(chatId);
         if (!forEveryone) {
-            long newest = history.stream().mapToLong(Message::getId).max().orElse(0L);
+            long newest = messageRepository.findTopByChatIdOrderByIdDesc(chatId).map(Message::getId).orElse(0L);
             requester.setClearedThroughMessageId(newest);
             requester.setPinnedAt(null);
             chatMemberRepository.save(requester);
             return;
         }
+        List<Message> history = messageRepository.findByChatIdOrderByCreatedAtAsc(chatId);
         List<String> filenames = new java.util.ArrayList<>();
         for (Message message : history) {
             List<Attachment> files = attachmentRepository.findByMessageId(message.getId());
@@ -341,35 +365,53 @@ public class ChatService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<MessageResponse> getChatMessages(long chatId, long userId) {
-        ChatMember member = chatMemberRepository.findByChatId(chatId).stream()
+        List<ChatMember> members = chatMemberRepository.findByChatId(chatId);
+        ChatMember member = members.stream()
                 .filter(m -> requireUserId(m.getUser()) == userId)
                 .findFirst()
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Нет доступа к чату"));
-        Long cleared = member.getClearedThroughMessageId();
-        return getChatMessages(chatId).stream()
-                .filter(message -> cleared == null || message.getId() > cleared)
-                .toList();
+        long cleared = member.getClearedThroughMessageId() == null ? 0 : member.getClearedThroughMessageId();
+        return toMessageResponses(messageRepository.findByChatIdAndIdGreaterThanOrderByIdAsc(chatId, cleared), members);
+    }
+
+    private List<MessageResponse> toMessageResponses(List<Message> messages, List<ChatMember> members) {
+        if (messages.isEmpty()) return List.of();
+        Map<Long, List<Attachment>> attachments = attachmentRepository.findByMessageIdIn(
+            messages.stream().map(Message::getId).toList()).stream()
+            .collect(Collectors.groupingBy(a -> a.getMessage().getId()));
+        return messages.stream().map(m -> toMessageResponse(m, members,
+            attachments.getOrDefault(m.getId(), List.of()).stream().map(this::toAttachmentResponse).toList())).toList();
     }
 
     // Возвращает список всех чатов пользователя.
+    @Transactional(readOnly = true)
     public List<UserChatResponse> getUserChats(long userId) {
         User currentUser = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException("Пользователь не найден"));
 
         List<ChatMember> memberships = chatMemberRepository.findByUserId(requireUserId(currentUser));
+        if (memberships.isEmpty()) return List.of();
+        List<Long> ids = memberships.stream().map(m -> m.getChat().getId()).toList();
+        Map<Long, List<ChatMember>> membersByChat = chatMemberRepository.findByChatIdIn(ids).stream()
+            .collect(Collectors.groupingBy(m -> m.getChat().getId()));
+        Map<Long, Message> latest = messageRepository.findLatestForChats(ids).stream()
+            .collect(Collectors.toMap(m -> m.getChat().getId(), m -> m));
+        Map<Long, Long> unread = messageRepository.countUnread(userId).stream()
+            .collect(Collectors.toMap(MessageRepository.UnreadCount::getChatId, MessageRepository.UnreadCount::getTotal));
 
         // Oldest pin stays first. Unpinned dialogs are ordered by newest message ID.
         return memberships.stream()
                 // Do not expose a conversation to either participant until the first message exists.
                 // Also keep the existing per-user "delete only for me" visibility rule.
-                .filter(member -> messageRepository
-                    .findTopByChatIdOrderByIdDesc(requireChatId(member.getChat()))
-                    .map(last -> member.getClearedThroughMessageId() == null
-                        || last.getId() > member.getClearedThroughMessageId())
-                    .orElse(false))
+                .filter(member -> {
+                    Message last = latest.get(member.getChat().getId());
+                    return last != null && (member.getClearedThroughMessageId() == null || last.getId() > member.getClearedThroughMessageId());
+                })
                 .map(member -> new java.util.AbstractMap.SimpleEntry<>(
-                    member, toUserChatResponse(member.getChat(), requireUserId(currentUser))))
+                    member, toUserChatResponse(member.getChat(), userId, membersByChat.get(member.getChat().getId()),
+                        latest.get(member.getChat().getId()), unread.getOrDefault(member.getChat().getId(), 0L))))
                 .sorted((a, b) -> {
                     LocalDateTime ap = a.getKey().getPinnedAt();
                     LocalDateTime bp = b.getKey().getPinnedAt();
@@ -399,9 +441,7 @@ public class ChatService {
     // Cursor is per recipient, not a global 'message read' switch.
     @org.springframework.transaction.annotation.Transactional
     public void markRead(long chatId, long userId, long messageId) {
-        ChatMember member = chatMemberRepository.findByChatId(chatId).stream()
-                .filter(m -> requireUserId(m.getUser()) == userId)
-                .findFirst()
+        ChatMember member = chatMemberRepository.findLockedMember(chatId, userId)
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Нет доступа к чату"));
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new BadRequestException("Сообщение не найдено"));
@@ -415,9 +455,8 @@ public class ChatService {
 
     @org.springframework.transaction.annotation.Transactional
     public void setPinned(long chatId, long userId, boolean pinned) {
-        ChatMember member = chatMemberRepository.findByChatId(chatId).stream()
-                .filter(m -> requireUserId(m.getUser()) == userId)
-                .findFirst()
+        entityManager.find(User.class, userId, LockModeType.PESSIMISTIC_WRITE);
+        ChatMember member = chatMemberRepository.findLockedMember(chatId, userId)
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Нет доступа к чату"));
         if (pinned && member.getPinnedAt() == null) {
             long count = chatMemberRepository.findByUserId(userId).stream()
@@ -432,9 +471,7 @@ public class ChatService {
 
     @org.springframework.transaction.annotation.Transactional
     public void setNotificationsMuted(long chatId, long userId, boolean muted) {
-        ChatMember member = chatMemberRepository.findByChatId(chatId).stream()
-                .filter(m -> requireUserId(m.getUser()) == userId)
-                .findFirst()
+        ChatMember member = chatMemberRepository.findLockedMember(chatId, userId)
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Нет доступа к чату"));
         member.setNotificationsMuted(muted);
         chatMemberRepository.save(member);
@@ -442,26 +479,7 @@ public class ChatService {
 
     // Ищет уже существующий личный чат между двумя пользователями.
     private Optional<Chat> findExistingPrivateChat(long firstUserId, long secondUserId) {
-        List<ChatMember> firstUserMemberships =
-                chatMemberRepository.findByUserIdAndChatType(firstUserId, ChatType.PRIVATE);
-
-        for (ChatMember membership : firstUserMemberships) {
-            long chatId = requireChatId(membership.getChat());
-
-            List<ChatMember> chatMembers = chatMemberRepository.findByChatId(chatId);
-
-            if (chatMembers.size() == 2) {
-                Set<Long> userIds = chatMembers.stream()
-                        .map(member -> requireUserId(member.getUser()))
-                        .collect(Collectors.toSet());
-
-                if (userIds.contains(firstUserId) && userIds.contains(secondUserId)) {
-                    return Optional.of(membership.getChat());
-                }
-            }
-        }
-
-        return Optional.empty();
+        return chatMemberRepository.findPrivatePair(firstUserId, secondUserId).stream().findFirst();
     }
 
     // Создаёт новый личный чат между двумя пользователями.
@@ -511,11 +529,14 @@ public class ChatService {
     }
 
     private MessageResponse toMessageResponse(Message message, List<ChatMember> members) {
-        long chatId = requireChatId(message.getChat());
-
         List<AttachmentResponse> attachments = attachmentRepository.findByMessageId(message.getId()).stream()
                 .map(this::toAttachmentResponse)
                 .toList();
+        return toMessageResponse(message, members, attachments);
+    }
+
+    private MessageResponse toMessageResponse(Message message, List<ChatMember> members, List<AttachmentResponse> attachments) {
+        long chatId = requireChatId(message.getChat());
 
         MessageResponse response = new MessageResponse(
                 message.getId(),
@@ -547,6 +568,15 @@ public class ChatService {
     // Преобразует чат в DTO для списка чатов пользователя.
     private UserChatResponse toUserChatResponse(Chat chat, long currentUserId) {
         List<ChatMember> members = chatMemberRepository.findByChatId(requireChatId(chat));
+        ChatMember mine = members.stream().filter(m -> m.getUser().getId() == currentUserId).findFirst().orElseThrow();
+        long readThrough = Math.max(mine.getLastReadMessageId() == null ? 0 : mine.getLastReadMessageId(),
+            mine.getClearedThroughMessageId() == null ? 0 : mine.getClearedThroughMessageId());
+        long unread = entityManager.createQuery("select count(m) from Message m where m.chat.id = :chat and m.sender.id <> :user and m.id > :cursor", Long.class)
+            .setParameter("chat", chat.getId()).setParameter("user", currentUserId).setParameter("cursor", readThrough).getSingleResult();
+        return toUserChatResponse(chat, currentUserId, members, messageRepository.findTopByChatIdOrderByIdDesc(chat.getId()).orElse(null), unread);
+    }
+
+    private UserChatResponse toUserChatResponse(Chat chat, long currentUserId, List<ChatMember> members, Message last, long unread) {
 
         User otherUser = members.stream()
                 .map(ChatMember::getUser)
@@ -562,21 +592,8 @@ public class ChatService {
                 .findFirst().orElse(null);
         result.setPinned(mine != null && mine.getPinnedAt() != null);
         result.setNotificationsMuted(mine != null && mine.isNotificationsMuted());
-        if (mine != null) {
-            long readThrough = Math.max(
-                mine.getLastReadMessageId() == null ? 0L : mine.getLastReadMessageId(),
-                mine.getClearedThroughMessageId() == null ? 0L : mine.getClearedThroughMessageId()
-            );
-            long unread = entityManager.createQuery(
-                "select count(m) from Message m where m.chat.id = :chatId " +
-                "and m.sender.id <> :userId and m.id > :readThrough", Long.class)
-                .setParameter("chatId", requireChatId(chat))
-                .setParameter("userId", currentUserId)
-                .setParameter("readThrough", readThrough)
-                .getSingleResult();
-            result.setUnreadCount(unread);
-        }
-        messageRepository.findTopByChatIdOrderByIdDesc(requireChatId(chat)).ifPresent(last -> {
+        result.setUnreadCount(unread);
+        if (last != null) {
             result.setLastMessageId(last.getId());
             result.setLastMessageSenderId(requireUserId(last.getSender()));
             result.setLastMessageAt(last.getCreatedAt());
@@ -585,7 +602,7 @@ public class ChatService {
             result.setLastMessageRead(members.stream()
                 .filter(m -> requireUserId(m.getUser()) != requireUserId(last.getSender()))
                 .anyMatch(m -> m.getLastReadMessageId() != null && m.getLastReadMessageId() >= last.getId()));
-        });
+        }
         return result;
     }
 

@@ -175,7 +175,7 @@ function StopIcon({ color = "#ffffff", size = 14 }) {
   );
 }
 
-function ChatPage({ embedded = false, embeddedChatId = null }) {
+function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) {
   const { chatId: routeChatId } = useParams();
   const chatId = embeddedChatId ?? routeChatId;
   const navigate = useNavigate();
@@ -327,6 +327,7 @@ function ChatPage({ embedded = false, embeddedChatId = null }) {
   }, [chatId, userId, isNearBottom, scrollToBottom]);
 
   useEffect(() => {
+    if (!isActive) return;
     if (!userId) {
       navigate("/login");
       return;
@@ -393,7 +394,7 @@ function ChatPage({ embedded = false, embeddedChatId = null }) {
       }
       stopMediaTracks();
     };
-  }, [chatId, userId, navigate, loadMessages, stopMediaTracks]);
+  }, [chatId, userId, navigate, loadMessages, stopMediaTracks, isActive]);
 
   async function handleSend() {
     const messageText = text.trim();
@@ -527,7 +528,7 @@ function ChatPage({ embedded = false, embeddedChatId = null }) {
 
   // Mark read only when the conversation is actually visible on this device.
   useEffect(() => {
-    if (!chatId || !userId) return;
+    if (!isActive || !chatId || !userId) return;
     const markVisible = () => {
       if (document.visibilityState !== "visible") return;
       // Embedded chat must not mark read while its parent view is hidden.
@@ -545,11 +546,11 @@ function ChatPage({ embedded = false, embeddedChatId = null }) {
       document.removeEventListener("visibilitychange", markVisible);
       window.removeEventListener("focus", markVisible);
     };
-  }, [messages, chatId, userId]);
+  }, [messages, chatId, userId, isActive]);
 
   const otherUserId = chatInfo?.otherUser?.id;
   useEffect(() => {
-    if (!otherUserId) return;
+    if (!isActive || !otherUserId) return;
     let active = true;
     const controller = new AbortController();
     async function refreshPresence() {
@@ -573,7 +574,7 @@ function ChatPage({ embedded = false, embeddedChatId = null }) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refreshPresence);
     };
-  }, [otherUserId]);
+  }, [otherUserId, isActive]);
 
   const otherUser = chatInfo?.otherUser || null;
   const avatarLetter = otherUser?.username?.charAt(0)?.toUpperCase() || "U";
