@@ -109,7 +109,7 @@ const PRESET_BACKGROUNDS = [
   },
 ];
 
-function ChatThemePage() {
+function ChatThemePage({ embedded = false, onBack }) {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
 
@@ -134,6 +134,7 @@ function ChatThemePage() {
   const saveChatTheme = (theme) => {
     setSelectedChatTheme(theme);
     localStorage.setItem("chatTheme", JSON.stringify(theme));
+    window.dispatchEvent(new Event("penx-chat-theme-change"));
     alert("Тема чата сохранена");
   };
 
@@ -158,7 +159,8 @@ function ChatThemePage() {
   return (
     <div
       style={{
-        minHeight: "100vh",
+        height: embedded ? "100%" : "100dvh",
+        minHeight: embedded ? 0 : "100dvh",
         background: palette.pageBg,
         display: "flex",
         justifyContent: "center",
@@ -167,12 +169,14 @@ function ChatThemePage() {
       <div
         style={{
           width: "100%",
-          maxWidth: 390,
-          minHeight: "100vh",
+          maxWidth: embedded ? "none" : 390,
+          height: embedded ? "100%" : "100dvh",
+          minHeight: embedded ? 0 : "100dvh",
           background: palette.pageBg,
           color: palette.text,
-          borderRadius: 32,
-          overflow: "hidden",
+          borderRadius: embedded ? 0 : 32,
+          overflowY: "auto",
+          overflowX: "hidden",
           boxSizing: "border-box",
           border: `1px solid ${palette.border}`,
         }}
@@ -187,7 +191,7 @@ function ChatThemePage() {
           }}
         >
           <button
-            onClick={() => navigate("/settings")}
+            onClick={() => embedded ? onBack?.() : navigate("/settings")}
             style={{
               background: "transparent",
               border: "none",

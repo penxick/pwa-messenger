@@ -35,6 +35,30 @@ public class ChatMember {
     @Column(nullable = false)
     private LocalDateTime joinedAt;
 
+    // Per-user read cursor and fixed pin position.
+    @Column(name = "last_read_message_id")
+    private Long lastReadMessageId;
+
+    @Column(name = "cleared_through_message_id")
+    private Long clearedThroughMessageId;
+
+    public Long getClearedThroughMessageId() { return clearedThroughMessageId; }
+    public void setClearedThroughMessageId(Long value) { clearedThroughMessageId = value; }
+
+    @Column(name = "notifications_muted", nullable = false)
+    private boolean notificationsMuted = false;
+
+    public boolean isNotificationsMuted() { return notificationsMuted; }
+    public void setNotificationsMuted(boolean muted) { this.notificationsMuted = muted; }
+
+    @Column(name = "pinned_at")
+    private LocalDateTime pinnedAt;
+
+    public Long getLastReadMessageId() { return lastReadMessageId; }
+    public void setLastReadMessageId(Long value) { lastReadMessageId = value; }
+    public LocalDateTime getPinnedAt() { return pinnedAt; }
+    public void setPinnedAt(LocalDateTime value) { pinnedAt = value; }
+
     public ChatMember() {
     }
 

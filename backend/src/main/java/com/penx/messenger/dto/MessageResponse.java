@@ -4,6 +4,7 @@ package com.penx.messenger.dto;
 import com.penx.messenger.enums.MessageType;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 public class MessageResponse {
 
@@ -13,18 +14,25 @@ public class MessageResponse {
     private MessageType type;
     private String text;
     private LocalDateTime createdAt;
+    private List<AttachmentResponse> attachments;
+    private boolean readByRecipient;
 
     public MessageResponse() {
     }
 
-    public MessageResponse(Long id, Long chatId, UserResponse sender, MessageType type, String text, LocalDateTime createdAt) {
+    public MessageResponse(Long id, Long chatId, UserResponse sender, MessageType type,
+                           String text, LocalDateTime createdAt, List<AttachmentResponse> attachments) {
         this.id = id;
         this.chatId = chatId;
         this.sender = sender;
         this.type = type;
         this.text = text;
         this.createdAt = createdAt;
+        this.attachments = attachments;
     }
+
+    public boolean isReadByRecipient() { return readByRecipient; }
+    public void setReadByRecipient(boolean value) { readByRecipient = value; }
 
     public Long getId() {
         return id;
@@ -50,6 +58,10 @@ public class MessageResponse {
         return createdAt;
     }
 
+    public List<AttachmentResponse> getAttachments() {
+        return attachments;
+    }
+
     public void setId(Long id) {
         this.id = id;
     }
@@ -72,5 +84,9 @@ public class MessageResponse {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public void setAttachments(List<AttachmentResponse> attachments) {
+        this.attachments = attachments;
     }
 }

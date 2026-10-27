@@ -1,3 +1,4 @@
+import { authFetch } from "../api/api";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -84,34 +85,37 @@ function UserProfilePage() {
   }, [palette]);
 
   useEffect(() => {
-    loadPublicProfile();
-  }, [userId]);
+    const controller = new AbortController();
+    let active = true;
 
-  async function loadPublicProfile() {
-    try {
-      setLoading(true);
-      setError("");
-
-      const response = await fetch(`http://localhost:8080/api/users/${userId}/public-profile`);
-
-      let data = null;
+    async function fetchPublicProfile() {
       try {
-        data = await response.json();
-      } catch {
-        data = null;
+        const response = await authFetch(`/api/users/${userId}/public-profile`, {
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data?.message || "Не удалось загрузить профиль пользователя");
+        }
+        if (active) {
+          setProfile(data);
+          setError("");
+        }
+      } catch (err) {
+        if (active && err.name !== "AbortError") {
+          setError(err.message || "Ошибка загрузки профиля");
+        }
+      } finally {
+        if (active) setLoading(false);
       }
-
-      if (!response.ok) {
-        throw new Error(data?.message || "Не удалось загрузить профиль пользователя");
-      }
-
-      setProfile(data);
-    } catch (err) {
-      setError(err.message || "Ошибка загрузки профиля");
-    } finally {
-      setLoading(false);
     }
-  }
+
+    fetchPublicProfile();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [userId]);
 
   const avatarLetter = profile?.username?.charAt(0)?.toUpperCase() || "U";
 

@@ -26,7 +26,7 @@ public class EmailService {
         message.setSubject("Подтверждение почты");
         message.setText(
                 "Ваш код подтверждения: " + code + "\n\n" +
-                "Код действует 10 минут."
+                "Код действует 5 минут."
         );
 
         mailSender.send(message);

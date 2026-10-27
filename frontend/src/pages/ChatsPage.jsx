@@ -1,6 +1,9 @@
+import { formatMessageTime } from "../api/messageTime";
+import { getCachedChats, cacheChats, clearCachedMessages, chatsCacheFresh, getCachedProfile, cacheProfile, profileCacheFresh, getCachedPresence, cachePresence } from "../api/sessionCache";
+import { authFetch } from "../api/api";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { findUserByPublicId, getUserChats, openPrivateChat } from "../api/api";
+import { getUserChats, openPrivateChat, searchUsersByPublicId, setChatPinned, deleteChat, setChatNotificationsMuted } from "../api/api";
 import BottomNav from "../components/ui/BottomNav";
 
 function getSavedThemeSettings() {
@@ -76,9 +79,15 @@ function buildPalette(mode, customColor = "#e8b8ff") {
   };
 }
 
-function ChatsPage() {
+function menuButton(palette) {
+  return { display: "block", width: "100%", padding: "14px", marginBottom: 5, fontSize: 16, textAlign: "left", border: "none", background: "transparent", color: palette.text, cursor: "pointer", borderRadius: 10 };
+}
+
+function ChatsPage({ isActive = true }) {
   const navigate = useNavigate();
   const intervalRef = useRef(null);
+  const latestChatsRef = useRef(null);
+  const loadingChatsRef = useRef(false);
 
   const [themeSettings] = useState(getSavedThemeSettings());
   const palette = useMemo(
@@ -86,12 +95,26 @@ function ChatsPage() {
     [themeSettings]
   );
 
-  const [chats, setChats] = useState([]);
-  const [searchPublicId, setSearchPublicId] = useState("");
+  const [chats, setChats] = useState(() => getCachedChats(JSON.parse(localStorage.getItem("user") || "null")?.id) || []);
+  const [chatsLoaded, setChatsLoaded] = useState(() => getCachedChats(JSON.parse(localStorage.getItem("user") || "null")?.id) !== null);
+  const [onlineUsers, setOnlineUsers] = useState(() => getCachedPresence(JSON.parse(localStorage.getItem("user") || "null")?.id));
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchActive, setSearchActive] = useState(false);
+  const [remoteMatches, setRemoteMatches] = useState([]);
+  const [searchBusy, setSearchBusy] = useState(false);
+  const [recentUsers, setRecentUsers] = useState([]);
+  const searchInputRef = useRef(null);
+  const holdTimerRef = useRef(null);
+  const suppressClickRef = useRef(false);
+  const [menuChat, setMenuChat] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
-  const [myProfile, setMyProfile] = useState(null);
+  const [myProfile, setMyProfile] = useState(() => getCachedProfile(JSON.parse(localStorage.getItem("user") || "null")?.id));
 
   const user = JSON.parse(localStorage.getItem("user") || "null");
+
+  useEffect(() => () => clearTimeout(holdTimerRef.current), []);
 
   useEffect(() => {
     document.body.style.margin = "0";
@@ -102,75 +125,283 @@ function ChatsPage() {
   }, [palette]);
 
   useEffect(() => {
-    if (!user?.id) {
+    if (!user?.id && isActive) {
       navigate("/login");
       return;
     }
 
-    loadMyProfile();
-    loadChats();
+    if (!isActive || !user?.id) return;
+    let active = true;
+    const controller = new AbortController();
 
-    intervalRef.current = setInterval(() => {
-      loadChats(true);
-      loadMyProfile(true);
-    }, 1500);
+    // Профиль с аватаркой (включая Base64) загружаем один раз.
+    if (!profileCacheFresh(user.id)) {
+      authFetch(`/api/users/${user.id}/profile`, { signal: controller.signal })
+        .then(async response => {
+          if (!response.ok) throw new Error("Не удалось загрузить профиль");
+          return response.json();
+        })
+        .then(profile => { if (active) { cacheProfile(user.id, profile); setMyProfile(profile); } })
+        .catch(err => {
+          if (active && err.name !== "AbortError") console.error(err);
+        });
+    }
 
+    async function poll() {
+      if (!active) return;
+      if (document.visibilityState === "visible" && !loadingChatsRef.current && !chatsCacheFresh(user.id)) {
+        loadingChatsRef.current = true;
+        try {
+          const data = await getUserChats(user.id, { signal: controller.signal });
+          if (active) {
+            if (!Array.isArray(data)) throw new Error("Неверный формат списка чатов");
+            const snapshot = JSON.stringify(data);
+            cacheChats(user.id, data);
+            if (snapshot !== latestChatsRef.current) {
+              latestChatsRef.current = snapshot;
+              cacheChats(user.id, data);
+              setChats(data);
+            }
+            setError("");
+            setChatsLoaded(true);
+          }
+        } catch (err) {
+          if (active && err.name !== "AbortError") {
+            setError(err.message || "Не удалось загрузить чаты");
+          }
+        } finally {
+          loadingChatsRef.current = false;
+        }
+      }
+      if (active) intervalRef.current = setTimeout(poll, 6000);
+    }
+
+    poll();
     return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
+      active = false;
+      controller.abort();
+      clearTimeout(intervalRef.current);
+      loadingChatsRef.current = false;
     };
-  }, []);
+  }, [user?.id, navigate, isActive]);
 
-  async function loadMyProfile(silent = false) {
-    try {
-      const response = await fetch(`http://localhost:8080/api/users/${user.id}/profile`);
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data?.message || "Не удалось загрузить профиль");
-      }
-
-      setMyProfile(data);
-      if (!silent) setError("");
-    } catch (err) {
-      if (!silent) {
-        console.error(err);
+  useEffect(() => {
+    const ids = [...new Set(chats.map(c => c.otherUser?.id).filter(Boolean))];
+    if (!isActive || ids.length === 0) return;
+    let active = true;
+    const controller = new AbortController();
+    async function refreshStatuses() {
+      if (!active || document.visibilityState !== "visible") return;
+      const token = localStorage.getItem("authToken");
+      if (!token) return;
+      const statuses = await Promise.all(ids.map(async (id) => {
+        try {
+          const response = await fetch(`/api/presence/${id}`, {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: controller.signal,
+          });
+          if (!response.ok) return [id, false];
+          const data = await response.json();
+          return [id, Boolean(data.online)];
+        } catch { return [id, false]; }
+      }));
+      if (active) {
+        const next = Object.fromEntries(statuses);
+        cachePresence(user.id, next);
+        setOnlineUsers(next);
       }
     }
+    refreshStatuses();
+    const timer = window.setInterval(refreshStatuses, 15000);
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [chats, user?.id, isActive]);
+
+  async function LoadChats() {
+    const data = await getUserChats(user.id);
+    if (!Array.isArray(data)) throw new Error("Неверный формат списка чатов");
+    latestChatsRef.current = JSON.stringify(data);
+    cacheChats(user.id, data);
+    setChats(data);
+    setChatsLoaded(true);
+    return data;
   }
 
-  async function loadChats(silent = false) {
+  const normalizedQuery = searchQuery.trim().replace(/^@/, "").toLocaleLowerCase();
+  const existingMatches = useMemo(() => {
+    if (!normalizedQuery) return [];
+    return chats.filter(({ otherUser }) =>
+      (otherUser?.username || "").toLocaleLowerCase().startsWith(normalizedQuery) ||
+      (otherUser?.publicId || "").toLocaleLowerCase().startsWith(normalizedQuery)
+    );
+  }, [chats, normalizedQuery]);
+
+  useEffect(() => {
+    if (!isActive || !searchActive || !normalizedQuery || !user?.id) return;
+    let active = true;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const matches = await searchUsersByPublicId(normalizedQuery, user.id, { signal: controller.signal });
+        if (active) { setRemoteMatches(Array.isArray(matches) ? matches : []); setSearchBusy(false); }
+      } catch (err) {
+        if (active) { setRemoteMatches([]); setSearchBusy(false); setError(err.message || "Поиск недоступен"); }
+      }
+    }, 280);
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
+  }, [searchActive, normalizedQuery, user?.id, isActive]);
+
+  function activateSearch() {
     try {
-      const data = await getUserChats(user.id);
-      setChats(data);
-      if (!silent) setError("");
-    } catch (err) {
-      if (!silent) setError(err.message || "Внутренняя ошибка сервера");
-    }
+      const items = JSON.parse(localStorage.getItem(`penx_search_recent_${user.id}`) || "[]");
+      setRecentUsers(Array.isArray(items) ? items : []);
+    } catch { setRecentUsers([]); }
+    setSearchActive(true);
+    setTimeout(() => searchInputRef.current?.focus(), 0);
   }
 
-  async function handleSearchAndOpen() {
+  function saveRecent(person) {
+    const entry = { id: person.id, publicId: person.publicId, username: person.username, avatarUrl: person.avatarUrl };
+    const next = [entry, ...recentUsers.filter(item => String(item.id) !== String(entry.id))].slice(0, 15);
+    setRecentUsers(next);
+    localStorage.setItem(`penx_search_recent_${user.id}`, JSON.stringify(next));
+  }
+
+  function removeRecent(id) {
+    const next = recentUsers.filter(item => String(item.id) !== String(id));
+    setRecentUsers(next);
+    localStorage.setItem(`penx_search_recent_${user.id}`, JSON.stringify(next));
+  }
+
+  async function openResult(person, existingChatId = null) {
     setError("");
-
     try {
-      const value = searchPublicId.trim();
-      if (!value) return;
+      saveRecent(person);
+      if (existingChatId) {
+        navigate(`/chats/${existingChatId}`);
+        return;
+      }
+      const chat = await openPrivateChat({ currentUserId: user.id, targetUserPublicId: person.publicId });
+      const newChatId = chat.chatId ?? chat.id;
+      if (!newChatId) throw new Error("Сервер не вернул ID чата");
+      // Сразу сохраняем найденного собеседника для шапки нового пустого чата.
+      // Не ожидаем getUserChats: сервер намеренно скрывает пустые переписки.
+      try {
+        sessionStorage.setItem(`penx-chat-info-${user.id}-${newChatId}`, JSON.stringify({
+          chatId: newChatId,
+          otherUser: person,
+        }));
+      } catch { /* sessionStorage может быть недоступен */ }
+      navigate(`/chats/${newChatId}`);
+    } catch (err) { setError(err.message || "Не удалось открыть чат"); }
+  }
 
-      const foundUser = await findUserByPublicId(value);
+  function renderSearchUserRow(person, chatId = null, recent = false) {
+    return (
+      <div key={`${recent ? "recent" : "result"}-${person.id}`} style={{ display: "flex", alignItems: "center", gap: 8, borderBottom: `1px solid ${palette.border}` }}>
+        <button type="button" onClick={() => openResult(person, chatId)} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, minWidth: 0, border: 0, background: "transparent", color: palette.text, padding: "12px 8px", cursor: "pointer", textAlign: "left" }}>
+          {person.avatarUrl ? <img src={person.avatarUrl} alt="" style={{ width: 46, height: 46, borderRadius: "50%", objectFit: "cover" }} /> :
+            <span style={{ width: 46, height: 46, borderRadius: "50%", background: "#9526dc", display: "grid", placeItems: "center", fontWeight: 700, fontSize: 19 }}>{(person.username || "U")[0].toUpperCase()}</span>}
+          <span style={{ minWidth: 0, display: "grid", gap: 4 }}>
+            <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{person.username || "Пользователь"}</strong>
+            <span style={{ color: palette.muted, fontSize: 13 }}>@{person.publicId}</span>
+          </span>
+        </button>
+        {recent && <button type="button" aria-label="Удалить из истории" onClick={() => removeRecent(person.id)} style={{ border: 0, background: "transparent", color: palette.muted, fontSize: 22, cursor: "pointer", padding: 12 }}>×</button>}
+      </div>
+    );
+  }
 
-      const chat = await openPrivateChat({
-        currentUserId: user.id,
-        targetUserPublicId: foundUser.publicId,
-      });
+  const existingIds = new Set(chats.map(chat => String(chat.otherUser?.id)));
+  const newMatches = remoteMatches.filter(person => !existingIds.has(String(person.id)) && String(person.id) !== String(user?.id));
 
-      await loadChats(true);
-      navigate(`/chats/${chat.id}`);
+  async function togglePinned(chat, event) {
+    event.preventDefault();
+    event.stopPropagation();
+    const oldChats = chats;
+    const next = chats.map(c => String(c.chatId) === String(chat.chatId) ? { ...c, pinned: !chat.pinned } : c);
+    if (!chat.pinned && chats.filter(c => c.pinned).length >= 10) {
+      setError("Можно закрепить максимум 10 переписок");
+      return;
+    }
+    setChats(next);
+    cacheChats(user.id, next);
+    try {
+      await setChatPinned(chat.chatId, !chat.pinned);
+      const refreshed = await getUserChats(user.id);
+      cacheChats(user.id, refreshed);
+      setChats(refreshed);
+      setError("");
     } catch (err) {
-      setError(err.message || "Внутренняя ошибка сервера");
+      setChats(oldChats);
+      cacheChats(user.id, oldChats);
+      setError(err.message || "Не удалось изменить закрепление");
     }
   }
+
+  async function toggleMuted(chat) {
+    const nextMuted = !chat.notificationsMuted;
+    const prior = chats;
+    const next = chats.map(c => String(c.chatId) === String(chat.chatId)
+      ? { ...c, notificationsMuted: nextMuted } : c);
+    setChats(next);
+    cacheChats(user.id, next);
+    setMenuChat(null);
+    try {
+      await setChatNotificationsMuted(chat.chatId, nextMuted);
+      setError("");
+    } catch (err) {
+      setChats(prior);
+      cacheChats(user.id, prior);
+      setError(err.message || "Не удалось изменить уведомления");
+    }
+  }
+
+  function openChatMenu(chat) {
+    suppressClickRef.current = true;
+    setMenuChat(chat);
+    window.setTimeout(() => { suppressClickRef.current = false; }, 750);
+  }
+
+  function startHold(chat) {
+    clearTimeout(holdTimerRef.current);
+    suppressClickRef.current = false;
+    holdTimerRef.current = setTimeout(() => openChatMenu(chat), 500);
+  }
+
+  function endHold() { clearTimeout(holdTimerRef.current); }
+
+  async function removeChat(forEveryone) {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    try {
+      await deleteChat(deleteTarget.chatId, forEveryone);
+      clearCachedMessages(user.id, deleteTarget.chatId);
+      const updated = chats.filter(c => String(c.chatId) !== String(deleteTarget.chatId));
+      setChats(updated);
+      cacheChats(user.id, updated);
+      setDeleteTarget(null);
+      setMenuChat(null);
+      setError("");
+      const fresh = await getUserChats(user.id);
+      cacheChats(user.id, fresh);
+      setChats(fresh);
+    } catch (err) { setError(err.message || "Не удалось удалить чат"); }
+    finally { setDeleting(false); }
+  }
+
+  const sortedChats = [...chats].sort((a, b) => {
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+    // Preserve fixed order among pins, supplied by the server.
+    if (a.pinned && b.pinned) return 0;
+    return Number(b.lastMessageId || 0) - Number(a.lastMessageId || 0);
+  });
 
   const username = myProfile?.username || user?.username || "Пользователь";
-  const avatarUrl = myProfile?.avatarUrl || "";
+  const avatarUrl = myProfile?.avatarUrl || user?.avatarUrl || "";
   const avatarLetter = username?.charAt(0)?.toUpperCase() || "P";
 
   return (
@@ -185,11 +416,11 @@ function ChatsPage() {
       <div
         style={{
           width: "100%",
-          maxWidth: 390,
+          maxWidth: "100%",
           height: "100dvh",
           background: palette.pageBg,
           color: palette.text,
-          borderRadius: 32,
+          borderRadius: 0,
           overflow: "hidden",
           boxSizing: "border-box",
           border: `1px solid ${palette.border}`,
@@ -207,7 +438,7 @@ function ChatsPage() {
         >
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <button
-              onClick={() => navigate("/settings")}
+              onClick={() => navigate("/settings", { replace: true })}
               style={{
                 width: 34,
                 height: 34,
@@ -262,59 +493,41 @@ function ChatsPage() {
             paddingBottom: 94,
           }}
         >
-          <div
-            style={{
-              background: palette.cardBg,
-              borderRadius: 14,
-              marginBottom: 18,
-              border: `1px solid ${palette.border}`,
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                padding: 10,
-              }}
-            >
-              <input
-                value={searchPublicId}
-                onChange={(e) => setSearchPublicId(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleSearchAndOpen();
-                }}
-                placeholder="Поиск"
-                style={{
-                  flex: 1,
-                  padding: "14px 16px",
-                  borderRadius: 12,
-                  border: "none",
-                  outline: "none",
-                  background: palette.inputBg,
-                  color: palette.text,
-                  fontSize: 15,
-                }}
-              />
-
-              <button
-                onClick={handleSearchAndOpen}
-                style={{
-                  padding: "14px 14px",
-                  minWidth: 48,
-                  borderRadius: 12,
-                  border: "none",
-                  background: "linear-gradient(90deg, #a100ff 0%, #c82cff 100%)",
-                  color: "#fff",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                }}
-                title="Открыть чат"
-              >
-                +
-              </button>
-            </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, background: palette.inputBg, border: `1px solid ${palette.border}`, borderRadius: 14, padding: "8px 12px", marginBottom: 16 }}>
+            {searchActive ? (
+              <button aria-label="Назад к чатам" type="button" onClick={() => { setSearchActive(false); setSearchQuery(""); setRemoteMatches([]); setError(""); }} style={{ border: 0, background: "transparent", color: palette.text, cursor: "pointer", fontSize: 24 }}>←</button>
+            ) : (
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={palette.muted} strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            )}
+            <input ref={searchInputRef} value={searchQuery} onFocus={activateSearch} onChange={event => { setSearchQuery(event.target.value); setSearchBusy(Boolean(event.target.value.trim())); setRemoteMatches([]); setError(""); }} placeholder="Поиск по имени или @publicId" style={{ flex: 1, minWidth: 0, padding: "10px 2px", border: 0, outline: 0, background: "transparent", color: palette.text, fontSize: 16 }} />
+            {searchQuery && <button type="button" aria-label="Очистить поиск" onClick={() => { setSearchQuery(""); setSearchBusy(false); setRemoteMatches([]); searchInputRef.current?.focus(); }} style={{ border: 0, background: "transparent", color: palette.muted, fontSize: 22, cursor: "pointer" }}>×</button>}
           </div>
+
+          {searchActive && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {!normalizedQuery ? (
+                <>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", color: palette.muted, fontSize: 13, fontWeight: 700, padding: "0 6px" }}>
+                    НЕДАВНИЕ
+                    {recentUsers.length > 0 && <button type="button" onClick={() => { setRecentUsers([]); localStorage.removeItem(`penx_search_recent_${user.id}`); }} style={{ border: 0, background: "transparent", color: palette.accent, cursor: "pointer" }}>Очистить</button>}
+                  </div>
+                  {recentUsers.length ? recentUsers.map(person => renderSearchUserRow(person, chats.find(chat => String(chat.otherUser?.id) === String(person.id))?.chatId, true)) : <p style={{ color: palette.muted, margin: 8 }}>История поиска пуста</p>}
+                </>
+              ) : (
+                <>
+                  {existingMatches.length > 0 && <>
+                    <div style={{ fontSize: 13, color: palette.muted, fontWeight: 700, padding: "0 6px" }}>ЧАТЫ И КОНТАКТЫ</div>
+                    {existingMatches.map(chat => renderSearchUserRow(chat.otherUser, chat.chatId))}
+                  </>}
+                  {newMatches.length > 0 && <>
+                    <div style={{ fontSize: 13, color: palette.muted, fontWeight: 700, padding: "0 6px" }}>НОВЫЕ ПОЛЬЗОВАТЕЛИ · PUBLIC ID</div>
+                    {newMatches.map(person => renderSearchUserRow(person))}
+                  </>}
+                  {existingMatches.length === 0 && newMatches.length === 0 && <p style={{ color: palette.muted, padding: 8 }}>{searchBusy ? "Ищем пользователей…" : "Ничего не найдено"}</p>}
+                </>
+              )}
+            </div>
+          )}
 
           {error && (
             <div
@@ -328,7 +541,7 @@ function ChatsPage() {
             </div>
           )}
 
-          {chats.length === 0 ? (
+          {!searchActive && (chats.length === 0 && !error ? (
             <div
               style={{
                 minHeight: "58vh",
@@ -341,19 +554,30 @@ function ChatsPage() {
                 gap: 8,
               }}
             >
-              <div style={{ fontSize: 24, opacity: 0.95 }}>У вас пока нет чатов</div>
-              <div style={{ fontSize: 18, opacity: 0.7 }}>Начните общение!</div>
+              <div style={{ fontSize: 24, opacity: 0.95 }}>{chatsLoaded ? "У вас пока нет чатов" : "Загрузка чатов…"}</div>
+              <div style={{ fontSize: 18, opacity: 0.7 }}>{chatsLoaded ? "Начните общение!" : "Проверяем переписки"}</div>
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {chats.map((chat) => {
+              {sortedChats.map((chat) => {
                 const otherUser = chat.otherUser || {};
                 const otherLetter = otherUser?.username?.charAt(0)?.toUpperCase() || "U";
 
                 return (
-                  <button
+                  <div
                     key={chat.chatId}
-                    onClick={() => navigate(`/chats/${chat.chatId}`)}
+                    onClick={() => {
+                      if (suppressClickRef.current) { suppressClickRef.current = false; return; }
+                      navigate(`/chats/${chat.chatId}`);
+                    }}
+                    onContextMenu={(event) => { event.preventDefault(); openChatMenu(chat); }}
+                    onTouchStart={() => startHold(chat)}
+                    onTouchEnd={endHold}
+                    onTouchCancel={endHold}
+                    onTouchMove={endHold}
+                    onKeyDown={(event) => { if (event.target === event.currentTarget && event.key === "Enter") navigate(`/chats/${chat.chatId}`); }}
+                    role="link"
+                    tabIndex={0}
                     style={{
                       width: "100%",
                       display: "flex",
@@ -411,6 +635,11 @@ function ChatsPage() {
                         }}
                       >
                         {otherUser.username || "Пользователь"}
+                        {chat.notificationsMuted && <span title="Уведомления отключены" style={{ marginLeft: 8, opacity: .75 }}>🔕</span>}
+                        {chat.pinned && <span style={{ marginLeft: 8, fontSize: 14, color: palette.muted }} title="Закреплено">📌</span>}
+                        {onlineUsers[otherUser.id] && (
+                          <span title="В сети" style={{ marginLeft: 8, color: "#22c55e", fontSize: 13 }}>● В сети</span>
+                        )}
                       </div>
 
                       <div
@@ -423,16 +652,80 @@ function ChatsPage() {
                           textOverflow: "ellipsis",
                         }}
                       >
-                        @{otherUser.publicId || "publicid"}
+                        {chat.lastMessageId ? (
+                          <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {String(chat.lastMessageSenderId) === String(user.id) ? "Вы: " : ""}
+                            {chat.lastMessageType === "ATTACHMENT" ? "📎 Вложение" : (chat.lastMessageText || "Сообщение")}
+                          </span>
+                        ) : (otherUser.publicId ? `@${otherUser.publicId}` : "")}
                       </div>
                     </div>
-                  </button>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 8, marginLeft: "auto", flexShrink: 0 }}>
+                      <span style={{ fontSize: 12, color: palette.muted, whiteSpace: "nowrap" }}>
+                        {String(chat.lastMessageSenderId) === String(user.id) && chat.lastMessageId ? (
+                          <span style={{ color: chat.lastMessageRead ? "#57c7ff" : palette.muted, marginRight: 5 }}>
+                            {chat.lastMessageRead ? "✓✓" : "✓"}
+                          </span>
+                        ) : null}
+                        {formatMessageTime(chat.lastMessageAt)}
+                      </span>
+                      {Number(chat.unreadCount || 0) > 0 && (
+                        <span
+                          title={`${chat.unreadCount} непрочитанных сообщений`}
+                          aria-label={`${chat.unreadCount} непрочитанных сообщений`}
+                          style={{
+                            background: chat.notificationsMuted ? "#586273" : "#a020f0",
+                            color: "#fff",
+                            borderRadius: 999,
+                            minWidth: 23,
+                            minHeight: 23,
+                            padding: "2px 7px",
+                            display: "inline-flex",
+                            justifyContent: "center",
+                            alignItems: "center",
+                            fontSize: 12,
+                            fontWeight: 700,
+                            lineHeight: 1,
+                            fontVariantNumeric: "tabular-nums",
+                          }}
+                        >
+                          {Number(chat.unreadCount) > 999 ? "999+" : chat.unreadCount}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 );
               })}
             </div>
-          )}
+          ))}
         </div>
 
+        {menuChat && (
+          <div onClick={() => setMenuChat(null)} style={{ position: "fixed", inset: 0, zIndex: 500, background: "rgba(0,0,0,.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18 }}>
+            <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Действия с чатом" style={{ width: "100%", maxWidth: 330, background: palette.cardBg, color: palette.text, borderRadius: 20, border: `1px solid ${palette.border}`, padding: 12, boxShadow: "0 12px 35px rgba(0,0,0,.35)" }}>
+              <div style={{ padding: "12px 12px 16px", fontWeight: 700 }}>{menuChat.otherUser?.username || "Переписка"}</div>
+              <button type="button" style={menuButton(palette)} onClick={async (e) => { await togglePinned(menuChat,e); setMenuChat(null); }}>
+                {menuChat.pinned ? "📌 Открепить" : "📌 Закрепить"}
+              </button>
+              <button type="button" style={menuButton(palette)} onClick={() => toggleMuted(menuChat)}>
+                {menuChat.notificationsMuted ? "🔔 Включить уведомления" : "🔕 Выключить уведомления"}
+              </button>
+              <button type="button" style={{ ...menuButton(palette), color: "#ff6767" }} onClick={() => { setDeleteTarget(menuChat); setMenuChat(null); }}>🗑 Удалить</button>
+              <button type="button" style={menuButton(palette)} onClick={() => setMenuChat(null)}>Отмена</button>
+            </div>
+          </div>
+        )}
+        {deleteTarget && (
+          <div onClick={() => !deleting && setDeleteTarget(null)} style={{ position: "fixed", inset: 0, zIndex: 510, background: "rgba(0,0,0,.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18 }}>
+            <div onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Удалить чат" style={{ width: "100%", maxWidth: 370, background: palette.cardBg, border: `1px solid ${palette.border}`, borderRadius: 20, padding: 18, color: palette.text }}>
+              <strong style={{ display: "block", marginBottom: 8, fontSize: 18 }}>Удалить чат с {deleteTarget.otherUser?.username || "собеседником"}?</strong>
+              <p style={{ color: palette.muted, lineHeight: 1.45 }}>Выбери, у кого удалить переписку. Удаление у обоих нельзя отменить.</p>
+              <button type="button" disabled={deleting} style={{ ...menuButton(palette), color: "#ff6767" }} onClick={() => removeChat(false)}>Удалить только у себя</button>
+              <button type="button" disabled={deleting} style={{ ...menuButton(palette), color: "#ff6767" }} onClick={() => removeChat(true)}>Удалить у меня и {deleteTarget.otherUser?.username || "собеседника"}</button>
+              <button type="button" disabled={deleting} style={menuButton(palette)} onClick={() => setDeleteTarget(null)}>Отмена</button>
+            </div>
+          </div>
+        )}
         <BottomNav palette={palette} />
       </div>
     </div>

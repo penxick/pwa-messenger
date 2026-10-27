@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface EmailVerificationCodeRepository extends JpaRepository<EmailVerificationCode, Long> {
+
     Optional<EmailVerificationCode> findTopByUserIdAndCodeAndUsedFalseOrderByCreatedAtDesc(Long userId, String code);
+
     List<EmailVerificationCode> findByUserIdAndUsedFalse(Long userId);
 }

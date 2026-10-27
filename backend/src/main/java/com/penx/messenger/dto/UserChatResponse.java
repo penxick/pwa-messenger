@@ -11,6 +11,22 @@ public class UserChatResponse {
     private ChatType type;
     private LocalDateTime createdAt;
     private UserResponse otherUser;
+    private Long lastMessageId;
+    private Long lastMessageSenderId;
+    private String lastMessageText;
+    private String lastMessageType;
+    private LocalDateTime lastMessageAt;
+    private boolean lastMessageRead;
+    private boolean pinned;
+    private boolean notificationsMuted;
+    private long unreadCount;
+
+    public long getUnreadCount() { return unreadCount; }
+    public void setUnreadCount(long value) { unreadCount = Math.max(0L, value); }
+
+    public boolean isNotificationsMuted() { return notificationsMuted; }
+    public void setNotificationsMuted(boolean muted) { this.notificationsMuted = muted; }
+
 
     public UserChatResponse() {
     }
@@ -21,6 +37,21 @@ public class UserChatResponse {
         this.createdAt = createdAt;
         this.otherUser = otherUser;
     }
+
+    public Long getLastMessageId() { return lastMessageId; }
+    public void setLastMessageId(Long value) { lastMessageId = value; }
+    public Long getLastMessageSenderId() { return lastMessageSenderId; }
+    public void setLastMessageSenderId(Long value) { lastMessageSenderId = value; }
+    public String getLastMessageText() { return lastMessageText; }
+    public void setLastMessageText(String value) { lastMessageText = value; }
+    public String getLastMessageType() { return lastMessageType; }
+    public void setLastMessageType(String value) { lastMessageType = value; }
+    public LocalDateTime getLastMessageAt() { return lastMessageAt; }
+    public void setLastMessageAt(LocalDateTime value) { lastMessageAt = value; }
+    public boolean isLastMessageRead() { return lastMessageRead; }
+    public void setLastMessageRead(boolean value) { lastMessageRead = value; }
+    public boolean isPinned() { return pinned; }
+    public void setPinned(boolean value) { pinned = value; }
 
     public Long getChatId() {
         return chatId;

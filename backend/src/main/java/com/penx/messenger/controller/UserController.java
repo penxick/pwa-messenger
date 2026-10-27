@@ -10,6 +10,9 @@ import com.penx.messenger.dto.UserResponse;
 import com.penx.messenger.entity.User;
 import com.penx.messenger.service.UserService;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.ResponseEntity;
+import java.util.Map;
+import java.util.List;
 import com.penx.messenger.dto.UpdateProfileRequest;
 import com.penx.messenger.dto.UserProfileResponse;
 
@@ -18,9 +21,15 @@ import com.penx.messenger.dto.UserProfileResponse;
 public class UserController {
 
     private final UserService userService;
+    private final com.penx.messenger.service.TokenService tokenService;
+    private final com.penx.messenger.service.CurrentUser currentUser;
 
-    public UserController(UserService userService) {
+    public UserController(UserService userService,
+                          com.penx.messenger.service.TokenService tokenService,
+                          com.penx.messenger.service.CurrentUser currentUser) {
         this.userService = userService;
+        this.tokenService = tokenService;
+        this.currentUser = currentUser;
     }
 
     // Регистрирует нового пользователя.
@@ -32,9 +41,21 @@ public class UserController {
 
     // Выполняет вход пользователя по publicId и паролю.
     @PostMapping("/login")
-    public UserResponse loginUser(@RequestBody LoginRequest request) {
+    public ResponseEntity<?> loginUser(@RequestBody LoginRequest request) {
+        // Пароль уже проверен в UserService. До проверки пароля
+        // информацию о подтверждении почты не раскрываем.
         User user = userService.loginUser(request.getPublicId(), request.getPassword());
-        return toResponse(user);
+
+        if (!user.isEmailVerified()) {
+            return ResponseEntity.status(403).body(Map.of(
+                "message", "Сначала подтвердите почту",
+                "code", "EMAIL_NOT_VERIFIED",
+                "userId", user.getId(),
+                "email", user.getEmail()
+            ));
+        }
+
+        return ResponseEntity.ok(Map.of("user", toResponse(user), "token", tokenService.create(user)));
     }
 
     // Возвращает пользователя по publicId.
@@ -44,9 +65,27 @@ public class UserController {
         return toResponse(user);
     }
 
+    // Подсказки новых пользователей по префиксу publicId, без email и других приватных полей.
+    @GetMapping("/search")
+    public List<Map<String, Object>> searchUsers(@RequestParam String query,
+                                                  @RequestParam long requesterId) {
+        currentUser.require(requesterId);
+        return userService.searchUsersByPublicId(query, requesterId).stream()
+                .map(user -> {
+                    Map<String, Object> item = new java.util.LinkedHashMap<>();
+                    item.put("id", user.getId());
+                    item.put("publicId", user.getPublicId());
+                    item.put("username", user.getUsername());
+                    item.put("avatarUrl", user.getAvatarUrl());
+                    return item;
+                })
+                .toList();
+    }
+
     // Обновляет publicId пользователя по внутреннему id.
     @PatchMapping("/{id}/public-id")
     public UserResponse updatePublicId(@PathVariable long id, @RequestBody UpdatePublicIdRequest request) {
+        currentUser.require(id);
         User user = userService.updatePublicId(id, request.getPublicId());
         return toResponse(user);
     }
@@ -54,6 +93,7 @@ public class UserController {
     // Обновляет пароль пользователя по внутреннему id.
     @PatchMapping("/{id}/password")
     public UserResponse updatePassword(@PathVariable long id, @RequestBody UpdatePasswordRequest request) {
+        currentUser.require(id);
         User user = userService.updatePassword(id, request.getOldPassword(), request.getNewPassword());
         return toResponse(user);
     }
@@ -73,6 +113,7 @@ public class UserController {
         // Возвращает профиль текущего пользователя по id.
     @GetMapping("/{id}/profile")
     public UserProfileResponse getProfile(@PathVariable Long id) {
+        currentUser.require(id);
         User user = userService.getUserById(id);
         return toProfileResponse(user, true);
     }
@@ -87,6 +128,7 @@ public class UserController {
     // Обновляет профиль пользователя.
     @PatchMapping("/{id}/profile")
     public UserProfileResponse updateProfile(@PathVariable Long id, @RequestBody UpdateProfileRequest request) {
+        currentUser.require(id);
         User user = userService.updateProfile(
                 id,
                 request.getUsername(),

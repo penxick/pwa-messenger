@@ -12,6 +12,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.Locale;
+import java.util.List;
+import org.springframework.data.domain.PageRequest;
 import java.util.Random;
 
 @Service
@@ -59,9 +61,16 @@ public class UserService {
 
         user = userRepository.save(user);
 
-        emailVerificationService.sendCodeToUser(user.getId());
+        try {
+            emailVerificationService.sendCodeToUser(user.getId());
+        } catch (org.springframework.mail.MailException ex) {
+            org.slf4j.LoggerFactory
+                    .getLogger(UserService.class)
+                    .error("Не удалось отправить письмо подтверждения", ex);
+        }
 
         return user;
+
     }
 
     // Выполняет вход пользователя по publicId и паролю.
@@ -79,10 +88,6 @@ public class UserService {
         User user = userRepository.findByPublicId(normalizedPublicId)
                 .orElseThrow(() -> new UserNotFoundException("Пользователь с таким publicId не найден"));
 
-        if (!user.isEmailVerified()) {
-            throw new BadRequestException("Сначала подтвердите почту");
-        }
-
         if (!passwordEncoder.matches(password, user.getPassword())) {
             throw new BadRequestException("Неверный пароль");
         }
@@ -96,6 +101,14 @@ public class UserService {
 
         return userRepository.findByPublicId(normalizedPublicId)
                 .orElseThrow(() -> new UserNotFoundException("Пользователь с таким publicId не найден"));
+    }
+
+    // Поиск новых собеседников по началу publicId. Никаких поисков по имени в общей базе.
+    public List<User> searchUsersByPublicId(String query, long requesterId) {
+        String prefix = normalizePublicId(query == null ? "" : query.replaceFirst("^@", ""));
+        if (prefix.isEmpty()) return List.of();
+        if (prefix.length() > 64) throw new BadRequestException("Слишком длинный запрос поиска");
+        return userRepository.searchByPublicIdPrefix(prefix, requesterId, PageRequest.of(0, 25));
     }
 
     // Обновляет publicId пользователя по его внутреннему id.

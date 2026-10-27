@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { verifyEmail } from "../api/api";
+import { useLocation, useNavigate, Link } from "react-router-dom";
+import { verifyEmail, resendVerificationCode } from "../api/api";
 
 function VerifyEmailPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [resending, setResending] = useState(false);
 
   const userId = location.state?.userId;
   const email = location.state?.email;
@@ -14,6 +16,7 @@ function VerifyEmailPage() {
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
+    setSuccess("");
 
     try {
       await verifyEmail({ userId, code });
@@ -23,12 +26,29 @@ function VerifyEmailPage() {
     }
   }
 
+  async function handleResendCode() {
+    setError("");
+    setSuccess("");
+    setResending(true);
+
+    try {
+      await resendVerificationCode(userId);
+
+      setSuccess("Новый код отправлен на почту");
+    } catch (err) {
+      setError(err.message || "Ошибка повторной отправки");
+    } finally {
+      setResending(false);
+    }
+  }
+
   if (!userId) {
     return (
       <div style={pageStyle}>
         <div style={cardStyle}>
           <h2>Подтверждение почты</h2>
-          <p>Нет данных о пользователе. Сначала зарегистрируйтесь.</p>
+          <p>Нет данных о пользователе. Вернитесь на страницу входа и войдите с вашим логином и паролем.</p>
+          <Link to="/login">Вернуться ко входу</Link>
         </div>
       </div>
     );
@@ -51,7 +71,17 @@ function VerifyEmailPage() {
           Подтвердить
         </button>
 
-        {error && <p style={{ color: "red" }}>{error}</p>}
+        <button
+          type="button"
+          onClick={handleResendCode}
+          disabled={resending}
+          style={secondaryButtonStyle}
+        >
+          {resending ? "Отправка..." : "Отправить код ещё раз"}
+        </button>
+
+        {error && <p style={{ color: "red", margin: 0 }}>{error}</p>}
+        {success && <p style={{ color: "green", margin: 0 }}>{success}</p>}
       </form>
     </div>
   );
@@ -87,6 +117,16 @@ const buttonStyle = {
   border: "none",
   background: "#2563eb",
   color: "#fff",
+  cursor: "pointer",
+};
+
+const secondaryButtonStyle = {
+  padding: 12,
+  borderRadius: 10,
+  border: "none",
+  background: "#64748b",
+  color: "#fff",
+  cursor: "pointer",
 };
 
 export default VerifyEmailPage;

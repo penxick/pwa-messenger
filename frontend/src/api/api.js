@@ -1,18 +1,217 @@
-const API_BASE_URL = "http://localhost:8080";
 
-async function request(url, options = {}) {
-  const response = await fetch(`${API_BASE_URL}${url}`, {
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
+const API_BASE_URL = "";
+
+// Максимальное время ожидания ответа сервера
+const REQUEST_TIMEOUT = 25000;
+
+// Выполнение запросов с JWT-токеном
+export function authFetch(url, options = {}) {
+  const token = localStorage.getItem("authToken");
+  const headers = {
+    ...(options.headers || {}),
+  };
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  return fetch(url, {
     ...options,
+    headers,
   });
+}
 
-  const contentType = response.headers.get("content-type");
+// Общая функция API-запросов
+async function request(url, options = {}) {
+  const {
+    signal: externalSignal,
+    timeout = REQUEST_TIMEOUT,
+    ...fetchOptions
+  } = options;
+
+  const controller = new AbortController();
+
+  const onAbort = () => controller.abort();
+
+  if (externalSignal?.aborted) {
+    controller.abort();
+  } else {
+    externalSignal?.addEventListener("abort", onAbort, {
+      once: true,
+    });
+  }
+
+  const timer = setTimeout(() => {
+    controller.abort();
+  }, timeout);
+
+  try {
+    const response = await authFetch(
+      `${API_BASE_URL}${url}`,
+      {
+        ...fetchOptions,
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          ...(fetchOptions.headers || {}),
+        },
+      }
+    );
+
+    const contentType =
+      response.headers.get("content-type") || "";
+
+    let data;
+
+    if (response.status === 204) {
+      data = null;
+    } else if (contentType.includes("application/json")) {
+      data = await response.json();
+    } else {
+      data = await response.text();
+    }
+
+    if (!response.ok) {
+      const message =
+        typeof data === "string"
+          ? data
+          : data?.message ||
+            data?.error ||
+            "Ошибка запроса";
+
+      const error = new Error(message);
+
+      if (data && typeof data === "object") {
+        error.code = data.code;
+        error.userId = data.userId;
+        error.email = data.email;
+      }
+
+      error.status = response.status;
+
+      throw error;
+    }
+
+    return data;
+  } catch (error) {
+    if (
+      error.name === "AbortError" &&
+      !externalSignal?.aborted
+    ) {
+      throw new Error(
+        "Сервер слишком долго отвечает. Попробуйте ещё раз."
+      );
+    }
+
+    throw error;
+  } finally {
+    clearTimeout(timer);
+
+    externalSignal?.removeEventListener(
+      "abort",
+      onAbort
+    );
+  }
+}
+
+// Регистрация пользователя
+export async function registerUser(payload) {
+  return request("/api/users/register", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+// Авторизация пользователя
+export async function loginUser(payload) {
+  return request("/api/users/login", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+// Подтверждение электронной почты
+export async function verifyEmail(payload) {
+  return request("/api/email/verify", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+// Получение списка чатов пользователя
+export async function getUserChats(userId, options = {}) {
+  return request(
+    `/api/chats/user/${userId}`,
+    options
+  );
+}
+
+// Информация об одном чате, доступна также до первого сообщения.
+export async function getChatInfo(chatId, options = {}) {
+  return request(`/api/chats/${encodeURIComponent(chatId)}`, options);
+}
+
+// Получение сообщений чата
+export async function getChatMessages(chatId, options = {}) {
+  return request(
+    `/api/chats/${chatId}/messages`,
+    options
+  );
+}
+
+// Отправка текстового сообщения
+export async function sendMessage(payload) {
+  return request("/api/chats/messages", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+// Загрузка фото, видео, файлов и голосовых сообщений
+export async function uploadAttachment(
+  chatId,
+  senderId,
+  file
+) {
+  // Reject oversized files before sending them to the server.
+  const mib = 1024 * 1024;
+  const mime = (file?.type || "").toLowerCase();
+  const name = (file?.name || "").toLowerCase();
+  const hasExt = (...extensions) => extensions.some((ext) => name.endsWith(ext));
+  let limitMb = 90;
+  if (mime.startsWith("image/") || hasExt(".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif", ".avif", ".bmp")) {
+    limitMb = 20;
+  } else if (mime.startsWith("audio/") || hasExt(".mp3", ".wav", ".m4a", ".ogg", ".opus", ".aac", ".flac") || (name.startsWith("voice-message.") && name.endsWith(".webm"))) {
+    limitMb = 25;
+  } else if (mime.startsWith("video/") || hasExt(".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v")) {
+    limitMb = 90;
+  }
+  if (!file || typeof file.size !== "number") {
+    throw new Error("Выберите файл");
+  }
+  if (file.size > limitMb * mib) {
+    throw new Error(`Файл слишком большой. Максимум для этого типа: ${limitMb} МБ`);
+  }
+
+  const formData = new FormData();
+
+  formData.append("senderId", String(senderId));
+  formData.append("file", file);
+
+  const response = await authFetch(
+    `${API_BASE_URL}/api/chats/${chatId}/attachments`,
+    {
+      method: "POST",
+      body: formData,
+    }
+  );
+
+  const contentType =
+    response.headers.get("content-type") || "";
 
   let data;
-  if (contentType && contentType.includes("application/json")) {
+
+  if (contentType.includes("application/json")) {
     data = await response.json();
   } else {
     data = await response.text();
@@ -22,56 +221,89 @@ async function request(url, options = {}) {
     const message =
       typeof data === "string"
         ? data
-        : data.message || data.error || "Ошибка запроса";
+        : data?.message ||
+          data?.error ||
+          "Не удалось загрузить файл";
+
     throw new Error(message);
   }
 
   return data;
 }
 
-export async function registerUser(payload) {
-  return request("/api/users/register", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function loginUser(payload) {
-  return request("/api/users/login", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function verifyEmail(payload) {
-  return request("/api/email/verify", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function getUserChats(userId) {
-  return request(`/api/chats/user/${userId}`);
-}
-
-export async function getChatMessages(chatId) {
-  return request(`/api/chats/${chatId}/messages`);
-}
-
-export async function sendMessage(payload) {
-  return request("/api/chats/messages", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
+// Поиск пользователя по публичному ID
 export async function findUserByPublicId(publicId) {
-  return request(`/api/users/public/${publicId}`);
+  return request(
+    `/api/users/public/${encodeURIComponent(publicId)}`
+  );
 }
 
+// Открытие личного чата
 export async function openPrivateChat(payload) {
   return request("/api/chats/private/open", {
     method: "POST",
     body: JSON.stringify(payload),
+  });
+}
+
+// Повторная отправка кода подтверждения почты
+export async function resendVerificationCode(userId) {
+  return request("/api/email/resend", {
+    method: "POST",
+    body: JSON.stringify({ userId }),
+  });
+}
+
+// Загрузка защищённого вложения
+export async function downloadProtectedFile(url) {
+  if (
+    typeof url !== "string" ||
+    !url.startsWith("/api/chats/files/")
+  ) {
+    throw new Error("Недопустимая ссылка на файл");
+  }
+
+  const response = await authFetch(url);
+
+  if (!response.ok) {
+    throw new Error(
+      `Ошибка загрузки вложения: ${response.status}`
+    );
+  }
+
+  return response.blob();
+}
+
+// Read receipt: persisted separately for each user and chat.
+export async function markChatRead(chatId, messageId) {
+  return request(`/api/chats/${chatId}/read/${messageId}`, { method: "POST" });
+}
+
+export async function setChatPinned(chatId, pinned) {
+  return request(`/api/chats/${chatId}/pin`, {
+    method: "PUT",
+    body: JSON.stringify({ pinned }),
+  });
+}
+
+// Удаление личного диалога: только у себя либо у обоих участников.
+export async function deleteChat(chatId, forEveryone = false) {
+  return request(`/api/chats/${encodeURIComponent(chatId)}?forEveryone=${Boolean(forEveryone)}`, { method: "DELETE" });
+}
+
+// Поиск пользователей по началу Public ID, без учёта регистра на сервере.
+export async function searchUsersByPublicId(query, requesterId, options = {}) {
+  const params = new URLSearchParams({
+    query: String(query ?? "").trim(),
+    requesterId: String(requesterId),
+  });
+  return request(`/api/users/search?${params.toString()}`, options);
+}
+
+// Отключает или включает push-уведомления только для одной переписки.
+export async function setChatNotificationsMuted(chatId, muted) {
+  return request(`/api/chats/${chatId}/mute`, {
+    method: "PUT",
+    body: JSON.stringify({ muted }),
   });
 }

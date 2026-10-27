@@ -1,8 +1,11 @@
 package com.penx.messenger.entity;
 
-// Сущность вложения: хранит информацию о фото, видео или файле, прикреплённом к сообщению.
+// Сущность вложения: хранит информацию о фото, видео, файле или аудио, прикреплённом к сообщению.
 
+import com.penx.messenger.enums.AttachmentType;
 import jakarta.persistence.*;
+
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "attachments")
@@ -19,6 +22,9 @@ public class Attachment {
     @Column(nullable = false)
     private String fileName;
 
+    @Column(nullable = false, unique = true)
+    private String storedName;
+
     @Column(nullable = false)
     private String filePath;
 
@@ -28,16 +34,34 @@ public class Attachment {
     @Column(nullable = false)
     private Long fileSize;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private AttachmentType attachmentType;
+
+    @Column(nullable = false)
+    private LocalDateTime createdAt;
+
     public Attachment() {
     }
 
-    public Attachment(Long id, Message message, String fileName, String filePath, String contentType, Long fileSize) {
+    public Attachment(Long id, Message message, String fileName, String storedName, String filePath,
+                      String contentType, Long fileSize, AttachmentType attachmentType, LocalDateTime createdAt) {
         this.id = id;
         this.message = message;
         this.fileName = fileName;
+        this.storedName = storedName;
         this.filePath = filePath;
         this.contentType = contentType;
         this.fileSize = fileSize;
+        this.attachmentType = attachmentType;
+        this.createdAt = createdAt;
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
     }
 
     public Long getId() {
@@ -52,6 +76,10 @@ public class Attachment {
         return fileName;
     }
 
+    public String getStoredName() {
+        return storedName;
+    }
+
     public String getFilePath() {
         return filePath;
     }
@@ -62,6 +90,14 @@ public class Attachment {
 
     public Long getFileSize() {
         return fileSize;
+    }
+
+    public AttachmentType getAttachmentType() {
+        return attachmentType;
+    }
+
+    public LocalDateTime getCreatedAt() {
+        return createdAt;
     }
 
     public void setId(Long id) {
@@ -76,6 +112,10 @@ public class Attachment {
         this.fileName = fileName;
     }
 
+    public void setStoredName(String storedName) {
+        this.storedName = storedName;
+    }
+
     public void setFilePath(String filePath) {
         this.filePath = filePath;
     }
@@ -86,5 +126,13 @@ public class Attachment {
 
     public void setFileSize(Long fileSize) {
         this.fileSize = fileSize;
+    }
+
+    public void setAttachmentType(AttachmentType attachmentType) {
+        this.attachmentType = attachmentType;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
     }
 }

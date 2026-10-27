@@ -1,0 +1,89 @@
+import { useEffect, useMemo, useState } from "react";
+import { authFetch, downloadProtectedFile, setChatNotificationsMuted } from "../api/api";
+
+const panel = { width: "min(370px, 34vw)", minWidth: 290, height: "100%", overflowY: "auto", flexShrink: 0, background: "#081a38", borderLeft: "1px solid #243452", color: "#fff", boxSizing: "border-box" };
+const categories = ["Медиа", "Файлы", "Ссылки", "Голос"];
+
+function FilePreview({ attachment }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    if (!attachment?.url) return undefined;
+    let active = true;
+    let objectUrl = "";
+    downloadProtectedFile(attachment.url).then(blob => {
+      objectUrl = URL.createObjectURL(blob);
+      if (active) setUrl(objectUrl);
+      else URL.revokeObjectURL(objectUrl);
+    }).catch(() => {});
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [attachment?.url]);
+  if (!url) return <div style={{ color: "#9ca3af", padding: 15 }}>Загрузка…</div>;
+  if (attachment.attachmentType === "IMAGE") return <img alt={attachment.fileName || "Фото"} loading="lazy" src={url} style={{ width: "100%", height: 115, objectFit: "cover", borderRadius: 6 }} />;
+  if (attachment.attachmentType === "VIDEO") return <video controls preload="none" src={url} style={{ width: "100%", maxHeight: 160, borderRadius: 6 }} />;
+  if (attachment.attachmentType === "AUDIO") return <audio controls preload="none" src={url} style={{ width: "100%" }} />;
+  return <a href={url} download={attachment.fileName || "file"} style={{ color: "#c8a4ff" }}>{attachment.fileName || "Скачать файл"}</a>;
+}
+
+export default function ContactInfoPanel({ chatId, user, messages = [], muted = false, onClose, onMutedChange }) {
+  const [profile, setProfile] = useState(null);
+  const [tab, setTab] = useState("Медиа");
+  const [mutedState, setMutedState] = useState(muted);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    const controller = new AbortController();
+    authFetch(`/api/users/${encodeURIComponent(user.id)}/public-profile`, { signal: controller.signal })
+      .then(async response => { if (!response.ok) throw new Error("Не удалось загрузить профиль"); return response.json(); })
+      .then(setProfile).catch(() => {});
+    return () => controller.abort();
+  }, [user?.id]);
+  const details = profile || user || {};
+  const entries = useMemo(() => {
+    const result = [];
+    const urls = /https?:\/\/[^\s<>"']+/g;
+    for (const message of messages) {
+      for (const a of message.attachments || []) {
+        const type = a.attachmentType;
+        if (tab === "Медиа" && (type === "IMAGE" || type === "VIDEO")) result.push({ type: "file", attachment: a, id: `a${a.id}` });
+        if (tab === "Файлы" && type === "FILE") result.push({ type: "file", attachment: a, id: `a${a.id}` });
+        if (tab === "Голос" && type === "AUDIO") result.push({ type: "file", attachment: a, id: `a${a.id}` });
+      }
+      if (tab === "Ссылки") for (const [i, link] of [...(message.text || "").matchAll(urls)].entries()) result.push({ type: "link", href: link[0], id: `m${message.id}-${i}` });
+    }
+    return result.reverse();
+  }, [messages, tab]);
+  async function toggleMute() {
+    if (!chatId || busy) return;
+    setBusy(true); setError("");
+    try { await setChatNotificationsMuted(chatId, !mutedState); setMutedState(v => !v); onMutedChange?.(!mutedState); }
+    catch (e) { setError(e.message || "Не удалось изменить уведомления"); }
+    finally { setBusy(false); }
+  }
+  return <aside style={panel}>
+    <header style={{ display: "flex", alignItems: "center", gap: 16, padding: 18, borderBottom: "1px solid #243452" }}>
+      <button type="button" onClick={onClose} aria-label="Закрыть информацию" style={{ border: 0, background: "transparent", color: "white", fontSize: 25, cursor: "pointer" }}>×</button>
+      <strong>Информация</strong>
+    </header>
+    <div style={{ textAlign: "center", padding: 22 }}>
+      {details.avatarUrl ? <img src={details.avatarUrl} alt="" style={{ width: 90, height: 90, borderRadius: "50%", objectFit: "cover" }} /> : <div style={{ width: 90, height: 90, borderRadius: "50%", background: "linear-gradient(#c35bff,#8611ed)", margin: "auto", display: "grid", placeItems: "center", fontSize: 36, fontWeight: 700 }}>{(details.username || "?").charAt(0).toUpperCase()}</div>}
+      <div style={{ fontSize: 21, fontWeight: 700, marginTop: 12 }}>{details.username || "Пользователь"}</div>
+      {details.publicId && <div style={{ color: "#b7c0d4", padding: 6 }}>@{details.publicId}</div>}
+    </div>
+    <div style={{ padding: "0 16px 16px", display: "grid", gap: 12 }}>
+      <div><small style={{ color: "#95a3b8" }}>О себе</small><div>{details.bio || details.about || "Не указано"}</div></div>
+      <div><small style={{ color: "#95a3b8" }}>Дата рождения</small><div>{details.birthDate || "Не указана"}</div></div>
+      <button type="button" onClick={toggleMute} disabled={busy} style={{ textAlign: "left", background: "#102546", border: "1px solid #243452", borderRadius: 10, padding: 13, color: "white", cursor: "pointer" }}>{mutedState ? "🔕 Включить уведомления" : "🔔 Выключить уведомления"}</button>
+      {error && <span style={{ color: "#ff8585" }}>{error}</span>}
+    </div>
+    <div style={{ display: "flex", padding: "8px 12px", gap: 6, overflowX: "auto", borderTop: "1px solid #243452" }}>
+      {categories.map(name => <button type="button" key={name} onClick={() => setTab(name)} style={{ padding: "10px 12px", borderRadius: 10, whiteSpace: "nowrap", border: 0, cursor: "pointer", background: tab === name ? "#452a8a" : "#142442", color: "white" }}>{name}</button>)}
+    </div>
+    <div style={{ padding: 12, display: tab === "Медиа" ? "grid" : "flex", gridTemplateColumns: "repeat(3,minmax(0,1fr))", flexDirection: "column", gap: 8 }}>
+      {!entries.length && <div style={{ color: "#95a3b8", padding: 14 }}>Пока ничего нет</div>}
+      {entries.map(item => <div key={item.id} style={{ overflow: "hidden", background: "#102546", borderRadius: 8, padding: tab === "Медиа" ? 2 : 12 }}>
+        {item.type === "link" ? <a href={item.href} target="_blank" rel="noopener noreferrer" style={{ color: "#c9afff", overflowWrap: "anywhere" }}>{item.href}</a> : <FilePreview attachment={item.attachment} />}
+      </div>)}
+    </div>
+  </aside>;
+}

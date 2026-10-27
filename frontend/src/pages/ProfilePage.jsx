@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { authFetch } from "../api/api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 function getSavedThemeSettings() {
@@ -82,7 +83,7 @@ function formatBirthDateForInput(value) {
   return value;
 }
 
-function ProfilePage() {
+function ProfilePage({ embedded = false, onBack }) {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
 
@@ -108,6 +109,7 @@ function ProfilePage() {
   });
 
   const user = JSON.parse(localStorage.getItem("user") || "null");
+  const userId = user?.id;
 
   useEffect(() => {
     document.body.style.margin = "0";
@@ -117,22 +119,13 @@ function ProfilePage() {
       "Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
   }, [palette]);
 
-  useEffect(() => {
-    if (!user?.id) {
-      navigate("/login");
-      return;
-    }
-
-    loadProfile();
-  }, []);
-
-  async function loadProfile() {
+  const loadProfile = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
       setSuccess("");
 
-      const response = await fetch(`http://localhost:8080/api/users/${user.id}/profile`);
+      const response = await authFetch(`/api/users/${userId}/profile`);
 
       let data = null;
       try {
@@ -158,7 +151,24 @@ function ProfilePage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) {
+      navigate("/login");
+      return;
+    }
+
+    // Запускаем асинхронную загрузку после завершения эффекта.
+    // Так внутри useEffect нет синхронного вызова функции, меняющей state.
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void loadProfile();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, navigate, loadProfile]);
 
   function handleChange(field, value) {
     setForm((prev) => ({
@@ -205,7 +215,7 @@ function ProfilePage() {
       setError("");
       setSuccess("");
 
-      const response = await fetch(`http://localhost:8080/api/users/${user.id}/profile`, {
+      const response = await authFetch(`/api/users/${user.id}/profile`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -262,7 +272,7 @@ function ProfilePage() {
   return (
     <div
       style={{
-        height: "100dvh",
+        height: embedded ? "100%" : "100dvh",
         background: palette.pageBg,
         display: "flex",
         justifyContent: "center",
@@ -272,7 +282,7 @@ function ProfilePage() {
         style={{
           width: "100%",
           maxWidth: 390,
-          height: "100dvh",
+          height: embedded ? "100%" : "100dvh",
           background: palette.pageBg,
           color: palette.text,
           borderRadius: 32,
@@ -297,7 +307,7 @@ function ProfilePage() {
         >
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <button
-              onClick={() => navigate("/settings")}
+              onClick={() => embedded ? onBack?.() : navigate("/settings")}
               style={{
                 background: "transparent",
                 border: "none",

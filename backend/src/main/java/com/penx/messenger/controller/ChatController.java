@@ -1,48 +1,114 @@
 package com.penx.messenger.controller;
 
-// Контроллер чатов: открывает личный чат, отправляет сообщения и возвращает список чатов/сообщений.
-
 import com.penx.messenger.dto.ChatResponse;
 import com.penx.messenger.dto.MessageResponse;
 import com.penx.messenger.dto.OpenPrivateChatRequest;
 import com.penx.messenger.dto.SendMessageRequest;
 import com.penx.messenger.dto.UserChatResponse;
 import com.penx.messenger.service.ChatService;
+import com.penx.messenger.service.CurrentUser;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/chats")
 public class ChatController {
-
     private final ChatService chatService;
+    private final CurrentUser currentUser;
+    private final com.penx.messenger.service.PushNotificationService push;
 
-    public ChatController(ChatService chatService) {
+    public ChatController(ChatService chatService, CurrentUser currentUser,
+                          com.penx.messenger.service.PushNotificationService push) {
+        this.push = push;
         this.chatService = chatService;
+        this.currentUser = currentUser;
     }
 
-    // Открывает личный чат по currentUserId и targetUserPublicId.
     @PostMapping("/private/open")
     public ChatResponse openPrivateChat(@RequestBody OpenPrivateChatRequest request) {
+        currentUser.require(request.getCurrentUserId());
         return chatService.openPrivateChat(request);
     }
 
-    // Отправляет текстовое сообщение в чат.
     @PostMapping("/messages")
     public MessageResponse sendMessage(@RequestBody SendMessageRequest request) {
-        return chatService.sendMessage(request);
+        currentUser.require(request.getSenderId());
+        MessageResponse result = chatService.sendMessage(request);
+        push.notifyChat(request.getChatId(), request.getSenderId(), result.getSender().getUsername(), request.getText());
+        return result;
     }
 
-    // Возвращает историю сообщений чата.
+    @PostMapping(value = "/{chatId}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public MessageResponse uploadAttachment(@PathVariable Long chatId,
+                                            @RequestParam("senderId") Long senderId,
+                                            @RequestParam("file") MultipartFile file) {
+        currentUser.require(senderId);
+        MessageResponse result = chatService.uploadAttachment(chatId, senderId, file);
+        push.notifyChat(chatId, senderId, result.getSender().getUsername(), "📎 " + (file.getOriginalFilename() == null ? "Вложение" : file.getOriginalFilename()));
+        return result;
+    }
+
+    @GetMapping("/files/{storedName}")
+    public ResponseEntity<Resource> getFile(@PathVariable String storedName) {
+        chatService.requireAttachmentAccess(storedName, currentUser.id());
+        // MIME type comes from the database, not from the encrypted bytes on disk.
+        String contentType = chatService.getAttachmentContentType(storedName);
+        Resource resource = chatService.loadAttachmentAsResource(storedName);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + storedName + "\"")
+                .contentType(MediaType.parseMediaType(contentType))
+                .body(resource);
+    }
+
     @GetMapping("/{chatId}/messages")
     public List<MessageResponse> getChatMessages(@PathVariable long chatId) {
-        return chatService.getChatMessages(chatId);
+        chatService.requireChatMembership(chatId, currentUser.id());
+        return chatService.getChatMessages(chatId, currentUser.id());
     }
 
-    // Возвращает список всех чатов пользователя.
+    @PostMapping("/{chatId}/read/{messageId}")
+    public java.util.Map<String, Boolean> markRead(@PathVariable long chatId, @PathVariable long messageId) {
+        chatService.markRead(chatId, currentUser.id(), messageId);
+        return java.util.Map.of("ok", true);
+    }
+
+    @PutMapping("/{chatId}/pin")
+    public java.util.Map<String, Boolean> pin(@PathVariable long chatId,
+            @RequestBody java.util.Map<String, Boolean> request) {
+        chatService.setPinned(chatId, currentUser.id(), Boolean.TRUE.equals(request.get("pinned")));
+        return java.util.Map.of("ok", true);
+    }
+
+    @PutMapping("/{chatId}/mute")
+    public java.util.Map<String, Boolean> mute(@PathVariable long chatId,
+            @RequestBody java.util.Map<String, Boolean> request) {
+        boolean muted = Boolean.TRUE.equals(request.get("muted"));
+        chatService.setNotificationsMuted(chatId, currentUser.id(), muted);
+        return java.util.Map.of("muted", muted);
+    }
+
+    @DeleteMapping("/{chatId}")
+    public java.util.Map<String, Boolean> deleteChat(@PathVariable long chatId,
+            @RequestParam(defaultValue = "false") boolean forEveryone) {
+        chatService.deleteChat(chatId, currentUser.id(), forEveryone);
+        return java.util.Map.of("ok", true);
+    }
+
+    // Отдельный запрос для шапки чата, включая пока пустые диалоги.
+    @GetMapping("/{chatId}")
+    public UserChatResponse getChat(@PathVariable long chatId) {
+        return chatService.getChat(chatId, currentUser.id());
+    }
+
     @GetMapping("/user/{userId}")
     public List<UserChatResponse> getUserChats(@PathVariable long userId) {
+        currentUser.require(userId);
         return chatService.getUserChats(userId);
     }
 }
