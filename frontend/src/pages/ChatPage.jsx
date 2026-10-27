@@ -1,5 +1,6 @@
 import { formatMessageTime } from "../api/messageTime";
 import ContactInfoPanel from "../components/ContactInfoPanel";
+import { useSavedTheme } from '../api/theme';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getChatMessages, getChatInfo, sendMessage, uploadAttachment, downloadProtectedFile, markChatRead } from "../api/api";
@@ -194,8 +195,8 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
   });
   const userId = user?.id;
 
-  const [themeSettings] = useState(getSavedThemeSettings());
-  const [chatTheme] = useState(getSavedChatTheme());
+  const themeSettings = useSavedTheme(getSavedThemeSettings);
+  const chatTheme = useSavedTheme(getSavedChatTheme, 'chatTheme');
 
   const palette = useMemo(
     () => buildPalette(themeSettings.mode, themeSettings.customColor),

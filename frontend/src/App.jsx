@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { subscribeSession, sessionSnapshot } from './api/session';
 import { useLocation } from "react-router-dom";
 import { authFetch } from "./api/api";
@@ -53,26 +53,40 @@ function PresenceHeartbeat() {
   return null;
 }
 
-function PersistentSections() {
+function AppShell() {
   const { pathname } = useLocation();
-  const isChats = pathname === "/chats";
-  const isSettings = pathname === "/settings";
-  const isAuthenticated = !["/", "/login", "/register", "/verify-email"].includes(pathname);
-
-  // Разделы остаются в дереве React даже во время просмотра переписки,
-  // профиля и настроек. Скрытые разделы приостанавливают опрос сервера.
-  if (!isAuthenticated) return null;
-
-  return (
-    <>
-      <div style={{ display: isChats ? "block" : "none", position: "fixed", inset: 0, width: "100%", height: "100dvh", overflow: "hidden", overscrollBehavior: "none" }} aria-hidden={!isChats}>
-        <ChatsPage isActive={isChats} />
-      </div>
-      <div style={{ display: isSettings ? "block" : "none", position: "fixed", inset: 0, width: "100%", height: "100dvh", overflow: "hidden", overscrollBehavior: "none" }} aria-hidden={!isSettings}>
-        <SettingsPage isActive={isSettings} />
-      </div>
-    </>
-  );
+  const routeChatId = pathname.match(/^\/chats\/(\d+)$/)?.[1] || null;
+  const [selectedChat, setSelectedChat] = useState(routeChatId);
+  if (routeChatId && selectedChat !== routeChatId) setSelectedChat(routeChatId);
+  const chatId = routeChatId || selectedChat;
+  const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 850px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 850px)');
+    const update = () => setDesktop(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const showChats = pathname === '/chats' || Boolean(routeChatId && desktop);
+  const showSettings = pathname === '/settings';
+  const showChat = Boolean(chatId && (desktop || routeChatId));
+  return <div style={{ display: 'flex', position: 'fixed', inset: 0, height: '100dvh', overflow: 'hidden' }}>
+    <PresenceHeartbeat />
+    <div style={{ width: desktop ? 420 : '100%', flexShrink: 0, minWidth: 0, display: desktop || !routeChatId ? 'block' : 'none', height: '100%' }}>
+      <div style={{ display: showChats ? 'block' : 'none', height: '100%' }}><ChatsPage isActive={showChats} /></div>
+      <div style={{ display: showSettings ? 'block' : 'none', height: '100%' }}><SettingsPage isActive={showSettings} shell /></div>
+      <Routes>
+        <Route path='/profile' element={<ProfilePage />} />
+        <Route path='/theme' element={<ThemePage />} />
+        <Route path='/chat-theme' element={<ChatThemePage />} />
+        <Route path='/users/:userId' element={<UserProfilePage />} />
+        <Route path='*' element={null} />
+      </Routes>
+    </div>
+    <div style={{ display: desktop || showChat ? 'block' : 'none', flex: 1, minWidth: 0, height: '100%' }}>
+      {chatId ? <ChatPage key={chatId} embedded={desktop} embeddedChatId={chatId} isActive={showChat} /> :
+        <div style={{ height: '100%', display: 'grid', placeItems: 'center', background: '#071631', color: '#9ca3af' }}>Выберите переписку</div>}
+    </div>
+  </div>;
 }
 
 function SessionContent() {
@@ -80,9 +94,8 @@ function SessionContent() {
   const { pathname } = useLocation();
   const isPublic = ['/', '/login', '/register', '/verify-email'].includes(pathname);
   if (!token && !isPublic) return <Navigate to="/login" replace />;
-  return <div key={token || 'anonymous'}>
-    <PresenceHeartbeat />
-    <PersistentSections />
+  if (!isPublic) return <AppShell key={token} />;
+  return <div>
     <Routes>
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="/login" element={<LoginPage />} />

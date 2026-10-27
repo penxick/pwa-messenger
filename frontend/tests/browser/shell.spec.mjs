@@ -1,0 +1,62 @@
+import { test, expect } from '@playwright/test';
+
+const peer = { id: 2, username: 'Test Peer', publicId: 'test_peer' };
+const dialog = { chatId: 7, otherUser: peer, lastMessageId: 1, lastMessageText: 'Synthetic message', unreadCount: 0 };
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('user', JSON.stringify({ id: 1, username: 'Test Owner', publicId: 'owner' }));
+    localStorage.setItem('authToken', 'test-session-only');
+  });
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (!path.startsWith('/api/')) return route.continue();
+    let data = {};
+    if (path === '/api/chats/user/1') data = [dialog];
+    else if (path === '/api/chats/7') data = dialog;
+    else if (path === '/api/chats/7/messages') data = [{ id: 1, chatId: 7, sender: peer, text: 'Synthetic message', attachments: [] }];
+    else if (path === '/api/users/1/profile') data = { id: 1, username: 'Test Owner', publicId: 'owner' };
+    else if (path.endsWith('/public-profile')) data = peer;
+    else if (path.startsWith('/api/presence/')) data = { online: true };
+    await route.fulfill({ json: data });
+  });
+});
+
+test('desktop keeps draft and the same chat DOM through settings', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const errors = []; page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/chats/7');
+  await expect(page.getByText('Synthetic message', { exact: true }).last()).toBeVisible();
+  const composer = page.getByRole('textbox', { name: 'Сообщение', exact: true });
+  await composer.fill('draft to preserve');
+  await composer.evaluate(element => { element.dataset.testIdentity = 'original'; });
+  await page.getByRole('button', { name: /Настройки/ }).first().click();
+  await expect(composer).toHaveValue('draft to preserve');
+  await expect(composer).toHaveAttribute('data-test-identity', 'original');
+  await page.getByRole('button', { name: 'Профиль' }).click();
+  await expect(composer).toHaveValue('draft to preserve');
+  expect(errors).toEqual([]);
+});
+
+test('mobile list does not load a hidden conversation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const requests = [];
+  page.on('request', request => { if (request.url().includes('/api/')) requests.push(new URL(request.url()).pathname); });
+  await page.goto('/chats');
+  await expect(page.getByText('Test Peer', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Настройки/ }).first().click();
+  await expect(page.getByRole('button', { name: 'Профиль' })).toBeVisible();
+  expect(requests.filter(path => path.endsWith('/messages'))).toHaveLength(0);
+  // StrictMode can cancel its first fetch in dev; no independent settings query is allowed.
+  expect(requests.filter(path => path === '/api/chats/user/1').length).toBeLessThanOrEqual(2);
+});
+
+test('cross-tab logout immediately hides private messages', async ({ page, context }) => {
+  await page.goto('/chats/7');
+  await expect(page.getByText('Synthetic message', { exact: true }).last()).toBeVisible();
+  const other = await context.newPage();
+  await other.goto('/login');
+  await other.evaluate(() => { localStorage.removeItem('authToken'); localStorage.removeItem('user'); });
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByText('Synthetic message', { exact: true })).toHaveCount(0);
+});

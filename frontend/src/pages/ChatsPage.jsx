@@ -1,6 +1,7 @@
 import { formatMessageTime } from "../api/messageTime";
-import { getCachedChats, cacheChats, clearCachedMessages, chatsCacheFresh, getCachedProfile, cacheProfile, profileCacheFresh, getCachedPresence, cachePresence } from "../api/sessionCache";
-import { authFetch } from "../api/api";
+import { useSavedTheme } from '../api/theme';
+import { cacheChats, clearCachedMessages, getCachedPresence, cachePresence } from "../api/sessionCache";
+import { useChats, useProfile } from "../api/queries";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getUserChats, openPrivateChat, searchUsersByPublicId, setChatPinned, deleteChat, setChatNotificationsMuted } from "../api/api";
@@ -83,20 +84,16 @@ function menuButton(palette) {
   return { display: "block", width: "100%", padding: "14px", marginBottom: 5, fontSize: 16, textAlign: "left", border: "none", background: "transparent", color: palette.text, cursor: "pointer", borderRadius: 10 };
 }
 
+const EMPTY_CHATS = [];
 function ChatsPage({ isActive = true }) {
   const navigate = useNavigate();
-  const intervalRef = useRef(null);
-  const latestChatsRef = useRef(null);
-  const loadingChatsRef = useRef(false);
 
-  const [themeSettings] = useState(getSavedThemeSettings());
+  const themeSettings = useSavedTheme(getSavedThemeSettings);
   const palette = useMemo(
     () => buildPalette(themeSettings.mode, themeSettings.customColor),
     [themeSettings]
   );
 
-  const [chats, setChats] = useState(() => getCachedChats(JSON.parse(localStorage.getItem("user") || "null")?.id) || []);
-  const [chatsLoaded, setChatsLoaded] = useState(() => getCachedChats(JSON.parse(localStorage.getItem("user") || "null")?.id) !== null);
   const [onlineUsers, setOnlineUsers] = useState(() => getCachedPresence(JSON.parse(localStorage.getItem("user") || "null")?.id));
   const [searchQuery, setSearchQuery] = useState("");
   const [searchActive, setSearchActive] = useState(false);
@@ -110,9 +107,13 @@ function ChatsPage({ isActive = true }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
-  const [myProfile, setMyProfile] = useState(() => getCachedProfile(JSON.parse(localStorage.getItem("user") || "null")?.id));
 
   const user = JSON.parse(localStorage.getItem("user") || "null");
+  const chatQuery = useChats(user?.id, isActive);
+  const chats = chatQuery.data || EMPTY_CHATS;
+  const chatsLoaded = Boolean(chatQuery.data);
+  const setChats = next => cacheChats(user.id, next);
+  const { data: myProfile } = useProfile(user?.id, isActive);
 
   useEffect(() => () => clearTimeout(holdTimerRef.current), []);
 
@@ -123,66 +124,6 @@ function ChatsPage({ isActive = true }) {
     document.body.style.fontFamily =
       "Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
   }, [palette]);
-
-  useEffect(() => {
-    if (!user?.id && isActive) {
-      navigate("/login");
-      return;
-    }
-
-    if (!isActive || !user?.id) return;
-    let active = true;
-    const controller = new AbortController();
-
-    // Профиль с аватаркой (включая Base64) загружаем один раз.
-    if (!profileCacheFresh(user.id)) {
-      authFetch(`/api/users/${user.id}/profile`, { signal: controller.signal })
-        .then(async response => {
-          if (!response.ok) throw new Error("Не удалось загрузить профиль");
-          return response.json();
-        })
-        .then(profile => { if (active) { cacheProfile(user.id, profile); setMyProfile(profile); } })
-        .catch(err => {
-          if (active && err.name !== "AbortError") console.error(err);
-        });
-    }
-
-    async function poll() {
-      if (!active) return;
-      if (document.visibilityState === "visible" && !loadingChatsRef.current && !chatsCacheFresh(user.id)) {
-        loadingChatsRef.current = true;
-        try {
-          const data = await getUserChats(user.id, { signal: controller.signal });
-          if (active) {
-            if (!Array.isArray(data)) throw new Error("Неверный формат списка чатов");
-            const snapshot = JSON.stringify(data);
-            cacheChats(user.id, data);
-            if (snapshot !== latestChatsRef.current) {
-              latestChatsRef.current = snapshot;
-              setChats(data);
-            }
-            setError("");
-            setChatsLoaded(true);
-          }
-        } catch (err) {
-          if (active && err.name !== "AbortError") {
-            setError(err.message || "Не удалось загрузить чаты");
-          }
-        } finally {
-          loadingChatsRef.current = false;
-        }
-      }
-      if (active) intervalRef.current = setTimeout(poll, 6000);
-    }
-
-    poll();
-    return () => {
-      active = false;
-      controller.abort();
-      clearTimeout(intervalRef.current);
-      loadingChatsRef.current = false;
-    };
-  }, [user?.id, navigate, isActive]);
 
   useEffect(() => {
     const ids = [...new Set(chats.map(c => c.otherUser?.id).filter(Boolean))];
@@ -218,16 +159,6 @@ function ChatsPage({ isActive = true }) {
       window.clearInterval(timer);
     };
   }, [chats, user?.id, isActive]);
-
-  async function LoadChats() {
-    const data = await getUserChats(user.id);
-    if (!Array.isArray(data)) throw new Error("Неверный формат списка чатов");
-    latestChatsRef.current = JSON.stringify(data);
-    cacheChats(user.id, data);
-    setChats(data);
-    setChatsLoaded(true);
-    return data;
-  }
 
   const normalizedQuery = searchQuery.trim().replace(/^@/, "").toLocaleLowerCase();
   const existingMatches = useMemo(() => {
@@ -528,7 +459,7 @@ function ChatsPage({ isActive = true }) {
             </div>
           )}
 
-          {error && (
+          {(error || chatQuery.error) && (
             <div
               style={{
                 color: "#ff5b5b",
@@ -536,7 +467,7 @@ function ChatsPage({ isActive = true }) {
                 fontSize: 14,
               }}
             >
-              {error}
+              {error || chatQuery.error?.message}
             </div>
           )}
 

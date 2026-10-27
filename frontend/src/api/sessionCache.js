@@ -1,5 +1,4 @@
-// Кеш только в памяти текущей вкладки. Не содержит паролей или JWT.
-const users = new Map();
+import { queryClient, accountKey } from './queryClient.js';
 // A small, per-account disk cache: show previous conversations immediately on PWA relaunch.
 const CACHE_PREFIX = "penx_visible_cache_v2_";
 const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
@@ -28,51 +27,41 @@ export function cacheMessages(userId, chatId, messages) {
 }
 
 
-function entry(userId) {
-  const key = String(userId);
-  if (!users.has(key)) users.set(key, { chats: readDisk(key, "chats"), profile: readDisk(key, "profile"), online: {}, chatsTime: 0, profileTime: 0 });
-  return users.get(key);
-}
-
 export function getCachedChats(userId) {
-  return userId ? entry(userId).chats : null;
+  return userId ? queryClient.getQueryData(accountKey(userId, 'chats')) ?? readDisk(userId, 'chats') : null;
 }
 export function cacheChats(userId, chats) {
   if (!userId || !Array.isArray(chats)) return;
-  const state = entry(userId);
-  state.chats = chats;
+  queryClient.setQueryData(accountKey(userId, 'chats'), chats);
   // Avoid persisting heavy base64 avatars repeatedly or leaking other account's cache.
   const compact = chats.map(chat => ({ ...chat, otherUser: chat.otherUser ? {
     ...chat.otherUser,
     avatarUrl: (chat.otherUser.avatarUrl || "").length > 90000 ? null : chat.otherUser.avatarUrl,
   } : null }));
   writeDisk(userId, "chats", compact);
-  state.chatsTime = Date.now();
 }
 export function chatsCacheFresh(userId, maxAgeMs = 5000) {
-  return Boolean(userId && entry(userId).chats && Date.now() - entry(userId).chatsTime < maxAgeMs);
+  return Boolean(userId && Date.now() - (queryClient.getQueryState(accountKey(userId, 'chats'))?.dataUpdatedAt || 0) < maxAgeMs);
 }
 export function getCachedProfile(userId) {
-  return userId ? entry(userId).profile : null;
+  return userId ? queryClient.getQueryData(accountKey(userId, 'profile')) ?? readDisk(userId, 'profile') : null;
 }
 export function cacheProfile(userId, profile) {
   if (!userId || !profile) return;
-  const state = entry(userId);
-  state.profile = profile;
+  queryClient.setQueryData(accountKey(userId, 'profile'), profile);
   if (JSON.stringify(profile).length < 100000) writeDisk(userId, "profile", profile);
-  state.profileTime = Date.now();
 }
 export function profileCacheFresh(userId, maxAgeMs = 120000) {
-  return Boolean(userId && entry(userId).profile && Date.now() - entry(userId).profileTime < maxAgeMs);
+  return Boolean(userId && Date.now() - (queryClient.getQueryState(accountKey(userId, 'profile'))?.dataUpdatedAt || 0) < maxAgeMs);
 }
 export function getCachedPresence(userId) {
-  return userId ? entry(userId).online : {};
+  return userId ? queryClient.getQueryData(accountKey(userId, 'presence')) || {} : {};
 }
 export function cachePresence(userId, value) {
-  if (userId) entry(userId).online = value;
+  if (userId) queryClient.setQueryData(accountKey(userId, 'presence'), value);
 }
 export function clearSessionCache() {
-  users.clear();
+  queryClient.clear();
   try { for (const key of Object.keys(localStorage)) if (key.startsWith(CACHE_PREFIX)) localStorage.removeItem(key); } catch { /* ignore */ }
 }
 

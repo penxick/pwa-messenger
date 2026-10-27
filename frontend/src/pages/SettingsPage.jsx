@@ -1,4 +1,4 @@
-import { authFetch, getUserChats } from "../api/api";
+import { useChats, useProfile } from "../api/queries";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import ProfilePage from "./ProfilePage";
@@ -131,13 +131,14 @@ function useDesktopLayout() {
   return desktop;
 }
 
-function SettingsPage({ isActive = true }) {
+const EMPTY_CHATS = [];
+function SettingsPage({ isActive = true, shell = false }) {
   const navigate = useNavigate();
   const desktop = useDesktopLayout();
-  const [chatList, setChatList] = useState([]);
+
   const [settingsSection, setSettingsSection] = useState("menu");
   const [selectedChatId, setSelectedChatId] = useState(null);
-  const [chatError, setChatError] = useState("");
+
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
   const [chatSearch, setChatSearch] = useState("");
   const storedUser = JSON.parse(localStorage.getItem("user") || "null");
@@ -172,7 +173,7 @@ function SettingsPage({ isActive = true }) {
     };
   }, []);
 
-  const [profile, setProfile] = useState(null);
+
 
   useEffect(() => {
     document.body.style.margin = "0";
@@ -184,64 +185,10 @@ function SettingsPage({ isActive = true }) {
 
   const userId = storedUser?.id;
 
-  useEffect(() => {
-    if (!isActive) return;
-    if (!userId) {
-      navigate("/login");
-      return;
-    }
-
-    const controller = new AbortController();
-    let active = true;
-
-    async function fetchProfile() {
-      try {
-        const response = await authFetch(`/api/users/${userId}/profile`, {
-          signal: controller.signal,
-        });
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(data?.message || "Не удалось загрузить профиль");
-        }
-        if (active) setProfile(data);
-      } catch (err) {
-        if (active && err.name !== "AbortError") console.error(err);
-      }
-    }
-
-    fetchProfile();
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [userId, navigate, isActive]);
-
-  useEffect(() => {
-    if (!isActive || !desktop || !userId) return;
-    const controller = new AbortController();
-    let active = true;
-    getUserChats(userId, { signal: controller.signal })
-      .then((list) => {
-        if (!active) return;
-        const valid = Array.isArray(list) ? list : [];
-        setChatList(valid);
-        setSelectedChatId((current) =>
-          valid.some((chat) => String(chat.chatId) === String(current))
-            ? current
-            : (valid[0]?.chatId ?? null)
-        );
-      })
-      .catch((error) => {
-        if (active && error.name !== "AbortError") {
-          setChatError(error.message || "Не удалось загрузить чаты");
-        }
-      });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [desktop, userId, isActive]);
-
+  const { data: profile } = useProfile(userId, isActive);
+  const chatQuery = useChats(userId, isActive && desktop && !shell);
+  const chatList = chatQuery.data || EMPTY_CHATS;
+  const chatError = chatQuery.error?.message || '';
   const filteredChatList = useMemo(() => {
     const words = chatSearch.trim().toLocaleLowerCase();
     if (!words) return chatList;
@@ -414,7 +361,7 @@ function SettingsPage({ isActive = true }) {
 
         <BottomNav palette={palette} />
       </div>}
-      {desktop && (
+      {desktop && !shell && (
         <div style={{ flex: 1, minWidth: 0, height: "100dvh", display: "flex", flexDirection: "column", background: palette.pageBg }}>
           <div style={{ padding: "10px 16px", minHeight: 52, boxSizing: "border-box", display: "flex", alignItems: "center", gap: 12, borderBottom: `1px solid ${palette.border}`, color: palette.text, background: palette.headerBg, flexShrink: 0 }}>
             <strong style={{ flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>

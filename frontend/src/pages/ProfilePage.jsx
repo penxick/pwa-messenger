@@ -1,4 +1,7 @@
 import { authFetch } from "../api/api";
+import { queryClient } from '../api/queryClient';
+import { profileOptions } from '../api/queries';
+import { cacheProfile } from '../api/sessionCache';
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -125,18 +128,7 @@ function ProfilePage({ embedded = false, onBack }) {
       setError("");
       setSuccess("");
 
-      const response = await authFetch(`/api/users/${userId}/profile`);
-
-      let data = null;
-      try {
-        data = await response.json();
-      } catch {
-        data = null;
-      }
-
-      if (!response.ok) {
-        throw new Error(data?.message || "Не удалось загрузить профиль");
-      }
+      const data = await queryClient.fetchQuery(profileOptions(userId));
 
       setForm({
         username: data.username || "",
@@ -248,6 +240,7 @@ function ProfilePage({ embedded = false, onBack }) {
         };
 
       localStorage.setItem("user", JSON.stringify(updatedUser));
+      cacheProfile(user.id, data);
 
       setForm({
         username: data.username || "",
