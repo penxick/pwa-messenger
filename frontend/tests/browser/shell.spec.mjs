@@ -204,3 +204,26 @@ test('image above the reading position preserves the visible text anchor', async
   await expect.poll(() => page.getByAltText('Above image').evaluate(img => img.complete && img.naturalHeight > 0)).toBe(true);
   await expect.poll(async () => Math.abs((await anchor.boundingBox()).y - before.y)).toBeLessThan(2);
 });
+
+test('switching conversations aborts an unfinished attachment download', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    window.attachmentAborted = false;
+    window.fetch = (url, options) => {
+      if (String(url).includes('/api/chats/files/pending')) {
+        return new Promise((resolve, reject) => {
+          options.signal.addEventListener('abort', () => {
+            window.attachmentAborted = true;
+            reject(new DOMException('Aborted', 'AbortError'));
+          }, { once: true });
+        });
+      }
+      return original(url, options);
+    };
+  });
+  await page.route('**/api/chats/7/messages/page?*', route => route.fulfill({ json: { items: [{ id: 1, chatId: 7, sender: peer, text: 'Pending media', attachments: [{ id: 1, url: '/api/chats/files/pending', attachmentType: 'IMAGE', fileName: 'Pending' }] }], hasMore: false, nextBefore: 1 } }));
+  await page.goto('/chats/7');
+  await expect(page.getByText('Загрузка вложения...', { exact: true })).toBeVisible();
+  await page.evaluate(() => { history.pushState({}, '', '/chats/8'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await expect.poll(() => page.evaluate(() => window.attachmentAborted)).toBe(true);
+});

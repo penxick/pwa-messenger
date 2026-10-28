@@ -267,7 +267,7 @@ export async function resendVerificationCode(userId) {
 }
 
 // Загрузка защищённого вложения
-export async function downloadProtectedFile(url) {
+export async function downloadProtectedFile(url, options = {}) {
   if (
     typeof url !== "string" ||
     !url.startsWith("/api/chats/files/")
@@ -275,7 +275,7 @@ export async function downloadProtectedFile(url) {
     throw new Error("Недопустимая ссылка на файл");
   }
 
-  const response = await authFetch(url);
+  const response = await authFetch(url, options);
 
   if (!response.ok) {
     throw new Error(

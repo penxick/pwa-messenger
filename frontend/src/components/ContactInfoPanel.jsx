@@ -13,12 +13,13 @@ function FilePreview({ attachment }) {
     if (!attachment?.url) return undefined;
     let active = true;
     let objectUrl = "";
-    downloadProtectedFile(attachment.url).then(blob => {
+    const controller = new AbortController();
+    downloadProtectedFile(attachment.url, { signal: controller.signal }).then(blob => {
       objectUrl = URL.createObjectURL(blob);
       if (active) setUrl(objectUrl);
       else URL.revokeObjectURL(objectUrl);
     }).catch(() => {});
-    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+    return () => { active = false; controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [attachment?.url]);
   if (!url) return <div style={{ color: "#9ca3af", padding: 15 }}>Загрузка…</div>;
   if (attachment.attachmentType === "IMAGE") return <img alt={attachment.fileName || "Фото"} loading="lazy" src={url} style={{ width: "100%", height: 115, objectFit: "cover", borderRadius: 6 }} />;

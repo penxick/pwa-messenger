@@ -921,7 +921,8 @@ function AttachmentView({ attachment }) {
     if (!attachment?.url) return;
     let cancelled = false;
     let objectUrl = null;
-    downloadProtectedFile(attachment.url)
+    const controller = new AbortController();
+    downloadProtectedFile(attachment.url, { signal: controller.signal })
       .then(blob => {
         objectUrl = URL.createObjectURL(blob);
         if (cancelled) URL.revokeObjectURL(objectUrl);
@@ -930,6 +931,7 @@ function AttachmentView({ attachment }) {
       .catch(err => { if (!cancelled) setLoadError(err.message); });
     return () => {
       cancelled = true;
+      controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [attachment?.url]);
