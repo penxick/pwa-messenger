@@ -46,6 +46,7 @@ export function useChatHistory(userId, chatId, enabled) {
           next.nextBefore = current.nextBefore;
         }
       }
+      if ((next.clearedThroughMessageId || 0) > (previous?.clearedThroughMessageId || 0)) clearCachedMessages(userId, chatId);
       return next;
     },
   });
@@ -73,5 +74,5 @@ export function useChatHistory(userId, chatId, enabled) {
     }));
     queryClient.invalidateQueries({ queryKey: accountKey(userId, 'chats') });
   }
-  return { ...query, data: denied ? undefined : query.data, loadOlder, addSent };
+  return { ...query, denied, data: denied ? undefined : query.data, loadOlder, addSent };
 }

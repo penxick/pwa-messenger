@@ -22,21 +22,24 @@ function FilePreview({ attachment, active, chatId }) {
   return <a href={url} download={attachment.fileName || "file"} style={{ color: "#c8a4ff" }}>{attachment.fileName || "Скачать файл"}</a>;
 }
 
-export default function ContactInfoPanel({ active = true, chatId, user, messages = [], muted = false, onClose, onMutedChange }) {
+export default function ContactInfoPanel({ active = true, clearedThrough = 0, chatId, user, messages = [], muted = false, onClose, onMutedChange }) {
   const [profile, setProfile] = useState(null);
   const [tab, setTab] = useState("Медиа");
   const accountId = JSON.parse(localStorage.getItem('user') || 'null')?.id;
   const category = { 'Медиа': 'media', 'Файлы': 'files', 'Ссылки': 'links', 'Голос': 'audio' }[tab];
-  const materials = useInfiniteQuery({ queryKey: ['account', String(accountId), 'materials', chatId, category],
+  const materials = useInfiniteQuery({ queryKey: ['account', String(accountId), 'materials', chatId, category, clearedThrough],
     initialPageParam: null, enabled: active,
     queryFn: ({ pageParam, signal }) => getMessagePage(chatId, { before: pageParam, category }, { signal }),
     getNextPageParam: last => last.hasMore ? last.nextBefore : undefined,
   });
+  const denied = [403, 404].includes(materials.error?.status);
   const allMessages = useMemo(() => {
+    if (denied) return [];
     const items = new Map(messages.map(message => [message.id, message]));
     for (const page of materials.data?.pages || []) for (const message of page.items) items.set(message.id, message);
-    return [...items.values()].sort((a, b) => a.id - b.id);
-  }, [messages, materials.data]);
+    const cleared = Math.max(clearedThrough, ...(materials.data?.pages || []).map(page => page.clearedThroughMessageId || 0));
+    return [...items.values()].filter(item => item.id > cleared).sort((a, b) => a.id - b.id);
+  }, [messages, materials.data, clearedThrough, denied]);
   const [mutedState, setMutedState] = useState(muted);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

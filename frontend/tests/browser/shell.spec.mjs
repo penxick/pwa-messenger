@@ -261,3 +261,18 @@ test('ordinary files download only after an explicit request', async ({ page }) 
   expect(downloads).toBe(1);
 });
 
+
+for (const denied of [false, true]) {
+  test(`remote history removal hides cached messages (denied: ${denied})`, async ({ page }) => {
+    let removed = false;
+    await page.route('**/api/chats/7/messages/page?*', route => {
+      if (removed && denied) return route.fulfill({ status: 403, json: { message: 'Нет доступа' } });
+      return route.fulfill({ json: { items: removed ? [] : [{ id: 1, chatId: 7, sender: peer, text: 'Remote private message', attachments: [] }], hasMore: false, nextBefore: 1, clearedThroughMessageId: removed ? 1 : 0 } });
+    });
+    await page.goto('/chats/7');
+    await expect(page.getByText('Remote private message', { exact: true })).toBeVisible();
+    removed = true;
+    await expect(page.getByText('Remote private message', { exact: true })).toHaveCount(0, { timeout: 10000 });
+    if (denied) await expect(page.getByRole('alert')).toContainText('Нет доступа');
+  });
+}

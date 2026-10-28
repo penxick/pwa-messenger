@@ -759,7 +759,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
                       {message.attachments?.length > 0 && (
                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                           {message.attachments.map((attachment) => (
-                            <DeferredMedia key={attachment.id} releaseOffscreen={attachment.attachmentType === "IMAGE"}><AttachmentView attachment={attachment} active={isActive} chatId={chatId} /></DeferredMedia>
+                            <DeferredMedia key={`${attachment.id}-${history.data?.clearedThroughMessageId || 0}`} releaseOffscreen={attachment.attachmentType === "IMAGE"}><AttachmentView attachment={attachment} active={isActive} chatId={chatId} /></DeferredMedia>
                           ))}
                         </div>
                       )}
@@ -901,9 +901,9 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
           </button>
         </div>
       </div>
-      {desktop && infoOpen && otherUser?.id && (
-        <ContactInfoPanel active={isActive}
-          key={`${chatId}-${otherUser.id}`}
+      {desktop && infoOpen && otherUser?.id && !history.denied && (
+        <ContactInfoPanel active={isActive} clearedThrough={history.data?.clearedThroughMessageId || 0}
+          key={`${chatId}-${otherUser.id}-${history.data?.clearedThroughMessageId || 0}`}
           chatId={chatId}
           user={otherUser}
           messages={messages}
