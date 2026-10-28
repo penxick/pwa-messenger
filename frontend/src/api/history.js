@@ -25,7 +25,7 @@ export function useChatHistory(userId, chatId, enabled) {
     },
     initialDataUpdatedAt: 0,
     staleTime: 0,
-    refetchInterval: q => q.state.error ? false : 5000,
+    refetchInterval: q => q.state.error || q.state.data?.accessDenied ? false : 5000,
     queryFn: async ({ signal }) => {
       const previous = queryClient.getQueryData(key);
       const after = previous?.initialized ? previous.items.at(-1)?.id : undefined;
@@ -47,10 +47,10 @@ export function useChatHistory(userId, chatId, enabled) {
         }
       }
       if ((next.clearedThroughMessageId || 0) > (previous?.clearedThroughMessageId || 0)) clearCachedMessages(userId, chatId);
-      return next;
+      return { ...next, accessDenied: false };
     },
   });
-  const denied = [403, 404].includes(query.error?.status);
+  const denied = Boolean(query.data?.accessDenied) || [403, 404].includes(query.error?.status);
   useEffect(() => {
     if (denied) clearCachedMessages(userId, chatId);
     else if (query.data?.items) cacheMessages(userId, chatId, query.data.items);
@@ -74,5 +74,5 @@ export function useChatHistory(userId, chatId, enabled) {
     }));
     queryClient.invalidateQueries({ queryKey: accountKey(userId, 'chats') });
   }
-  return { ...query, denied, data: denied ? undefined : query.data, loadOlder, addSent };
+  return { ...query, error: query.error || (query.data?.accessDenied ? new Error('Нет доступа') : null), denied, data: denied ? undefined : query.data, loadOlder, addSent };
 }

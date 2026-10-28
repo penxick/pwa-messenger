@@ -83,3 +83,10 @@ export async function purgeDeletedChat(userId, chatId) {
   queryClient.setQueryData(accountKey(userId, 'history', chatId), { items: [], initialized: false, hasOlder: false });
   clearCachedMessages(userId, chatId);
 }
+
+export async function denyCachedChat(userId, chatId) {
+  await purgeDeletedChat(userId, chatId);
+  queryClient.setQueryData(accountKey(userId, 'history', chatId), {
+    items: [], initialized: false, hasOlder: false, accessDenied: true,
+  });
+}

@@ -305,3 +305,22 @@ for (const denied of [false, true]) {
     else await expect(panel).toContainText('Пока ничего нет');
   });
 }
+
+test('materials denial clears the conversation before the next history poll', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let restored = false;
+  await page.route('**/api/chats/7/messages/page?*', route => {
+    const category = new URL(route.request().url()).searchParams.get('category');
+    if (category && !restored) return route.fulfill({ status: 403, json: { message: 'Нет доступа' } });
+    return route.fulfill({ json: { items: [{ id: 1, chatId: 7, sender: peer, text: 'Previously allowed', attachments: [] }], hasMore: false, nextBefore: 1 } });
+  });
+  await page.goto('/chats/7');
+  await expect(page.getByText('Previously allowed', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Test Peer/ }).click();
+  await expect(page.getByRole('alert')).toContainText('Нет доступа');
+  await expect(page.getByRole('complementary')).toHaveCount(0);
+  await expect(page.getByText('Previously allowed', { exact: true })).toHaveCount(0);
+  restored = true;
+  await page.getByRole('button', { name: 'Повторить', exact: true }).click();
+  await expect(page.getByText('Previously allowed', { exact: true })).toBeVisible();
+});

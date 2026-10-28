@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { DeferredMedia } from './ProtectedImage';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { getMessagePage } from '../api/api';
+import { denyCachedChat } from '../api/sessionCache';
 import { authFetch, setChatNotificationsMuted } from "../api/api";
 
 const panel = { width: "min(370px, 34vw)", minWidth: 290, height: "100%", overflowY: "auto", flexShrink: 0, background: "#081a38", borderLeft: "1px solid #243452", color: "#fff", boxSizing: "border-box" };
@@ -33,6 +34,9 @@ export default function ContactInfoPanel({ active = true, clearedThrough = 0, ch
     getNextPageParam: last => last.hasMore ? last.nextBefore : undefined,
   });
   const denied = [403, 404].includes(materials.error?.status);
+  useEffect(() => {
+    if (denied) void denyCachedChat(accountId, chatId);
+  }, [denied, accountId, chatId]);
   const allMessages = useMemo(() => {
     if (denied) return [];
     const items = new Map(messages.map(message => [message.id, message]));
