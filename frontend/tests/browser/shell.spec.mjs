@@ -180,3 +180,27 @@ test(`delayed image respects scroll position (reading older: ${readingOlder})`, 
 });
 }
 
+
+test('image above the reading position preserves the visible text anchor', async ({ page }) => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/chats/files/above-image', async route => {
+    await gate;
+    await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="600"><rect width="240" height="600" fill="blue"/></svg>' });
+  });
+  await page.route('**/api/chats/7/messages/page?*', route => route.fulfill({ json: { items: Array.from({ length: 50 }, (_, i) => ({ id: i + 1, chatId: 7, sender: peer, text: `Anchor row ${i + 1}`, attachments: i === 9 ? [{ id: 1, url: '/api/chats/files/above-image', attachmentType: 'IMAGE', fileName: 'Above image' }] : [] })), hasMore: false, nextBefore: 1 } }));
+  await page.goto('/chats/7');
+  await page.getByText('Anchor row 10', { exact: true }).scrollIntoViewIfNeeded();
+  await expect(page.getByText('Загрузка вложения...', { exact: true })).toBeVisible();
+  const anchor = page.getByText('Anchor row 15', { exact: true });
+  await anchor.evaluate(element => {
+    let box = element.parentElement;
+    while (box && getComputedStyle(box).overflowY !== 'auto') box = box.parentElement;
+    box.scrollTop += element.getBoundingClientRect().top - box.getBoundingClientRect().top - 20;
+    box.dispatchEvent(new Event('scroll', { bubbles: true }));
+  });
+  const before = await anchor.boundingBox();
+  release();
+  await expect.poll(() => page.getByAltText('Above image').evaluate(img => img.complete && img.naturalHeight > 0)).toBe(true);
+  await expect.poll(async () => Math.abs((await anchor.boundingBox()).y - before.y)).toBeLessThan(2);
+});
