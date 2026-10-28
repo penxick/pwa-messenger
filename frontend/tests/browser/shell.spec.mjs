@@ -99,3 +99,31 @@ test('sending while initial history is pending preserves both messages', async (
   await expect(page.getByText('Earlier history', { exact: true })).toBeVisible();
   await expect(page.getByText('Sent during load', { exact: true })).toBeVisible();
 });
+
+test('older page preserves scroll position while polling adds a new message', async ({ page }) => {
+  const message = id => ({ id, chatId: 7, sender: peer, text: `History row ${id}`, attachments: [] });
+  let releaseOlder;
+  const gate = new Promise(resolve => { releaseOlder = resolve; });
+  await page.route('**/api/chats/7/messages/page?*', async route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.has('before')) {
+      await gate;
+      return route.fulfill({ json: { items: Array.from({ length: 30 }, (_, i) => message(i + 1)), hasMore: false, nextBefore: 1 } });
+    }
+    const items = params.has('after') ? [message(61)] : Array.from({ length: 30 }, (_, i) => message(i + 31));
+    await route.fulfill({ json: { items, hasMore: !params.has('after'), nextBefore: 31 } });
+  });
+  await page.goto('/chats/7');
+  const older = page.getByRole('button', { name: 'Загрузить предыдущие сообщения' });
+  await older.click();
+  const anchor = page.getByText('History row 31', { exact: true });
+  await expect(anchor).toBeVisible();
+  // The older request is held while the regular five-second poll completes.
+  await expect(page.getByText('History row 61', { exact: true })).toHaveCount(1, { timeout: 10000 });
+  const before = await anchor.boundingBox();
+  releaseOlder();
+  await expect(page.getByText('History row 1', { exact: true })).toHaveCount(1);
+  await expect.poll(async () => Math.abs((await anchor.boundingBox()).y - before.y)).toBeLessThan(2);
+  await expect(page.getByText('History row 61', { exact: true })).toHaveCount(1);
+  await expect(older).toHaveCount(0);
+});
