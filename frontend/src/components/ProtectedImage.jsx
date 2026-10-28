@@ -20,16 +20,26 @@ export default function ProtectedImage({ src, alt = '', ...props }) {
   return <img {...props} alt={alt} src={protectedSource ? query.data || undefined : src} />;
 }
 
-export function DeferredMedia({ children }) {
+export function DeferredMedia({ children, releaseOffscreen = false }) {
   const [element, setElement] = useState(null);
   const [visible, setVisible] = useState(false);
+  const [height, setHeight] = useState(28);
   useEffect(() => {
     if (!element) return;
+    let root = element.parentElement;
+    while (root && !['auto', 'scroll'].includes(getComputedStyle(root).overflowY)) root = root.parentElement;
     const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) { setVisible(true); observer.disconnect(); }
-    }, { rootMargin: '150px' });
+      if (entries.some(entry => entry.isIntersecting)) { setVisible(true); if (!releaseOffscreen) observer.disconnect(); }
+    }, { root, rootMargin: '150px' });
     observer.observe(element);
-    return () => observer.disconnect();
-  }, [element]);
-  return <div ref={setElement} style={{ minHeight: 28 }}>{visible ? children : 'Вложение'}</div>;
+    const eviction = releaseOffscreen ? new IntersectionObserver(entries => {
+      if (entries.every(entry => !entry.isIntersecting)) {
+        setHeight(Math.max(28, element.getBoundingClientRect().height));
+        setVisible(false);
+      }
+    }, { root, rootMargin: '1000px' }) : null;
+    eviction?.observe(element);
+    return () => { observer.disconnect(); eviction?.disconnect(); };
+  }, [element, releaseOffscreen]);
+  return <div ref={setElement} style={{ minHeight: visible ? 28 : height }}>{visible ? children : 'Вложение'}</div>;
 }

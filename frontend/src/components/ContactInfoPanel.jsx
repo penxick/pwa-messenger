@@ -93,9 +93,10 @@ export default function ContactInfoPanel({ active = true, chatId, user, messages
       {materials.error && <button onClick={() => materials.refetch()}>Повторить загрузку материалов</button>}
       {materials.hasNextPage && <button disabled={materials.isFetchingNextPage} onClick={() => materials.fetchNextPage()}>Загрузить ещё</button>}
       {entries.map(item => <div key={item.id} style={{ overflow: "hidden", background: "#102546", borderRadius: 8, padding: tab === "Медиа" ? 2 : 12 }}>
-        {item.type === "link" ? <a href={item.href} target="_blank" rel="noopener noreferrer" style={{ color: "#c9afff", overflowWrap: "anywhere" }}>{item.href}</a> : <DeferredMedia><FilePreview attachment={item.attachment} active={active} /></DeferredMedia>}
+        {item.type === "link" ? <a href={item.href} target="_blank" rel="noopener noreferrer" style={{ color: "#c9afff", overflowWrap: "anywhere" }}>{item.href}</a> : <DeferredMedia releaseOffscreen={item.attachment.attachmentType === "IMAGE"}><FilePreview attachment={item.attachment} active={active} /></DeferredMedia>}
       </div>)}
     </div>
   </aside>;
 }
+
 

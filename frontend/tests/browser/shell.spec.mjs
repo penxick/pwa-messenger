@@ -171,6 +171,11 @@ test(`delayed image respects scroll position (reading older: ${readingOlder})`, 
   }
   release();
   const img = page.getByAltText('Delayed image');
+  if (readingOlder) {
+    await expect(img).toHaveCount(0);
+    await expect(page.getByText('Media row 1', { exact: true })).toBeInViewport();
+    return;
+  }
   await expect(img).toBeVisible();
   await expect.poll(() => img.evaluate(element => {
     let box = element.parentElement;
@@ -203,6 +208,10 @@ test('image above the reading position preserves the visible text anchor', async
   release();
   await expect.poll(() => page.getByAltText('Above image').evaluate(img => img.complete && img.naturalHeight > 0)).toBe(true);
   await expect.poll(async () => Math.abs((await anchor.boundingBox()).y - before.y)).toBeLessThan(2);
+  await page.getByText('Anchor row 50', { exact: true }).scrollIntoViewIfNeeded();
+  await expect(page.getByAltText('Above image')).toHaveCount(0);
+  await page.getByText('Anchor row 10', { exact: true }).scrollIntoViewIfNeeded();
+  await expect(page.getByAltText('Above image')).toBeVisible();
 });
 
 test('switching conversations aborts an unfinished attachment download', async ({ page }) => {

@@ -758,7 +758,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
                       {message.attachments?.length > 0 && (
                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                           {message.attachments.map((attachment) => (
-                            <DeferredMedia key={attachment.id}><AttachmentView attachment={attachment} active={isActive} /></DeferredMedia>
+                            <DeferredMedia key={attachment.id} releaseOffscreen={attachment.attachmentType === "IMAGE"}><AttachmentView attachment={attachment} active={isActive} /></DeferredMedia>
                           ))}
                         </div>
                       )}
@@ -1018,4 +1018,5 @@ function CompactAudioPlayer({ src }) {
 }
 
 export default ChatPage;
+
 
