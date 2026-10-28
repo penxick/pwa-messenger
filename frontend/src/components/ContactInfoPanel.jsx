@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { getMessagePage } from '../api/api';
 import { authFetch, downloadProtectedFile, setChatNotificationsMuted } from "../api/api";
 
 const panel = { width: "min(370px, 34vw)", minWidth: 290, height: "100%", overflowY: "auto", flexShrink: 0, background: "#081a38", borderLeft: "1px solid #243452", color: "#fff", boxSizing: "border-box" };
@@ -27,6 +29,18 @@ function FilePreview({ attachment }) {
 export default function ContactInfoPanel({ chatId, user, messages = [], muted = false, onClose, onMutedChange }) {
   const [profile, setProfile] = useState(null);
   const [tab, setTab] = useState("Медиа");
+  const accountId = JSON.parse(localStorage.getItem('user') || 'null')?.id;
+  const category = { 'Медиа': 'media', 'Файлы': 'files', 'Ссылки': 'links', 'Голос': 'audio' }[tab];
+  const materials = useInfiniteQuery({ queryKey: ['account', String(accountId), 'materials', chatId, category],
+    initialPageParam: null,
+    queryFn: ({ pageParam, signal }) => getMessagePage(chatId, { before: pageParam, category }, { signal }),
+    getNextPageParam: last => last.hasMore ? last.nextBefore : undefined,
+  });
+  const allMessages = useMemo(() => {
+    const items = new Map(messages.map(message => [message.id, message]));
+    for (const page of materials.data?.pages || []) for (const message of page.items) items.set(message.id, message);
+    return [...items.values()].sort((a, b) => a.id - b.id);
+  }, [messages, materials.data]);
   const [mutedState, setMutedState] = useState(muted);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -42,7 +56,7 @@ export default function ContactInfoPanel({ chatId, user, messages = [], muted = 
   const entries = useMemo(() => {
     const result = [];
     const urls = /https?:\/\/[^\s<>"']+/g;
-    for (const message of messages) {
+    for (const message of allMessages) {
       for (const a of message.attachments || []) {
         const type = a.attachmentType;
         if (tab === "Медиа" && (type === "IMAGE" || type === "VIDEO")) result.push({ type: "file", attachment: a, id: `a${a.id}` });
@@ -52,7 +66,7 @@ export default function ContactInfoPanel({ chatId, user, messages = [], muted = 
       if (tab === "Ссылки") for (const [i, link] of [...(message.text || "").matchAll(urls)].entries()) result.push({ type: "link", href: link[0], id: `m${message.id}-${i}` });
     }
     return result.reverse();
-  }, [messages, tab]);
+  }, [allMessages, tab]);
   async function toggleMute() {
     if (!chatId || busy) return;
     setBusy(true); setError("");
@@ -80,7 +94,9 @@ export default function ContactInfoPanel({ chatId, user, messages = [], muted = 
       {categories.map(name => <button type="button" key={name} onClick={() => setTab(name)} style={{ padding: "10px 12px", borderRadius: 10, whiteSpace: "nowrap", border: 0, cursor: "pointer", background: tab === name ? "#452a8a" : "#142442", color: "white" }}>{name}</button>)}
     </div>
     <div style={{ padding: 12, display: tab === "Медиа" ? "grid" : "flex", gridTemplateColumns: "repeat(3,minmax(0,1fr))", flexDirection: "column", gap: 8 }}>
-      {!entries.length && <div style={{ color: "#95a3b8", padding: 14 }}>Пока ничего нет</div>}
+      {!entries.length && <div style={{ color: "#95a3b8", padding: 14 }}>{materials.isPending ? 'Загрузка…' : 'Пока ничего нет'}</div>}
+      {materials.error && <button onClick={() => materials.refetch()}>Повторить загрузку материалов</button>}
+      {materials.hasNextPage && <button disabled={materials.isFetchingNextPage} onClick={() => materials.fetchNextPage()}>Загрузить ещё</button>}
       {entries.map(item => <div key={item.id} style={{ overflow: "hidden", background: "#102546", borderRadius: 8, padding: tab === "Медиа" ? 2 : 12 }}>
         {item.type === "link" ? <a href={item.href} target="_blank" rel="noopener noreferrer" style={{ color: "#c9afff", overflowWrap: "anywhere" }}>{item.href}</a> : <FilePreview attachment={item.attachment} />}
       </div>)}

@@ -63,6 +63,32 @@ class ChatRegressionTest {
         stats.setStatisticsEnabled(false);
     }
 
+    @Test void pagesCoverHistoryWithoutOverlapAndRespectClearBoundary() {
+        User a = user("pagea"); User b = user("pageb"); User outsider = user("outsider");
+        long id = chats.openPrivateChat(new OpenPrivateChatRequest(a.getId(), b.getPublicId())).getId();
+        var ids = new java.util.ArrayList<Long>();
+        for (int i = 0; i < 121; i++) ids.add(chats.sendMessage(new SendMessageRequest(id, a.getId(),
+            i == 0 ? "https://example.invalid/old-link" : "message " + i)).getId());
+        var latest = chats.getMessagePage(id, b.getId(), null, null, 50, null);
+        assertEquals(ids.subList(71, 121), latest.items().stream().map(MessageResponse::getId).toList());
+        assertTrue(latest.hasMore());
+        var middle = chats.getMessagePage(id, b.getId(), latest.nextBefore(), null, 50, null);
+        var oldest = chats.getMessagePage(id, b.getId(), middle.nextBefore(), null, 50, null);
+        assertEquals(50, middle.items().size()); assertEquals(21, oldest.items().size());
+        assertFalse(oldest.hasMore());
+        assertEquals(ids.getFirst(), chats.getMessagePage(id, b.getId(), null, null, 50, "links").items().getFirst().getId());
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            () -> chats.getMessagePage(id, outsider.getId(), null, null, 50, null));
+        assertThrows(com.penx.messenger.exception.BadRequestException.class,
+            () -> chats.getMessagePage(id, b.getId(), 1L, 2L, 50, null));
+        chats.deleteChat(id, b.getId(), false);
+        assertTrue(chats.getMessagePage(id, b.getId(), null, null, 50, null).items().isEmpty());
+        var sent = chats.sendMessage(new SendMessageRequest(id, a.getId(), "new"));
+        var delta = chats.getMessagePage(id, b.getId(), null, ids.getLast(), 50, null);
+        assertEquals(java.util.List.of(sent.getId()), delta.items().stream().map(MessageResponse::getId).toList());
+        assertEquals(ids.getLast(), delta.clearedThroughMessageId());
+    }
+
     @Test void chatListQueryCountDoesNotGrowWithDialogs() {
         User a = user("listowner");
         for (int i = 0; i < 12; i++) {

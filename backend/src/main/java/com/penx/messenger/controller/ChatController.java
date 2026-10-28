@@ -78,6 +78,13 @@ public class ChatController {
         }
     }
 
+    @GetMapping("/{chatId}/messages/page")
+    public com.penx.messenger.dto.MessagePageResponse getPage(@PathVariable long chatId,
+            @RequestParam(required = false) Long before, @RequestParam(required = false) Long after,
+            @RequestParam(defaultValue = "50") int limit, @RequestParam(required = false) String category) {
+        return chatService.getMessagePage(chatId, currentUser.id(), before, after, limit, category);
+    }
+
     @PostMapping("/{chatId}/read/{messageId}")
     public java.util.Map<String, Boolean> markRead(@PathVariable long chatId, @PathVariable long messageId) {
         chatService.markRead(chatId, currentUser.id(), messageId);

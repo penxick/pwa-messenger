@@ -15,6 +15,7 @@ test.beforeEach(async ({ page }) => {
     if (path === '/api/chats/user/1') data = [dialog];
     else if (path === '/api/chats/7') data = dialog;
     else if (path === '/api/chats/7/messages') data = [{ id: 1, chatId: 7, sender: peer, text: 'Synthetic message', attachments: [] }];
+    else if (path === '/api/chats/7/messages/page') data = { items: [{ id: 1, chatId: 7, sender: peer, text: 'Synthetic message', attachments: [] }], hasMore: false, nextBefore: 1, clearedThroughMessageId: 0, recipientReadThrough: 0 };
     else if (path === '/api/users/1/profile') data = { id: 1, username: 'Test Owner', publicId: 'owner' };
     else if (path.endsWith('/public-profile')) data = peer;
     else if (path.startsWith('/api/presence/')) data = { online: true };

@@ -385,6 +385,38 @@ public class ChatService {
             attachments.getOrDefault(m.getId(), List.of()).stream().map(this::toAttachmentResponse).toList())).toList();
     }
 
+    @Transactional(readOnly = true)
+    public com.penx.messenger.dto.MessagePageResponse getMessagePage(long chatId, long userId,
+            Long before, Long after, int limit, String category) {
+        if (limit < 1 || limit > 100 || (before != null && after != null)) throw new BadRequestException("Некорректная страница");
+        List<ChatMember> members = chatMemberRepository.findByChatId(chatId);
+        ChatMember mine = members.stream().filter(m -> m.getUser().getId() == userId).findFirst()
+            .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Нет доступа к чату"));
+        long cleared = mine.getClearedThroughMessageId() == null ? 0 : mine.getClearedThroughMessageId();
+        long read = members.stream().filter(m -> m.getUser().getId() != userId)
+            .mapToLong(m -> m.getLastReadMessageId() == null ? 0 : m.getLastReadMessageId()).max().orElse(0);
+        String filter = switch (category == null ? "" : category) {
+            case "" -> "";
+            case "links" -> " and (m.text like '%http://%' or m.text like '%https://%')";
+            case "media" -> " and exists (select a.id from Attachment a where a.message = m and a.attachmentType in (com.penx.messenger.enums.AttachmentType.IMAGE, com.penx.messenger.enums.AttachmentType.VIDEO))";
+            case "files" -> " and exists (select a.id from Attachment a where a.message = m and a.attachmentType = com.penx.messenger.enums.AttachmentType.FILE)";
+            case "audio" -> " and exists (select a.id from Attachment a where a.message = m and a.attachmentType = com.penx.messenger.enums.AttachmentType.AUDIO)";
+            default -> throw new BadRequestException("Неизвестная категория");
+        };
+        var query = entityManager.createQuery("select m from Message m join fetch m.sender join fetch m.chat where m.chat.id = :chat and m.id > :cleared"
+            + (before == null ? "" : " and m.id < :before") + (after == null ? "" : " and m.id > :after")
+            + filter + " order by m.id " + (after == null ? "desc" : "asc"), Message.class)
+            .setParameter("chat", chatId).setParameter("cleared", cleared).setMaxResults(limit + 1);
+        if (before != null) query.setParameter("before", before);
+        if (after != null) query.setParameter("after", after);
+        List<Message> rows = new ArrayList<>(query.getResultList());
+        boolean more = rows.size() > limit;
+        if (more) rows.removeLast();
+        if (after == null) java.util.Collections.reverse(rows);
+        return new com.penx.messenger.dto.MessagePageResponse(toMessageResponses(rows, members), more,
+            rows.isEmpty() ? null : rows.getFirst().getId(), cleared, read);
+    }
+
     // Возвращает список всех чатов пользователя.
     @Transactional(readOnly = true)
     public List<UserChatResponse> getUserChats(long userId) {

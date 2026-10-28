@@ -1,0 +1,72 @@
+import { useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { queryClient, accountKey } from './queryClient';
+import { getMessagePage } from './api';
+import { cacheMessages, getCachedMessages, clearCachedMessages } from './sessionCache';
+
+export function mergeHistory(previous, page, userId) {
+  const cleared = Math.max(previous?.clearedThroughMessageId || 0, page.clearedThroughMessageId || 0);
+  const read = Math.max(previous?.recipientReadThrough || 0, page.recipientReadThrough || 0);
+  const byId = new Map((previous?.items || []).map(item => [item.id, item]));
+  for (const item of page.items) byId.set(item.id, item);
+  const items = [...byId.values()].filter(item => item.id > cleared).sort((a, b) => a.id - b.id)
+    .map(item => String(item.sender?.id) === String(userId) && item.id <= read ? { ...item, readByRecipient: true } : item);
+  return { ...previous, items, clearedThroughMessageId: cleared, recipientReadThrough: read, initialized: true };
+}
+
+export function useChatHistory(userId, chatId, enabled) {
+  const key = accountKey(userId, 'history', chatId);
+  const query = useQuery({
+    queryKey: key,
+    enabled: Boolean(enabled && userId && chatId),
+    initialData: () => {
+      const items = getCachedMessages(userId, chatId);
+      return items ? { items, initialized: false } : undefined;
+    },
+    initialDataUpdatedAt: 0,
+    staleTime: 0,
+    refetchInterval: q => q.state.error ? false : 5000,
+    queryFn: async ({ signal }) => {
+      const previous = queryClient.getQueryData(key);
+      const after = previous?.initialized ? previous.items.at(-1)?.id : undefined;
+      let page = await getMessagePage(chatId, { after }, { signal });
+      let next = mergeHistory(after ? previous : null, page, userId);
+      if (!after) next = { ...next, hasOlder: page.hasMore, nextBefore: page.nextBefore };
+      // Catch up without skipping messages when more than one page arrived between polls.
+      while (after && page.hasMore && page.items.length) {
+        page = await getMessagePage(chatId, { after: page.items.at(-1).id }, { signal });
+        next = mergeHistory(next, page, userId);
+      }
+      // Preserve messages confirmed while the request was in flight.
+      const current = queryClient.getQueryData(key);
+      if (current !== previous && current?.initialized) {
+        next = mergeHistory(next, { ...current, items: current.items || [] }, userId);
+        if (current.nextBefore && (!next.nextBefore || current.nextBefore < next.nextBefore)) {
+          next.hasOlder = current.hasOlder;
+          next.nextBefore = current.nextBefore;
+        }
+      }
+      return next;
+    },
+  });
+  const denied = [403, 404].includes(query.error?.status);
+  useEffect(() => {
+    if (denied) clearCachedMessages(userId, chatId);
+    else if (query.data?.items) cacheMessages(userId, chatId, query.data.items);
+  }, [query.data, userId, chatId, denied]);
+
+  async function loadOlder(beforeCommit) {
+    const current = queryClient.getQueryData(key);
+    if (!current?.hasOlder || !current.nextBefore) return;
+    const page = await queryClient.fetchQuery({ queryKey: [...key, 'before', current.nextBefore],
+      queryFn: ({ signal }) => getMessagePage(chatId, { before: current.nextBefore }, { signal }), staleTime: 30000 });
+    beforeCommit?.();
+    queryClient.setQueryData(key, latest => ({ ...mergeHistory(latest, page, userId), hasOlder: page.hasMore, nextBefore: page.nextBefore }));
+  }
+
+  function addSent(sent) {
+    queryClient.setQueryData(key, current => mergeHistory(current, { items: [sent] }, userId));
+    queryClient.invalidateQueries({ queryKey: accountKey(userId, 'chats') });
+  }
+  return { ...query, data: denied ? undefined : query.data, loadOlder, addSent };
+}

@@ -1,10 +1,13 @@
+import { useQuery } from "@tanstack/react-query";
+import { queryClient, accountKey } from "../api/queryClient";
+import { useChatHistory } from "../api/history";
 import { formatMessageTime } from "../api/messageTime";
 import ContactInfoPanel from "../components/ContactInfoPanel";
 import { useSavedTheme } from '../api/theme';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { getChatMessages, getChatInfo, sendMessage, uploadAttachment, downloadProtectedFile, markChatRead } from "../api/api";
-import { getCachedChats, getCachedMessages, cacheMessages } from "../api/sessionCache";
+import { getChatInfo, sendMessage, uploadAttachment, downloadProtectedFile, markChatRead } from "../api/api";
+import { getCachedChats } from "../api/sessionCache";
 
 function getSavedThemeSettings() {
   try {
@@ -176,6 +179,8 @@ function StopIcon({ color = "#ffffff", size = 14 }) {
   );
 }
 
+const EMPTY_MESSAGES = [];
+
 function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) {
   const { chatId: routeChatId } = useParams();
   const chatId = embeddedChatId ?? routeChatId;
@@ -208,17 +213,22 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
     [chatTheme]
   );
 
-  const [messages, setMessages] = useState(() => getCachedMessages(userId, chatId) || []);
-  const [loadingMessages, setLoadingMessages] = useState(() => !getCachedMessages(userId, chatId));
+  const history = useChatHistory(userId, chatId, isActive);
+  const messages = history.data?.items || EMPTY_MESSAGES;
+  const loadingMessages = history.isPending;
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
-  const [chatInfo, setChatInfo] = useState(() => {
+  const infoQuery = useQuery({ queryKey: accountKey(userId, "chat", chatId), enabled: isActive,
+    queryFn: ({ signal }) => getChatInfo(chatId, { signal }), staleTime: 30000, initialData: () => {
     const listItem = getCachedChats(userId)?.find(item => String(item.chatId) === String(chatId));
     if (listItem) return listItem;
     try {
       return JSON.parse(sessionStorage.getItem(`penx-chat-info-${userId}-${chatId}`) || "null");
     } catch { return null; }
-  });
+  }});
+  const chatInfo = infoQuery.data;
+  const setChatInfo = updater => queryClient.setQueryData(accountKey(userId, "chat", chatId), updater);
   const [otherOnline, setOtherOnline] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 1100px)").matches);
@@ -231,17 +241,12 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
   const [uploading, setUploading] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
 
-  const pollRef = useRef(null);
-  const pollAbortRef = useRef(null);
-  const messagesBusyRef = useRef(false);
   const sendingRef = useRef(false);
   const mountedRef = useRef(false);
-  const lastMessagesRef = useRef(null);
   const messagesBoxRef = useRef(null);
   const shouldForceScrollRef = useRef(false);
   const lastMarkedReadRef = useRef(0);
   const initialLoadDoneRef = useRef(false);
-  const scrollPendingRef = useRef(true);
 
   useEffect(() => {
     document.body.style.margin = "0";
@@ -251,28 +256,27 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
       "Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
   }, [palette]);
 
-  const isNearBottom = useCallback(() => {
-    const box = messagesBoxRef.current;
-    if (!box) return true;
-    const distanceFromBottom = box.scrollHeight - box.scrollTop - box.clientHeight;
-    return distanceFromBottom < 120;
-  }, []);
-
+  const nearBottomRef = useRef(true);
+  const olderScrollRef = useRef(null);
   const scrollToBottom = useCallback((behavior = "smooth") => {
     const box = messagesBoxRef.current;
     if (!box) return;
     box.scrollTo({ top: box.scrollHeight, behavior });
   }, []);
 
-  // Scroll only after the DOM contains rendered bubbles; initial cached history too.
   useLayoutEffect(() => {
-    if (!scrollPendingRef.current || !messagesBoxRef.current || loadingMessages) return;
     const box = messagesBoxRef.current;
-    box.scrollTop = box.scrollHeight;
-    const frame = requestAnimationFrame(() => { if (messagesBoxRef.current === box) box.scrollTop = box.scrollHeight; });
-    scrollPendingRef.current = false;
-    return () => cancelAnimationFrame(frame);
-  }, [messages, loadingMessages, chatId]);
+    if (!box || loadingMessages) return;
+    if (olderScrollRef.current) {
+      const saved = olderScrollRef.current;
+      box.scrollTop = saved.top + box.scrollHeight - saved.height;
+      olderScrollRef.current = null;
+    } else if (!initialLoadDoneRef.current || shouldForceScrollRef.current || nearBottomRef.current) {
+      box.scrollTop = box.scrollHeight;
+      initialLoadDoneRef.current = true;
+      shouldForceScrollRef.current = false;
+    }
+  }, [messages, loadingMessages]);
 
   const stopMediaTracks = useCallback(() => {
     if (mediaStreamRef.current) {
@@ -281,121 +285,30 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
     }
   }, []);
 
-  const loadMessages = useCallback(async (silent = false, signal) => {
-    if (messagesBusyRef.current) return;
-    messagesBusyRef.current = true;
-    const controller = signal ? null : new AbortController();
-    const effectiveSignal = signal || controller.signal;
-    const timeout = setTimeout(() => {
-      if (controller) controller.abort();
-      else pollAbortRef.current?.abort();
-    }, 15000);
-    try {
-      const data = await getChatMessages(chatId, { signal: effectiveSignal });
-      if (!mountedRef.current || effectiveSignal.aborted) return;
-      if (!Array.isArray(data)) throw new Error("Некорректный список сообщений");
-
-      const snapshot = JSON.stringify(data);
-      if (snapshot !== lastMessagesRef.current) {
-        const nearBottom = isNearBottom();
-        lastMessagesRef.current = snapshot;
-        setMessages(data);
-        cacheMessages(userId, chatId, data);
-        requestAnimationFrame(() => {
-          if (!mountedRef.current) return;
-          if (!initialLoadDoneRef.current) {
-            initialLoadDoneRef.current = true;
-            scrollToBottom("auto");
-          } else if (shouldForceScrollRef.current) {
-            shouldForceScrollRef.current = false;
-            scrollToBottom("auto");
-          } else if (nearBottom) {
-            scrollToBottom("auto");
-          }
-        });
-      }
-      setLoadingMessages(false);
-      if (!silent) setError("");
-    } catch (err) {
-      if (!effectiveSignal.aborted && mountedRef.current) {
-        setLoadingMessages(false);
-        setError(err.message || "Не удалось загрузить сообщения");
-      }
-    } finally {
-      clearTimeout(timeout);
-      messagesBusyRef.current = false;
-    }
-  }, [chatId, userId, isNearBottom, scrollToBottom]);
-
   useEffect(() => {
-    if (!isActive) return;
-    if (!userId) {
-      navigate("/login");
-      return;
-    }
-
-    let active = true;
     mountedRef.current = true;
-    initialLoadDoneRef.current = false;
-    scrollPendingRef.current = true;
-    lastMessagesRef.current = null;
-    lastMarkedReadRef.current = 0;
-
-    // Сброс состояния после смены чата, без синхронного setState в эффекте.
-    queueMicrotask(() => {
-      if (!active) return;
-      const savedMessages = getCachedMessages(userId, chatId);
-      setMessages(savedMessages || []);
-      setLoadingMessages(!savedMessages);
-      const listItem = getCachedChats(userId)?.find(item => String(item.chatId) === String(chatId));
-      let remembered = null;
-      try { remembered = JSON.parse(sessionStorage.getItem(`penx-chat-info-${userId}-${chatId}`) || "null"); }
-      catch { /* Ignore invalid storage. */ }
-      setChatInfo(listItem || remembered);
-    });
-
-    // Загружаем только один чат: пустые диалоги отсутствуют в общем списке.
-    // Кеш позволяет сразу показать имя и аватар при повторном открытии.
-    const infoController = new AbortController();
-    getChatInfo(chatId, { signal: infoController.signal }).then(info => {
-      if (active && info?.otherUser) {
-        setChatInfo(info);
-        try {
-          sessionStorage.setItem(`penx-chat-info-${userId}-${chatId}`, JSON.stringify(info));
-        } catch { /* Сохранение необязательно. */ }
-      }
-    }).catch(err => {
-      if (active && !infoController.signal.aborted) {
-        setError(err.message || "Не удалось загрузить информацию о собеседнике");
-      }
-    });
-
-    async function poll() {
-      if (!active) return;
-      if (document.visibilityState === "visible") {
-        const controller = new AbortController();
-        pollAbortRef.current = controller;
-        await loadMessages(true, controller.signal);
-      }
-      if (active) pollRef.current = setTimeout(poll, 5000);
-    }
-
-    poll();
     return () => {
-      active = false;
-      infoController.abort();
       mountedRef.current = false;
-      clearTimeout(pollRef.current);
-      pollAbortRef.current?.abort();
-      pollAbortRef.current = null;
-      messagesBusyRef.current = false;
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
         mediaRecorderRef.current.onstop = null;
         mediaRecorderRef.current.stop();
       }
       stopMediaTracks();
     };
-  }, [chatId, userId, navigate, loadMessages, stopMediaTracks, isActive]);
+  }, [stopMediaTracks]);
+
+  async function loadOlder() {
+    if (loadingOlder) return;
+    setLoadingOlder(true);
+    const box = messagesBoxRef.current;
+    try {
+      // Capture the anchor immediately before committing the received page.
+      await history.loadOlder(() => {
+        if (box && mountedRef.current) olderScrollRef.current = { top: box.scrollTop, height: box.scrollHeight };
+      });
+    } catch (err) { olderScrollRef.current = null; setError(err.message); }
+    finally { setLoadingOlder(false); }
+  }
 
   async function handleSend() {
     const messageText = text.trim();
@@ -410,9 +323,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
       });
       // Отображаем подтверждённое сервером сообщение, не ожидая занятого polling.
       if (sent?.id && String(sent.chatId) === String(chatId)) {
-        setMessages(previous => previous.some(m => m.id === sent.id)
-          ? previous : [...previous, sent]);
-        lastMessagesRef.current = null;
+        history.addSent(sent);
         shouldForceScrollRef.current = true;
         requestAnimationFrame(() => scrollToBottom("auto"));
       }
@@ -434,8 +345,8 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
       setError("");
       shouldForceScrollRef.current = true;
 
-      await uploadAttachment(Number(chatId), user.id, file);
-      await loadMessages(true);
+      const sent = await uploadAttachment(Number(chatId), user.id, file);
+      history.addSent(sent);
     } catch (err) {
       setError(err.message || "Не удалось отправить файл");
     } finally {
@@ -491,8 +402,8 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
           setUploading(true);
           shouldForceScrollRef.current = true;
 
-          await uploadAttachment(Number(chatId), user.id, file);
-          await loadMessages(true);
+          const sent = await uploadAttachment(Number(chatId), user.id, file);
+          history.addSent(sent);
         } catch (err) {
           setError(err.message || "Не удалось отправить голосовое сообщение");
         } finally {
@@ -735,6 +646,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
 
         <div
           ref={messagesBoxRef}
+          onScroll={event => { const box = event.currentTarget; nearBottomRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 120; }}
           style={{
             flex: 1,
             overflowY: "auto",
@@ -764,6 +676,8 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
               gap: 10,
             }}
           >
+            {history.data?.hasOlder && <button type="button" onClick={loadOlder} disabled={loadingOlder} style={{ alignSelf: 'center', background: palette.panelBg, color: palette.text, border: 0, padding: 10, borderRadius: 10 }}>{loadingOlder ? 'Загрузка…' : 'Загрузить предыдущие сообщения'}</button>}
+            {history.error && <div role="alert" style={{ color: '#ff5b5b' }}>{history.error.message}<button type="button" onClick={() => history.refetch()}>Повторить</button></div>}
             {messages.length === 0 ? (
               <div
                 style={{

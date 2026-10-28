@@ -166,6 +166,11 @@ export async function getChatMessages(chatId, options = {}) {
   );
 }
 
+export function getMessagePage(chatId, params = {}, options = {}) {
+  const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value != null));
+  return request(`/api/chats/${encodeURIComponent(chatId)}/messages/page?${query}`, options);
+}
+
 // Отправка текстового сообщения
 export async function sendMessage(payload) {
   return request("/api/chats/messages", {
