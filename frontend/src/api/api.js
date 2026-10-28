@@ -148,14 +148,14 @@ export async function verifyEmail(payload) {
 // Получение списка чатов пользователя
 export async function getUserChats(userId, options = {}) {
   return request(
-    `/api/chats/user/${userId}`,
+    `/api/chats/user/${userId}?compact=true`,
     options
   );
 }
 
 // Информация об одном чате, доступна также до первого сообщения.
 export async function getChatInfo(chatId, options = {}) {
-  return request(`/api/chats/${encodeURIComponent(chatId)}`, options);
+  return request(`/api/chats/${encodeURIComponent(chatId)}?compact=true`, options);
 }
 
 // Получение сообщений чата

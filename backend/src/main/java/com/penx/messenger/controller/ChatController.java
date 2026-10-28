@@ -115,13 +115,19 @@ public class ChatController {
 
     // Отдельный запрос для шапки чата, включая пока пустые диалоги.
     @GetMapping("/{chatId}")
-    public UserChatResponse getChat(@PathVariable long chatId) {
-        return chatService.getChat(chatId, currentUser.id());
+    public UserChatResponse getChat(@PathVariable long chatId, @RequestParam(defaultValue = "false") boolean compact) {
+        return compactAvatar(chatService.getChat(chatId, currentUser.id()), compact);
     }
 
     @GetMapping("/user/{userId}")
-    public List<UserChatResponse> getUserChats(@PathVariable long userId) {
+    public List<UserChatResponse> getUserChats(@PathVariable long userId, @RequestParam(defaultValue = "false") boolean compact) {
         currentUser.require(userId);
-        return chatService.getUserChats(userId);
+        return chatService.getUserChats(userId).stream().map(chat -> compactAvatar(chat, compact)).toList();
+    }
+
+    private UserChatResponse compactAvatar(UserChatResponse chat, boolean compact) {
+        var other = chat.getOtherUser();
+        if (compact && other != null) other.setAvatarUrl(com.penx.messenger.service.AvatarRepresentation.compact(other.getId(), other.getAvatarUrl()));
+        return chat;
     }
 }

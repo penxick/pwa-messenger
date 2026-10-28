@@ -47,7 +47,7 @@ test('mobile list does not load a hidden conversation', async ({ page }) => {
   await expect(page.getByText('Test Peer', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /Настройки/ }).first().click();
   await expect(page.getByRole('button', { name: 'Профиль' })).toBeVisible();
-  expect(requests.filter(path => path.endsWith('/messages'))).toHaveLength(0);
+  expect(requests.filter(path => path.includes('/messages'))).toHaveLength(0);
   // StrictMode can cancel its first fetch in dev; no independent settings query is allowed.
   expect(requests.filter(path => path === '/api/chats/user/1').length).toBeLessThanOrEqual(2);
 });
@@ -60,4 +60,25 @@ test('cross-tab logout immediately hides private messages', async ({ page, conte
   await other.evaluate(() => { localStorage.removeItem('authToken'); localStorage.removeItem('user'); });
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByText('Synthetic message', { exact: true })).toHaveCount(0);
+});
+
+test('compact avatar loads with authorization and is shared by list and header', async ({ page }) => {
+  const avatarUrl = '/api/users/2/avatar?v=' + 'a'.repeat(64);
+  const compact = { ...dialog, otherUser: { ...peer, avatarUrl } };
+  let requests = 0;
+  await page.route('**/api/chats/user/1?compact=true', route => route.fulfill({ json: [compact] }));
+  await page.route('**/api/chats/7?compact=true', route => route.fulfill({ json: compact }));
+  await page.route('**/api/users/2/avatar?*', async route => {
+    requests++;
+    expect(route.request().headers().authorization).toBe('Bearer test-session-only');
+    await route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7WQAAAAASUVORK5CYII=', 'base64') });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/chats/7');
+  await expect(page.locator('img[src^="data:image/png"]').first()).toBeVisible();
+  const initial = requests;
+  await page.getByRole('button', { name: /Настройки/ }).first().click();
+  await expect(page.getByRole('button', { name: 'Профиль' })).toBeVisible();
+  expect(requests).toBe(initial);
+  expect(requests).toBeLessThanOrEqual(2);
 });

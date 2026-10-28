@@ -1,3 +1,4 @@
+import ProtectedImage, { DeferredMedia } from "../components/ProtectedImage";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, accountKey } from "../api/queryClient";
 import { useChatHistory } from "../api/history";
@@ -565,7 +566,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
             }}
           >
             {otherUser?.avatarUrl ? (
-              <img
+              <ProtectedImage
                 src={otherUser.avatarUrl}
                 alt="avatar"
                 style={{
@@ -744,7 +745,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
                       {message.attachments?.length > 0 && (
                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                           {message.attachments.map((attachment) => (
-                            <AttachmentView key={attachment.id} attachment={attachment} />
+                            <DeferredMedia key={attachment.id}><AttachmentView attachment={attachment} /></DeferredMedia>
                           ))}
                         </div>
                       )}
@@ -927,7 +928,7 @@ function AttachmentView({ attachment }) {
 
   if (attachment.attachmentType === "IMAGE") {
     return (
-      <img
+      <ProtectedImage
         src={blobUrl}
         alt={attachment.fileName}
         style={{

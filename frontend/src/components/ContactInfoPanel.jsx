@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { DeferredMedia } from './ProtectedImage';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { getMessagePage } from '../api/api';
 import { authFetch, downloadProtectedFile, setChatNotificationsMuted } from "../api/api";
@@ -98,7 +99,7 @@ export default function ContactInfoPanel({ chatId, user, messages = [], muted = 
       {materials.error && <button onClick={() => materials.refetch()}>Повторить загрузку материалов</button>}
       {materials.hasNextPage && <button disabled={materials.isFetchingNextPage} onClick={() => materials.fetchNextPage()}>Загрузить ещё</button>}
       {entries.map(item => <div key={item.id} style={{ overflow: "hidden", background: "#102546", borderRadius: 8, padding: tab === "Медиа" ? 2 : 12 }}>
-        {item.type === "link" ? <a href={item.href} target="_blank" rel="noopener noreferrer" style={{ color: "#c9afff", overflowWrap: "anywhere" }}>{item.href}</a> : <FilePreview attachment={item.attachment} />}
+        {item.type === "link" ? <a href={item.href} target="_blank" rel="noopener noreferrer" style={{ color: "#c9afff", overflowWrap: "anywhere" }}>{item.href}</a> : <DeferredMedia><FilePreview attachment={item.attachment} /></DeferredMedia>}
       </div>)}
     </div>
   </aside>;

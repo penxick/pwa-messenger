@@ -1,3 +1,4 @@
+import ProtectedImage from "../components/ProtectedImage";
 import { formatMessageTime } from "../api/messageTime";
 import { useSavedTheme } from '../api/theme';
 import { cacheChats, clearCachedMessages, getCachedPresence, cachePresence } from "../api/sessionCache";
@@ -233,7 +234,7 @@ function ChatsPage({ isActive = true }) {
     return (
       <div key={`${recent ? "recent" : "result"}-${person.id}`} style={{ display: "flex", alignItems: "center", gap: 8, borderBottom: `1px solid ${palette.border}` }}>
         <button type="button" onClick={() => openResult(person, chatId)} style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, minWidth: 0, border: 0, background: "transparent", color: palette.text, padding: "12px 8px", cursor: "pointer", textAlign: "left" }}>
-          {person.avatarUrl ? <img src={person.avatarUrl} alt="" style={{ width: 46, height: 46, borderRadius: "50%", objectFit: "cover" }} /> :
+          {person.avatarUrl ? <ProtectedImage src={person.avatarUrl} alt="" style={{ width: 46, height: 46, borderRadius: "50%", objectFit: "cover" }} /> :
             <span style={{ width: 46, height: 46, borderRadius: "50%", background: "#9526dc", display: "grid", placeItems: "center", fontWeight: 700, fontSize: 19 }}>{(person.username || "U")[0].toUpperCase()}</span>}
           <span style={{ minWidth: 0, display: "grid", gap: 4 }}>
             <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{person.username || "Пользователь"}</strong>
@@ -382,7 +383,7 @@ function ChatsPage({ isActive = true }) {
               }}
             >
               {avatarUrl ? (
-                <img
+                <ProtectedImage
                   src={avatarUrl}
                   alt="avatar"
                   style={{
@@ -523,7 +524,7 @@ function ChatsPage({ isActive = true }) {
                     }}
                   >
                     {otherUser?.avatarUrl ? (
-                      <img
+                      <ProtectedImage
                         src={otherUser.avatarUrl}
                         alt="avatar"
                         style={{

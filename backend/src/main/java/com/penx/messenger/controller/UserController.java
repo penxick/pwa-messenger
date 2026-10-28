@@ -119,6 +119,22 @@ public class UserController {
         return toProfileResponse(user, true);
     }
 
+    @GetMapping("/{id}/avatar")
+    public ResponseEntity<byte[]> getAvatar(@PathVariable Long id) {
+        currentUser.id();
+        String value = userService.getUserById(id).getAvatarUrl();
+        if (value == null || !value.startsWith("data:image/") || !value.contains(";base64,"))
+            return ResponseEntity.notFound().build();
+        int separator = value.indexOf(";base64,");
+        try {
+            byte[] bytes = java.util.Base64.getDecoder().decode(value.substring(separator + 8));
+            return ResponseEntity.ok().header("Cache-Control", "private, no-store")
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(org.springframework.http.MediaType.parseMediaType(value.substring(5, separator)))
+                .body(bytes);
+        } catch (IllegalArgumentException invalid) { return ResponseEntity.notFound().build(); }
+    }
+
     // Возвращает публичный профиль пользователя по id.
     @GetMapping("/{id}/public-profile")
     public UserProfileResponse getPublicProfile(@PathVariable Long id) {

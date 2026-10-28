@@ -31,6 +31,30 @@ class AccessBoundaryTest {
             .andExpect(status().isForbidden()).andExpect(jsonPath("message").value("Нет доступа"));
         verifyNoInteractions(users);
     }
+    @Test void compactAvatarIsVersionedAndLegacyValueIsUnchanged() {
+        String original = "data:image/png;base64,AQID";
+        String compact = AvatarRepresentation.compact(2L, original);
+        org.junit.jupiter.api.Assertions.assertTrue(compact.matches("/api/users/2/avatar\\?v=[a-f0-9]{64}"));
+        org.junit.jupiter.api.Assertions.assertEquals(compact, AvatarRepresentation.compact(2L, original));
+        org.junit.jupiter.api.Assertions.assertNotEquals(compact, AvatarRepresentation.compact(2L, original + "BA=="));
+        org.junit.jupiter.api.Assertions.assertEquals("https://example.invalid/avatar.png", AvatarRepresentation.compact(2L, "https://example.invalid/avatar.png"));
+    }
+    @Test void avatarReturnsOriginalBytesWithPrivateCachePolicy() throws Exception {
+        UserService users = mock(UserService.class);
+        User user = new User(); user.setAvatarUrl("data:image/png;base64,AQID");
+        when(users.getUserById(2L)).thenReturn(user);
+        mvc(users, mock(CurrentUser.class)).perform(get("/api/users/2/avatar"))
+            .andExpect(status().isOk()).andExpect(content().bytes(new byte[]{1, 2, 3}))
+            .andExpect(content().contentType("image/png"))
+            .andExpect(header().string("Cache-Control", "private, no-store"));
+    }
+    @Test void avatarRequiresIdentityBeforeReadingData() throws Exception {
+        UserService users = mock(UserService.class);
+        CurrentUser current = mock(CurrentUser.class);
+        when(current.id()).thenThrow(new AccessDeniedException("denied"));
+        mvc(users, current).perform(get("/api/users/2/avatar")).andExpect(status().isForbidden());
+        verifyNoInteractions(users);
+    }
     private MockMvc mvc(UserService users, CurrentUser current) {
         return MockMvcBuilders.standaloneSetup(new UserController(users, mock(TokenService.class), current))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
