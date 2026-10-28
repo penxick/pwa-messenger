@@ -235,3 +235,19 @@ test('switching conversations aborts an unfinished attachment download', async (
   await page.evaluate(() => { history.pushState({}, '', '/chats/8'); window.dispatchEvent(new PopStateEvent('popstate')); });
   await expect.poll(() => page.evaluate(() => window.attachmentAborted)).toBe(true);
 });
+
+test('ordinary files download only after an explicit request', async ({ page }) => {
+  let downloads = 0;
+  await page.route('**/api/chats/files/document', async route => {
+    downloads++;
+    await route.fulfill({ contentType: 'application/octet-stream', body: 'synthetic file' });
+  });
+  await page.route('**/api/chats/7/messages/page?*', route => route.fulfill({ json: { items: [{ id: 1, chatId: 7, sender: peer, text: 'File message', attachments: [{ id: 1, url: '/api/chats/files/document', attachmentType: 'FILE', fileName: 'document.bin' }] }], hasMore: false, nextBefore: 1 } }));
+  await page.goto('/chats/7');
+  const load = page.getByRole('button', { name: /Загрузить document.bin/ });
+  await expect(load).toBeVisible();
+  expect(downloads).toBe(0);
+  await load.click();
+  await expect(page.getByRole('link', { name: /document.bin/ })).toHaveAttribute('href', /^blob:/);
+  expect(downloads).toBe(1);
+});

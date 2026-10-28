@@ -9,7 +9,11 @@ const panel = { width: "min(370px, 34vw)", minWidth: 290, height: "100%", overfl
 const categories = ["Медиа", "Файлы", "Ссылки", "Голос"];
 
 function FilePreview({ attachment, active }) {
-  const { url } = useProtectedFile(attachment?.url, active);
+  const [requested, setRequested] = useState(false);
+  const preview = ['IMAGE', 'VIDEO', 'AUDIO'].includes(attachment?.attachmentType);
+  const { url, error } = useProtectedFile(attachment?.url, active && (preview || requested));
+  if (!preview && !requested) return <button type="button" onClick={() => setRequested(true)} style={{ color: '#c8a4ff', background: 'transparent', border: 0, cursor: 'pointer' }}>Загрузить {attachment?.fileName || 'файл'}</button>;
+  if (error) return <span role="alert">{error}</span>;
   if (!url) return <div style={{ color: "#9ca3af", padding: 15 }}>Загрузка…</div>;
   if (attachment.attachmentType === "IMAGE") return <img alt={attachment.fileName || "Фото"} loading="lazy" src={url} style={{ width: "100%", height: 115, objectFit: "cover", borderRadius: 6 }} />;
   if (attachment.attachmentType === "VIDEO") return <video controls preload="none" src={url} style={{ width: "100%", maxHeight: 160, borderRadius: 6 }} />;
