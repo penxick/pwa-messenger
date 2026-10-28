@@ -44,7 +44,7 @@ test('mobile list does not load a hidden conversation', async ({ page }) => {
   const requests = [];
   page.on('request', request => { if (request.url().includes('/api/')) requests.push(new URL(request.url()).pathname); });
   await page.goto('/chats');
-  await expect(page.getByText('Test Peer', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Test Peer/ })).toBeVisible();
   await page.getByRole('button', { name: /Настройки/ }).first().click();
   await expect(page.getByRole('button', { name: 'Профиль' })).toBeVisible();
   expect(requests.filter(path => path.includes('/messages'))).toHaveLength(0);
@@ -81,4 +81,21 @@ test('compact avatar loads with authorization and is shared by list and header',
   await expect(page.getByRole('button', { name: 'Профиль' })).toBeVisible();
   expect(requests).toBe(initial);
   expect(requests).toBeLessThanOrEqual(2);
+});
+
+test('sending while initial history is pending preserves both messages', async ({ page }) => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/chats/7/messages/page?*', async route => {
+    await gate;
+    await route.fulfill({ json: { items: [{ id: 1, chatId: 7, sender: peer, text: 'Earlier history', attachments: [] }], hasMore: false, nextBefore: 1 } });
+  });
+  await page.route('**/api/chats/messages', route => route.fulfill({ json: { id: 2, chatId: 7, sender: { id: 1 }, text: 'Sent during load', attachments: [] } }));
+  await page.goto('/chats/7');
+  await page.getByRole('textbox', { name: 'Сообщение', exact: true }).fill('Sent during load');
+  await page.getByTitle('Отправить', { exact: true }).click();
+  await expect(page.getByText('Sent during load', { exact: true })).toBeVisible();
+  release();
+  await expect(page.getByText('Earlier history', { exact: true })).toBeVisible();
+  await expect(page.getByText('Sent during load', { exact: true })).toBeVisible();
 });

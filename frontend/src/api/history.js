@@ -39,7 +39,7 @@ export function useChatHistory(userId, chatId, enabled) {
       }
       // Preserve messages confirmed while the request was in flight.
       const current = queryClient.getQueryData(key);
-      if (current !== previous && current?.initialized) {
+      if (current !== previous && current?.items) {
         next = mergeHistory(next, { ...current, items: current.items || [] }, userId);
         if (current.nextBefore && (!next.nextBefore || current.nextBefore < next.nextBefore)) {
           next.hasOlder = current.hasOlder;
@@ -65,7 +65,12 @@ export function useChatHistory(userId, chatId, enabled) {
   }
 
   function addSent(sent) {
-    queryClient.setQueryData(key, current => mergeHistory(current, { items: [sent] }, userId));
+    // A successful send does not establish a complete history cursor. The first
+    // history request must still fetch the latest page, including earlier messages.
+    queryClient.setQueryData(key, current => ({
+      ...mergeHistory(current, { items: [sent] }, userId),
+      initialized: current?.initialized === true,
+    }));
     queryClient.invalidateQueries({ queryKey: accountKey(userId, 'chats') });
   }
   return { ...query, data: denied ? undefined : query.data, loadOlder, addSent };
