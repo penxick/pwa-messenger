@@ -1,3 +1,4 @@
+import { canAutoLoadAttachment } from '../api/mediaPolicy';
 import { useProtectedFile } from '../api/useProtectedFile';
 import { useEffect, useMemo, useState } from "react";
 import { DeferredMedia } from './ProtectedImage';
@@ -10,7 +11,7 @@ const categories = ["Медиа", "Файлы", "Ссылки", "Голос"];
 
 function FilePreview({ attachment, active }) {
   const [requested, setRequested] = useState(false);
-  const preview = ['IMAGE', 'VIDEO', 'AUDIO'].includes(attachment?.attachmentType);
+  const preview = canAutoLoadAttachment(attachment);
   const { url, error } = useProtectedFile(attachment?.url, active && (preview || requested));
   if (!preview && !requested) return <button type="button" onClick={() => setRequested(true)} style={{ color: '#c8a4ff', background: 'transparent', border: 0, cursor: 'pointer' }}>Загрузить {attachment?.fileName || 'файл'}</button>;
   if (error) return <span role="alert">{error}</span>;
@@ -98,5 +99,6 @@ export default function ContactInfoPanel({ active = true, chatId, user, messages
     </div>
   </aside>;
 }
+
 
 

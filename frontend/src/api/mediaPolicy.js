@@ -1,0 +1,8 @@
+// Avoid allocating full large blobs just because an attachment entered the viewport.
+export function canAutoLoadAttachment(attachment) {
+  if (attachment?.fileSize == null) return false;
+  const size = Number(attachment?.fileSize);
+  if (attachment?.attachmentType === 'IMAGE') return Number.isFinite(size) && size >= 0 && size <= 8 * 1024 * 1024;
+  if (attachment?.attachmentType === 'AUDIO') return Number.isFinite(size) && size >= 0 && size <= 2 * 1024 * 1024;
+  return false;
+}

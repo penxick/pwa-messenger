@@ -158,7 +158,7 @@ test(`delayed image respects scroll position (reading older: ${readingOlder})`, 
     await gate;
     await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="600"><rect width="240" height="600" fill="blue"/></svg>' });
   });
-  await page.route('**/api/chats/7/messages/page?*', route => route.fulfill({ json: { items: Array.from({ length: 30 }, (_, i) => ({ id: i + 1, chatId: 7, sender: peer, text: `Media row ${i + 1}`, attachments: i === 29 ? [{ id: 1, url: '/api/chats/files/test-image', attachmentType: 'IMAGE', fileName: 'Delayed image' }] : [] })), hasMore: false, nextBefore: 1 } }));
+  await page.route('**/api/chats/7/messages/page?*', route => route.fulfill({ json: { items: Array.from({ length: 30 }, (_, i) => ({ id: i + 1, chatId: 7, sender: peer, text: `Media row ${i + 1}`, attachments: i === 29 ? [{ id: 1, url: '/api/chats/files/test-image', attachmentType: 'IMAGE', fileSize: 1024, fileName: 'Delayed image' }] : [] })), hasMore: false, nextBefore: 1 } }));
   await page.goto('/chats/7');
   await expect(page.getByText('Загрузка вложения...', { exact: true })).toBeVisible();
   if (readingOlder) {
@@ -193,7 +193,7 @@ test('image above the reading position preserves the visible text anchor', async
     await gate;
     await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="600"><rect width="240" height="600" fill="blue"/></svg>' });
   });
-  await page.route('**/api/chats/7/messages/page?*', route => route.fulfill({ json: { items: Array.from({ length: 50 }, (_, i) => ({ id: i + 1, chatId: 7, sender: peer, text: `Anchor row ${i + 1}`, attachments: i === 9 ? [{ id: 1, url: '/api/chats/files/above-image', attachmentType: 'IMAGE', fileName: 'Above image' }] : [] })), hasMore: false, nextBefore: 1 } }));
+  await page.route('**/api/chats/7/messages/page?*', route => route.fulfill({ json: { items: Array.from({ length: 50 }, (_, i) => ({ id: i + 1, chatId: 7, sender: peer, text: `Anchor row ${i + 1}`, attachments: i === 9 ? [{ id: 1, url: '/api/chats/files/above-image', attachmentType: 'IMAGE', fileSize: 1024, fileName: 'Above image' }] : [] })), hasMore: false, nextBefore: 1 } }));
   await page.goto('/chats/7');
   await page.getByText('Anchor row 10', { exact: true }).scrollIntoViewIfNeeded();
   await expect(page.getByText('Загрузка вложения...', { exact: true })).toBeVisible();
@@ -233,7 +233,7 @@ test('switching conversations aborts an unfinished attachment download', async (
       return original(url, options);
     };
   });
-  await page.route('**/api/chats/7/messages/page?*', route => route.fulfill({ json: { items: [{ id: 1, chatId: 7, sender: peer, text: 'Pending media', attachments: [{ id: 1, url: '/api/chats/files/pending', attachmentType: 'IMAGE', fileName: 'Pending' }] }], hasMore: false, nextBefore: 1 } }));
+  await page.route('**/api/chats/7/messages/page?*', route => route.fulfill({ json: { items: [{ id: 1, chatId: 7, sender: peer, text: 'Pending media', attachments: [{ id: 1, url: '/api/chats/files/pending', attachmentType: 'IMAGE', fileSize: 1024, fileName: 'Pending' }] }], hasMore: false, nextBefore: 1 } }));
   await page.goto('/chats/7');
   await expect(page.getByText('Загрузка вложения...', { exact: true })).toBeVisible();
   const started = await page.evaluate(() => window.attachmentStarts);
@@ -260,3 +260,4 @@ test('ordinary files download only after an explicit request', async ({ page }) 
   await expect(page.getByRole('link', { name: /document.bin/ })).toHaveAttribute('href', /^blob:/);
   expect(downloads).toBe(1);
 });
+

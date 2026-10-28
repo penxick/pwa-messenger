@@ -1,3 +1,4 @@
+import { canAutoLoadAttachment } from '../api/mediaPolicy';
 import { useProtectedFile } from '../api/useProtectedFile';
 import ProtectedImage, { DeferredMedia } from "../components/ProtectedImage";
 import { useQuery } from "@tanstack/react-query";
@@ -917,7 +918,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
 
 function AttachmentView({ attachment, active }) {
   const [requested, setRequested] = useState(false);
-  const preview = ['IMAGE', 'VIDEO', 'AUDIO'].includes(attachment?.attachmentType);
+  const preview = canAutoLoadAttachment(attachment);
   const { url: blobUrl, error: loadError } = useProtectedFile(attachment?.url, active && (preview || requested));
   if (!preview && !requested) return <button type="button" onClick={() => setRequested(true)} style={{ padding: '10px 12px', border: 0, borderRadius: 12, background: 'rgba(0,0,0,0.08)', color: 'inherit', cursor: 'pointer' }}>📄 Загрузить {attachment?.fileName || 'файл'}</button>;
   if (loadError) return <span style={{ color: "#ef4444" }}>{loadError}</span>;
@@ -1018,5 +1019,6 @@ function CompactAudioPlayer({ src }) {
 }
 
 export default ChatPage;
+
 
 
