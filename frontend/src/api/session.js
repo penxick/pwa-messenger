@@ -1,4 +1,5 @@
 import { clearSessionCache } from './sessionCache.js';
+import { blobPool } from './blobPool.js';
 
 const listeners = new Set();
 let controller = new AbortController();
@@ -12,6 +13,7 @@ function notify() {
 }
 
 function clearPrivateStorage() {
+  blobPool.clear();
   clearSessionCache();
   for (const storage of [localStorage, sessionStorage]) {
     for (const key of Object.keys(storage)) {
