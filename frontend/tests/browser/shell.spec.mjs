@@ -276,3 +276,32 @@ for (const denied of [false, true]) {
     if (denied) await expect(page.getByRole('alert')).toContainText('Нет доступа');
   });
 }
+
+for (const denied of [false, true]) {
+  test(`open materials remove loaded images after remote removal (denied: ${denied})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let removed = false;
+    let downloads = 0;
+    const item = { id: 1, chatId: 7, sender: peer, text: 'Private image', attachments: [{ id: 1, url: '/api/chats/files/private-image', attachmentType: 'IMAGE', fileSize: 1024, fileName: 'Private attachment' }] };
+    await page.route('**/api/chats/files/private-image', async route => {
+      downloads++;
+      await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="blue"/></svg>' });
+    });
+    await page.route('**/api/chats/7/messages/page?*', route => {
+      if (removed && denied) return route.fulfill({ status: 403, json: { message: 'Нет доступа' } });
+      return route.fulfill({ json: { items: removed ? [] : [item], hasMore: false, nextBefore: 1, clearedThroughMessageId: removed ? 1 : 0 } });
+    });
+    await page.goto('/chats/7');
+    await expect(page.getByAltText('Private attachment')).toBeVisible();
+    const blob = await page.getByAltText('Private attachment').getAttribute('src');
+    await page.getByRole('button', { name: /Test Peer/ }).click();
+    const panel = page.getByRole('complementary');
+    await expect(panel.getByAltText('Private attachment')).toBeVisible();
+    expect(downloads).toBe(1);
+    removed = true;
+    await expect(page.getByAltText('Private attachment')).toHaveCount(0, { timeout: 10000 });
+    await expect.poll(() => page.evaluate(url => fetch(url).then(() => false, () => true), blob)).toBe(true);
+    if (denied) await expect(panel).toHaveCount(0);
+    else await expect(panel).toContainText('Пока ничего нет');
+  });
+}

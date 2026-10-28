@@ -227,8 +227,8 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
     const listItem = getCachedChats(userId)?.find(item => String(item.chatId) === String(chatId));
     if (listItem) return listItem;
     try {
-      return JSON.parse(sessionStorage.getItem(`penx-chat-info-${userId}-${chatId}`) || "null");
-    } catch { return null; }
+      return JSON.parse(sessionStorage.getItem(`penx-chat-info-${userId}-${chatId}`) || "null") || undefined;
+    } catch { return undefined; }
   }});
   const chatInfo = infoQuery.data;
   const setChatInfo = updater => queryClient.setQueryData(accountKey(userId, "chat", chatId), updater);
