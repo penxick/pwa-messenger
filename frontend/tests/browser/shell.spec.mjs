@@ -127,3 +127,56 @@ test('older page preserves scroll position while polling adds a new message', as
   await expect(page.getByText('History row 61', { exact: true })).toHaveCount(1);
   await expect(older).toHaveCount(0);
 });
+
+test('late polling response preserves an already loaded older page', async ({ page }) => {
+  const message = id => ({ id, chatId: 7, sender: peer, text: `Reverse row ${id}`, attachments: [] });
+  let releasePoll, started;
+  const gate = new Promise(resolve => { releasePoll = resolve; });
+  const polling = new Promise(resolve => { started = resolve; });
+  await page.route('**/api/chats/7/messages/page?*', async route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.has('after')) { started(); await gate; }
+    const items = params.has('after') ? [message(61)] : Array.from({ length: 30 }, (_, i) => message(i + (params.has('before') ? 1 : 31)));
+    await route.fulfill({ json: { items, hasMore: !params.has('before') && !params.has('after'), nextBefore: params.has('before') ? 1 : 31 } });
+  });
+  await page.goto('/chats/7');
+  await polling;
+  const older = page.getByRole('button', { name: 'Загрузить предыдущие сообщения' });
+  await older.click();
+  await expect(page.getByText('Reverse row 1', { exact: true })).toHaveCount(1);
+  releasePoll();
+  await expect(page.getByText('Reverse row 61', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('Reverse row 1', { exact: true })).toHaveCount(1);
+  await expect(older).toHaveCount(0);
+});
+
+for (const readingOlder of [false, true]) {
+test(`delayed image respects scroll position (reading older: ${readingOlder})`, async ({ page }) => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/chats/files/test-image', async route => {
+    await gate;
+    await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="600"><rect width="240" height="600" fill="blue"/></svg>' });
+  });
+  await page.route('**/api/chats/7/messages/page?*', route => route.fulfill({ json: { items: Array.from({ length: 30 }, (_, i) => ({ id: i + 1, chatId: 7, sender: peer, text: `Media row ${i + 1}`, attachments: i === 29 ? [{ id: 1, url: '/api/chats/files/test-image', attachmentType: 'IMAGE', fileName: 'Delayed image' }] : [] })), hasMore: false, nextBefore: 1 } }));
+  await page.goto('/chats/7');
+  await expect(page.getByText('Загрузка вложения...', { exact: true })).toBeVisible();
+  if (readingOlder) {
+    await page.getByText('Загрузка вложения...', { exact: true }).evaluate(element => {
+      let box = element.parentElement;
+      while (box && getComputedStyle(box).overflowY !== 'auto') box = box.parentElement;
+      box.scrollTop = 0;
+      box.dispatchEvent(new Event('scroll', { bubbles: true }));
+    });
+  }
+  release();
+  const img = page.getByAltText('Delayed image');
+  await expect(img).toBeVisible();
+  await expect.poll(() => img.evaluate(element => {
+    let box = element.parentElement;
+    while (box && getComputedStyle(box).overflowY !== 'auto') box = box.parentElement;
+    return { top: box.scrollTop, bottom: box.scrollHeight - box.scrollTop - box.clientHeight };
+  }).then(position => readingOlder ? position.top : position.bottom)).toBeLessThan(2);
+});
+}
+

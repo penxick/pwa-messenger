@@ -259,6 +259,17 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
 
   const nearBottomRef = useRef(true);
   const olderScrollRef = useRef(null);
+  const messagesContentRef = useRef(null);
+  useEffect(() => {
+    const content = messagesContentRef.current;
+    const box = messagesBoxRef.current;
+    if (!content || !box) return;
+    const observer = new ResizeObserver(() => {
+      if (nearBottomRef.current) box.scrollTop = box.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [loadingMessages]);
   const scrollToBottom = useCallback((behavior = "smooth") => {
     const box = messagesBoxRef.current;
     if (!box) return;
@@ -669,6 +680,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
           />
 
           <div
+            ref={messagesContentRef}
             style={{
               position: "relative",
               zIndex: 1,
