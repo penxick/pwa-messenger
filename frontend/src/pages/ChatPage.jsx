@@ -1,3 +1,4 @@
+import { useProtectedFile } from '../api/useProtectedFile';
 import ProtectedImage, { DeferredMedia } from "../components/ProtectedImage";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, accountKey } from "../api/queryClient";
@@ -7,7 +8,7 @@ import ContactInfoPanel from "../components/ContactInfoPanel";
 import { useSavedTheme } from '../api/theme';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { getChatInfo, sendMessage, uploadAttachment, downloadProtectedFile, markChatRead } from "../api/api";
+import { getChatInfo, sendMessage, uploadAttachment, markChatRead } from "../api/api";
 import { getCachedChats } from "../api/sessionCache";
 
 function getSavedThemeSettings() {
@@ -757,7 +758,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
                       {message.attachments?.length > 0 && (
                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                           {message.attachments.map((attachment) => (
-                            <DeferredMedia key={attachment.id}><AttachmentView attachment={attachment} /></DeferredMedia>
+                            <DeferredMedia key={attachment.id}><AttachmentView attachment={attachment} active={isActive} /></DeferredMedia>
                           ))}
                         </div>
                       )}
@@ -900,7 +901,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
         </div>
       </div>
       {desktop && infoOpen && otherUser?.id && (
-        <ContactInfoPanel
+        <ContactInfoPanel active={isActive}
           key={`${chatId}-${otherUser.id}`}
           chatId={chatId}
           user={otherUser}
@@ -914,27 +915,8 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
   );
 }
 
-function AttachmentView({ attachment }) {
-  const [blobUrl, setBlobUrl] = useState(null);
-  const [loadError, setLoadError] = useState("");
-  useEffect(() => {
-    if (!attachment?.url) return;
-    let cancelled = false;
-    let objectUrl = null;
-    const controller = new AbortController();
-    downloadProtectedFile(attachment.url, { signal: controller.signal })
-      .then(blob => {
-        objectUrl = URL.createObjectURL(blob);
-        if (cancelled) URL.revokeObjectURL(objectUrl);
-        else setBlobUrl(objectUrl);
-      })
-      .catch(err => { if (!cancelled) setLoadError(err.message); });
-    return () => {
-      cancelled = true;
-      controller.abort();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [attachment?.url]);
+function AttachmentView({ attachment, active }) {
+  const { url: blobUrl, error: loadError } = useProtectedFile(attachment?.url, active);
   if (loadError) return <span style={{ color: "#ef4444" }}>{loadError}</span>;
   if (!blobUrl) return <span>Загрузка вложения...</span>;
 
@@ -1033,3 +1015,4 @@ function CompactAudioPlayer({ src }) {
 }
 
 export default ChatPage;
+

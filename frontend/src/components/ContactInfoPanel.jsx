@@ -1,26 +1,15 @@
+import { useProtectedFile } from '../api/useProtectedFile';
 import { useEffect, useMemo, useState } from "react";
 import { DeferredMedia } from './ProtectedImage';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { getMessagePage } from '../api/api';
-import { authFetch, downloadProtectedFile, setChatNotificationsMuted } from "../api/api";
+import { authFetch, setChatNotificationsMuted } from "../api/api";
 
 const panel = { width: "min(370px, 34vw)", minWidth: 290, height: "100%", overflowY: "auto", flexShrink: 0, background: "#081a38", borderLeft: "1px solid #243452", color: "#fff", boxSizing: "border-box" };
 const categories = ["Медиа", "Файлы", "Ссылки", "Голос"];
 
-function FilePreview({ attachment }) {
-  const [url, setUrl] = useState("");
-  useEffect(() => {
-    if (!attachment?.url) return undefined;
-    let active = true;
-    let objectUrl = "";
-    const controller = new AbortController();
-    downloadProtectedFile(attachment.url, { signal: controller.signal }).then(blob => {
-      objectUrl = URL.createObjectURL(blob);
-      if (active) setUrl(objectUrl);
-      else URL.revokeObjectURL(objectUrl);
-    }).catch(() => {});
-    return () => { active = false; controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [attachment?.url]);
+function FilePreview({ attachment, active }) {
+  const { url } = useProtectedFile(attachment?.url, active);
   if (!url) return <div style={{ color: "#9ca3af", padding: 15 }}>Загрузка…</div>;
   if (attachment.attachmentType === "IMAGE") return <img alt={attachment.fileName || "Фото"} loading="lazy" src={url} style={{ width: "100%", height: 115, objectFit: "cover", borderRadius: 6 }} />;
   if (attachment.attachmentType === "VIDEO") return <video controls preload="none" src={url} style={{ width: "100%", maxHeight: 160, borderRadius: 6 }} />;
@@ -28,13 +17,13 @@ function FilePreview({ attachment }) {
   return <a href={url} download={attachment.fileName || "file"} style={{ color: "#c8a4ff" }}>{attachment.fileName || "Скачать файл"}</a>;
 }
 
-export default function ContactInfoPanel({ chatId, user, messages = [], muted = false, onClose, onMutedChange }) {
+export default function ContactInfoPanel({ active = true, chatId, user, messages = [], muted = false, onClose, onMutedChange }) {
   const [profile, setProfile] = useState(null);
   const [tab, setTab] = useState("Медиа");
   const accountId = JSON.parse(localStorage.getItem('user') || 'null')?.id;
   const category = { 'Медиа': 'media', 'Файлы': 'files', 'Ссылки': 'links', 'Голос': 'audio' }[tab];
   const materials = useInfiniteQuery({ queryKey: ['account', String(accountId), 'materials', chatId, category],
-    initialPageParam: null,
+    initialPageParam: null, enabled: active,
     queryFn: ({ pageParam, signal }) => getMessagePage(chatId, { before: pageParam, category }, { signal }),
     getNextPageParam: last => last.hasMore ? last.nextBefore : undefined,
   });
@@ -100,8 +89,9 @@ export default function ContactInfoPanel({ chatId, user, messages = [], muted = 
       {materials.error && <button onClick={() => materials.refetch()}>Повторить загрузку материалов</button>}
       {materials.hasNextPage && <button disabled={materials.isFetchingNextPage} onClick={() => materials.fetchNextPage()}>Загрузить ещё</button>}
       {entries.map(item => <div key={item.id} style={{ overflow: "hidden", background: "#102546", borderRadius: 8, padding: tab === "Медиа" ? 2 : 12 }}>
-        {item.type === "link" ? <a href={item.href} target="_blank" rel="noopener noreferrer" style={{ color: "#c9afff", overflowWrap: "anywhere" }}>{item.href}</a> : <DeferredMedia><FilePreview attachment={item.attachment} /></DeferredMedia>}
+        {item.type === "link" ? <a href={item.href} target="_blank" rel="noopener noreferrer" style={{ color: "#c9afff", overflowWrap: "anywhere" }}>{item.href}</a> : <DeferredMedia><FilePreview attachment={item.attachment} active={active} /></DeferredMedia>}
       </div>)}
     </div>
   </aside>;
 }
+
