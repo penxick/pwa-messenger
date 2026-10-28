@@ -1,4 +1,5 @@
 import { queryClient, accountKey } from './queryClient.js';
+import { blobPool } from './blobPool.js';
 // A small, per-account disk cache: show previous conversations immediately on PWA relaunch.
 const CACHE_PREFIX = "penx_visible_cache_v2_";
 const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
@@ -67,5 +68,18 @@ export function clearSessionCache() {
 
 export function clearCachedMessages(userId, chatId) {
   if (!userId || !chatId) return;
+  blobPool.invalidate(key => {
+    const [account, chat] = JSON.parse(key);
+    return account === String(userId) && chat === String(chatId);
+  });
   try { localStorage.removeItem(`${CACHE_PREFIX}${userId}_messages_${chatId}`); } catch { /* storage disabled */ }
+}
+
+export async function purgeDeletedChat(userId, chatId) {
+  const matches = query => query.queryKey[0] === 'account' && query.queryKey[1] === String(userId)
+    && ['history', 'materials'].includes(query.queryKey[2]) && String(query.queryKey[3]) === String(chatId);
+  await queryClient.cancelQueries({ predicate: matches });
+  queryClient.removeQueries({ predicate: query => matches(query) && (query.queryKey[2] === 'materials' || query.queryKey.length > 4) });
+  queryClient.setQueryData(accountKey(userId, 'history', chatId), { items: [], initialized: false, hasOlder: false });
+  clearCachedMessages(userId, chatId);
 }

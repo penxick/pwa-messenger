@@ -1,7 +1,7 @@
 import ProtectedImage from "../components/ProtectedImage";
 import { formatMessageTime } from "../api/messageTime";
 import { useSavedTheme } from '../api/theme';
-import { cacheChats, clearCachedMessages, getCachedPresence, cachePresence } from "../api/sessionCache";
+import { cacheChats, purgeDeletedChat, getCachedPresence, cachePresence } from "../api/sessionCache";
 import { useChats, useProfile } from "../api/queries";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -310,7 +310,7 @@ function ChatsPage({ isActive = true }) {
     setDeleting(true);
     try {
       await deleteChat(deleteTarget.chatId, forEveryone);
-      clearCachedMessages(user.id, deleteTarget.chatId);
+      await purgeDeletedChat(user.id, deleteTarget.chatId);
       const updated = chats.filter(c => String(c.chatId) !== String(deleteTarget.chatId));
       setChats(updated);
       cacheChats(user.id, updated);
@@ -664,3 +664,4 @@ function ChatsPage({ isActive = true }) {
 }
 
 export default ChatsPage;
+

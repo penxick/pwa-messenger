@@ -759,7 +759,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
                       {message.attachments?.length > 0 && (
                         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                           {message.attachments.map((attachment) => (
-                            <DeferredMedia key={attachment.id} releaseOffscreen={attachment.attachmentType === "IMAGE"}><AttachmentView attachment={attachment} active={isActive} /></DeferredMedia>
+                            <DeferredMedia key={attachment.id} releaseOffscreen={attachment.attachmentType === "IMAGE"}><AttachmentView attachment={attachment} active={isActive} chatId={chatId} /></DeferredMedia>
                           ))}
                         </div>
                       )}
@@ -916,10 +916,10 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
   );
 }
 
-function AttachmentView({ attachment, active }) {
+function AttachmentView({ attachment, active, chatId }) {
   const [requested, setRequested] = useState(false);
   const preview = canAutoLoadAttachment(attachment);
-  const { url: blobUrl, error: loadError } = useProtectedFile(attachment?.url, active && (preview || requested));
+  const { url: blobUrl, error: loadError } = useProtectedFile(attachment?.url, active && (preview || requested), chatId);
   if (!preview && !requested) return <button type="button" onClick={() => setRequested(true)} style={{ padding: '10px 12px', border: 0, borderRadius: 12, background: 'rgba(0,0,0,0.08)', color: 'inherit', cursor: 'pointer' }}>📄 Загрузить {attachment?.fileName || 'файл'}</button>;
   if (loadError) return <span style={{ color: "#ef4444" }}>{loadError}</span>;
   if (!blobUrl) return <span>Загрузка вложения...</span>;
@@ -1019,6 +1019,7 @@ function CompactAudioPlayer({ src }) {
 }
 
 export default ChatPage;
+
 
 
 

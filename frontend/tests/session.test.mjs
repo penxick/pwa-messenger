@@ -53,3 +53,18 @@ test('cross-tab token change aborts the old session', () => {
   assert.equal(old.aborted, true);
   assert.equal(session.sessionSnapshot(), 'other-tab');
 });
+
+test('deleted chat purges history pages and materials without clearing another chat', async () => {
+  const { queryClient, accountKey } = await import('../src/api/queryClient.js');
+  const { purgeDeletedChat } = await import('../src/api/sessionCache.js');
+  queryClient.setQueryData(accountKey(1, 'history', 7), { items: [{ id: 1 }] });
+  queryClient.setQueryData([...accountKey(1, 'history', 7), 'before', 5], { items: [{ id: 1 }] });
+  queryClient.setQueryData(['account', '1', 'materials', 7, 'media'], { pages: ['private'] });
+  queryClient.setQueryData(accountKey(1, 'history', 8), { items: [{ id: 2 }] });
+  await purgeDeletedChat(1, 7);
+  assert.deepEqual(queryClient.getQueryData(accountKey(1, 'history', 7)).items, []);
+  assert.equal(queryClient.getQueryData([...accountKey(1, 'history', 7), 'before', 5]), undefined);
+  assert.equal(queryClient.getQueryData(['account', '1', 'materials', 7, 'media']), undefined);
+  assert.equal(queryClient.getQueryData(accountKey(1, 'history', 8)).items[0].id, 2);
+  queryClient.clear();
+});

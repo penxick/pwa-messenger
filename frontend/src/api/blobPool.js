@@ -42,6 +42,7 @@ export function createBlobPool(limit = 32 * 1024 * 1024) {
       } };
     },
     clear() { for (const [key, entry] of entries) remove(key, entry); },
+    invalidate(predicate) { for (const [key, entry] of entries) if (predicate(key)) remove(key, entry); },
   };
 }
 export const blobPool = createBlobPool();

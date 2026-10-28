@@ -9,10 +9,10 @@ import { authFetch, setChatNotificationsMuted } from "../api/api";
 const panel = { width: "min(370px, 34vw)", minWidth: 290, height: "100%", overflowY: "auto", flexShrink: 0, background: "#081a38", borderLeft: "1px solid #243452", color: "#fff", boxSizing: "border-box" };
 const categories = ["Медиа", "Файлы", "Ссылки", "Голос"];
 
-function FilePreview({ attachment, active }) {
+function FilePreview({ attachment, active, chatId }) {
   const [requested, setRequested] = useState(false);
   const preview = canAutoLoadAttachment(attachment);
-  const { url, error } = useProtectedFile(attachment?.url, active && (preview || requested));
+  const { url, error } = useProtectedFile(attachment?.url, active && (preview || requested), chatId);
   if (!preview && !requested) return <button type="button" onClick={() => setRequested(true)} style={{ color: '#c8a4ff', background: 'transparent', border: 0, cursor: 'pointer' }}>Загрузить {attachment?.fileName || 'файл'}</button>;
   if (error) return <span role="alert">{error}</span>;
   if (!url) return <div style={{ color: "#9ca3af", padding: 15 }}>Загрузка…</div>;
@@ -94,11 +94,12 @@ export default function ContactInfoPanel({ active = true, chatId, user, messages
       {materials.error && <button onClick={() => materials.refetch()}>Повторить загрузку материалов</button>}
       {materials.hasNextPage && <button disabled={materials.isFetchingNextPage} onClick={() => materials.fetchNextPage()}>Загрузить ещё</button>}
       {entries.map(item => <div key={item.id} style={{ overflow: "hidden", background: "#102546", borderRadius: 8, padding: tab === "Медиа" ? 2 : 12 }}>
-        {item.type === "link" ? <a href={item.href} target="_blank" rel="noopener noreferrer" style={{ color: "#c9afff", overflowWrap: "anywhere" }}>{item.href}</a> : <DeferredMedia releaseOffscreen={item.attachment.attachmentType === "IMAGE"}><FilePreview attachment={item.attachment} active={active} /></DeferredMedia>}
+        {item.type === "link" ? <a href={item.href} target="_blank" rel="noopener noreferrer" style={{ color: "#c9afff", overflowWrap: "anywhere" }}>{item.href}</a> : <DeferredMedia releaseOffscreen={item.attachment.attachmentType === "IMAGE"}><FilePreview attachment={item.attachment} active={active} chatId={chatId} /></DeferredMedia>}
       </div>)}
     </div>
   </aside>;
 }
+
 
 
 

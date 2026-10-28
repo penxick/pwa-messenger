@@ -30,3 +30,14 @@ test('last release aborts pending work and session clear revokes active blobs', 
   await assert.rejects(fetch(url));
   active.release();
 });
+
+test('chat invalidation revokes only matching attachments', async () => {
+  const pool = createBlobPool();
+  const a = pool.acquire('chat-a', async () => new Blob(['a']));
+  const b = pool.acquire('chat-b', async () => new Blob(['b']));
+  const [first, second] = await Promise.all([a.promise, b.promise]);
+  pool.invalidate(key => key === 'chat-a');
+  await assert.rejects(fetch(first));
+  assert.equal(await (await fetch(second)).text(), 'b');
+  a.release(); b.release(); pool.clear();
+});
