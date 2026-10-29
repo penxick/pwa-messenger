@@ -120,3 +120,9 @@ DeferredMedia для IMAGE размонтирует содержимое дал�
 GET files теперь явно отправляет Cache-Control: private, no-store и X-Content-Type-Options: nosniff. Это предотвращает дополнительное HTTP-кеширование, не отключая управляемый Blob pool frontend.
 
 Итог сохранённых Surefire-отчётов: 14 Java-тестов, 0 failures/errors/skips; компиляция успешна. docker compose config --quiet прошёл без изменения контейнеров. Frontend на этом шаге не менялся (последний прогон: 17 browser / 9 Node, lint/build успешны). H2/MockMvc не заменяют PostgreSQL, реальные зашифрованные файлы и full security-filter HTTP-проверки. Рабочие данные не использовались.
+
+## Шифрование и безопасная очистка файлов — 29.10.2026
+
+Исправлен FileEncryptionService.encrypt: ошибка CREATE_NEW при существующем destination раньше приводила к deleteIfExists этого существующего файла. Теперь cleanup выполняется только если текущая операция успешно создала destination. Формат PENXENC1 и AES-GCM не изменены.
+
+Пять новых тестов используют только @TempDir и синтетические ключи: round-trip 1 MiB и разные IV, сохранность существующего файла, удаление частичного нового файла при ошибке входного потока, отказ при неверном ключе/повреждённом теге, короткий заголовок/невалидный ключ. Полная Java-регрессия: 19 тестов, 0 failures/errors/skips, BUILD SUCCESS. Проверен upload caller: rollback cleanup регистрируется только после успешного encrypt. Пользовательские uploads/ключи/БД/Docker не затрагивались. Тест 90 MiB и интеграция upload/download через реальный HTTP ещё не выполнены.

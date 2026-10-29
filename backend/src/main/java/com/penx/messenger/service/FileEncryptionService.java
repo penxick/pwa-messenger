@@ -51,18 +51,20 @@ public class FileEncryptionService {
     public void encrypt(InputStream plaintext, Path destination) throws IOException {
         byte[] iv = new byte[IV_SIZE];
         random.nextBytes(iv);
+        boolean created = false;
         try (InputStream in = plaintext;
              OutputStream out = Files.newOutputStream(destination, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+            created = true;
             out.write(HEADER);
             out.write(iv);
             try (CipherOutputStream encryptedOut = new CipherOutputStream(out, cipher(Cipher.ENCRYPT_MODE, iv))) {
                 in.transferTo(encryptedOut);
             }
         } catch (GeneralSecurityException exception) {
-            Files.deleteIfExists(destination);
+            if (created) Files.deleteIfExists(destination);
             throw new IOException("Failed to initialize encryption", exception);
         } catch (IOException exception) {
-            Files.deleteIfExists(destination);
+            if (created) Files.deleteIfExists(destination);
             throw exception;
         }
     }
