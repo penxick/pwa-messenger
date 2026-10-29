@@ -29,6 +29,39 @@ class FileEncryptionTest {
         assertThrows(IOException.class, () -> service((byte) 1).encrypt(new ByteArrayInputStream(new byte[]{1}), file));
         assertEquals("existing data", Files.readString(file));
     }
+    @Test void ninetyMiBAttachmentRoundTripMatchesDigest() throws Exception {
+        long size = 90L * 1024 * 1024;
+        var expected = java.security.MessageDigest.getInstance("SHA-256");
+        var actual = java.security.MessageDigest.getInstance("SHA-256");
+        InputStream generated = new InputStream() {
+            long position;
+            @Override public int read() {
+                if (position == size) return -1;
+                return (int) (position++ % 251);
+            }
+            @Override public int read(byte[] bytes, int offset, int length) {
+                if (length == 0) return 0;
+                if (position == size) return -1;
+                int count = (int) Math.min(length, size - position);
+                for (int i = 0; i < count; i++) bytes[offset + i] = (byte) (position++ % 251);
+                return count;
+            }
+        };
+        Path file = directory.resolve("large.enc");
+        var encryption = service((byte) 3);
+        long started = System.nanoTime();
+        encryption.encrypt(new java.security.DigestInputStream(generated, expected), file);
+        long encryptedAt = System.nanoTime();
+        assertEquals(size + 8 + 12 + 16, Files.size(file));
+        long count;
+        try (var input = new java.security.DigestInputStream(encryption.openDecrypted(file), actual)) {
+            count = input.transferTo(OutputStream.nullOutputStream());
+        }
+        assertEquals(size, count);
+        assertArrayEquals(expected.digest(), actual.digest());
+        System.out.printf("AUDIT encryption 90MiB encrypt_ms=%d decrypt_ms=%d%n",
+            (encryptedAt - started) / 1_000_000, (System.nanoTime() - encryptedAt) / 1_000_000);
+    }
     @Test void partialNewFileIsRemovedAfterInputFailure() {
         Path file = directory.resolve("partial.enc");
         InputStream broken = new InputStream() { public int read() throws IOException { throw new IOException("synthetic failure"); } };
