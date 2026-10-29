@@ -69,12 +69,28 @@ class FileEncryptionTest {
         assertFalse(Files.exists(file));
     }
     @Test void corruptionAndWrongKeyFailAuthentication() throws Exception {
+        var before = decryptedSpools();
         Path file = directory.resolve("auth.enc");
         var encryption = service((byte) 1);
         encryption.encrypt(new ByteArrayInputStream(new byte[]{1, 2, 3}), file);
-        assertThrows(IOException.class, () -> { try (var input = service((byte) 2).openDecrypted(file)) { input.readAllBytes(); } });
+        assertThrows(IOException.class, () -> service((byte) 2).openDecrypted(file));
         byte[] bytes = Files.readAllBytes(file); bytes[bytes.length - 1] ^= 1; Files.write(file, bytes);
-        assertThrows(IOException.class, () -> { try (var input = encryption.openDecrypted(file)) { input.readAllBytes(); } });
+        assertThrows(IOException.class, () -> encryption.openDecrypted(file));
+        assertEquals(before, decryptedSpools());
+    }
+    private Set<Path> decryptedSpools() throws IOException {
+        try (var paths = Files.list(Path.of(System.getProperty("java.io.tmpdir")))) {
+            return paths.filter(path -> path.getFileName().toString().startsWith("penx-decrypted-"))
+                .collect(java.util.stream.Collectors.toSet());
+        }
+    }
+    @Test void closingPartiallyReadStreamRemovesSpool() throws Exception {
+        var before = decryptedSpools();
+        Path file = directory.resolve("partial-read.enc");
+        var encryption = service((byte) 1);
+        encryption.encrypt(new ByteArrayInputStream(new byte[65536]), file);
+        try (var input = encryption.openDecrypted(file)) { assertEquals(0, input.read()); }
+        assertEquals(before, decryptedSpools());
     }
     @Test void truncatedHeaderAndInvalidKeyAreRejected() throws Exception {
         Path file = directory.resolve("short.enc"); Files.write(file, new byte[]{1, 2});

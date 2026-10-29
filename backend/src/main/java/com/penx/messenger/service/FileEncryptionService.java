@@ -4,7 +4,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.Cipher;
-import javax.crypto.CipherInputStream;
 import javax.crypto.CipherOutputStream;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -69,19 +68,49 @@ public class FileEncryptionService {
         }
     }
 
-    /** Caller must close the returned stream. Data is authenticated when fully read. */
+    /** Authenticate completely before exposing plaintext. Closing the stream deletes the spool. */
     public InputStream openDecrypted(Path encryptedFile) throws IOException {
-        InputStream in = Files.newInputStream(encryptedFile);
+        Path spool = null;
+        java.nio.channels.FileChannel channel = null;
         try {
+          try (InputStream in = Files.newInputStream(encryptedFile)) {
             byte[] header = in.readNBytes(HEADER.length);
             byte[] iv = in.readNBytes(IV_SIZE);
             if (!Arrays.equals(header, HEADER) || iv.length != IV_SIZE) {
                 throw new IOException("Invalid encrypted attachment header");
             }
-            return new CipherInputStream(in, cipher(Cipher.DECRYPT_MODE, iv));
-        } catch (GeneralSecurityException | IOException exception) {
-            in.close();
+            // Explicit local provider: do not change the provider order used by Web Push.
+            Cipher decrypt = Cipher.getInstance("AES/GCM/NoPadding", new org.bouncycastle.jce.provider.BouncyCastleProvider());
+            decrypt.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
+            var attributes = java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")
+                ? new java.nio.file.attribute.FileAttribute<?>[]{java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"))}
+                : new java.nio.file.attribute.FileAttribute<?>[0];
+            spool = Files.createTempFile("penx-decrypted-", ".tmp", attributes);
+            channel = java.nio.channels.FileChannel.open(spool, StandardOpenOption.READ, StandardOpenOption.WRITE, StandardOpenOption.DELETE_ON_CLOSE);
+            byte[] buffer = new byte[64 * 1024];
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                byte[] plain = decrypt.update(buffer, 0, count);
+                writePlain(channel, plain);
+            }
+            writePlain(channel, decrypt.doFinal()); // A bad tag never returns a stream to the caller.
+          }
+            channel.position(0);
+            InputStream authenticated = java.nio.channels.Channels.newInputStream(channel);
+            channel = null; // Ownership transfers to the returned stream.
+            return authenticated;
+        } catch (GeneralSecurityException | IOException | RuntimeException exception) {
+            if (channel != null) try { channel.close(); } catch (IOException cleanup) { exception.addSuppressed(cleanup); }
+            if (spool != null) try { Files.deleteIfExists(spool); } catch (IOException cleanup) { exception.addSuppressed(cleanup); }
             throw new IOException("Cannot decrypt attachment", exception);
         }
+    }
+
+    private static void writePlain(java.nio.channels.FileChannel channel, byte[] plain) throws IOException {
+        if (plain == null) return;
+        try {
+            var buffer = java.nio.ByteBuffer.wrap(plain);
+            while (buffer.hasRemaining()) channel.write(buffer);
+        } finally { Arrays.fill(plain, (byte) 0); }
     }
 }
