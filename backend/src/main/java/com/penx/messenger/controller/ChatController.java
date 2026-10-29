@@ -61,6 +61,8 @@ public class ChatController {
         String contentType = chatService.getAttachmentContentType(storedName);
         Resource resource = chatService.loadAttachmentAsResource(storedName);
         return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .header("X-Content-Type-Options", "nosniff")
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + storedName + "\"")
                 .contentType(MediaType.parseMediaType(contentType))
                 .body(resource);

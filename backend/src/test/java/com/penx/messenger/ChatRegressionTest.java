@@ -29,6 +29,42 @@ class ChatRegressionTest {
         return users.saveAndFlush(u);
     }
 
+    private String attachment(long messageId) {
+        String name = "acl-fixture-" + messageId + ".bin";
+        em.persist(new com.penx.messenger.entity.Attachment(null,
+            em.getReference(com.penx.messenger.entity.Message.class, messageId),
+            "fixture.bin", name, "unused-test-path", "application/octet-stream", 3L,
+            com.penx.messenger.enums.AttachmentType.FILE, java.time.LocalDateTime.now()));
+        em.flush();
+        return name;
+    }
+
+    @Test void attachmentAclRespectsMembershipAndPerUserClearBoundary() {
+        User a = user("fileowner"); User b = user("filereader"); User outsider = user("fileoutsider");
+        long chat = chats.openPrivateChat(new OpenPrivateChatRequest(a.getId(), b.getPublicId())).getId();
+        String old = attachment(chats.sendMessage(new SendMessageRequest(chat, a.getId(), "old file")).getId());
+        assertDoesNotThrow(() -> chats.requireAttachmentAccess(old, a.getId()));
+        assertDoesNotThrow(() -> chats.requireAttachmentAccess(old, b.getId()));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            () -> chats.requireAttachmentAccess(old, outsider.getId()));
+        chats.deleteChat(chat, b.getId(), false);
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            () -> chats.requireAttachmentAccess(old, b.getId()));
+        assertDoesNotThrow(() -> chats.requireAttachmentAccess(old, a.getId()));
+        String recent = attachment(chats.sendMessage(new SendMessageRequest(chat, a.getId(), "new file")).getId());
+        assertDoesNotThrow(() -> chats.requireAttachmentAccess(recent, b.getId()));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+            () -> chats.requireAttachmentAccess(old, b.getId()));
+    }
+
+    @Test void missingAttachmentAndTraversalAreRejected() {
+        User a = user("missingfile");
+        assertThrows(com.penx.messenger.exception.BadRequestException.class,
+            () -> chats.requireAttachmentAccess("nonexistent-acl-fixture", a.getId()));
+        assertThrows(com.penx.messenger.exception.BadRequestException.class,
+            () -> chats.loadAttachmentAsResource("../outside-fixture"));
+    }
+
     @Test void emptyChatReadMutePinClearAndResume() {
         User a = user("a"); User b = user("b");
         long id = chats.openPrivateChat(new OpenPrivateChatRequest(a.getId(), "b")).getId();

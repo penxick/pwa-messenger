@@ -59,4 +59,29 @@ class AccessBoundaryTest {
         return MockMvcBuilders.standaloneSetup(new UserController(users, mock(TokenService.class), current))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
+
+    @Test void deniedAttachmentNeverReadsFileBytes() throws Exception {
+        ChatService chats = mock(ChatService.class);
+        CurrentUser current = mock(CurrentUser.class);
+        when(current.id()).thenReturn(2L);
+        doThrow(new AccessDeniedException("denied")).when(chats).requireAttachmentAccess("fixture.bin", 2L);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new com.penx.messenger.controller.ChatController(chats, current, mock(PushNotificationService.class)))
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
+        mvc.perform(get("/api/chats/files/fixture.bin")).andExpect(status().isForbidden());
+        verify(chats, never()).loadAttachmentAsResource(anyString());
+        verify(chats, never()).getAttachmentContentType(anyString());
+    }
+
+    @Test void allowedAttachmentDisablesHttpCaching() throws Exception {
+        ChatService chats = mock(ChatService.class);
+        CurrentUser current = mock(CurrentUser.class);
+        when(current.id()).thenReturn(2L);
+        when(chats.getAttachmentContentType("fixture.bin")).thenReturn("application/octet-stream");
+        when(chats.loadAttachmentAsResource("fixture.bin")).thenReturn(new org.springframework.core.io.ByteArrayResource(new byte[]{1, 2, 3}));
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new com.penx.messenger.controller.ChatController(chats, current, mock(PushNotificationService.class))).build();
+        mvc.perform(get("/api/chats/files/fixture.bin")).andExpect(status().isOk())
+            .andExpect(content().bytes(new byte[]{1, 2, 3}))
+            .andExpect(header().string("Cache-Control", "private, no-store"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+    }
 }
