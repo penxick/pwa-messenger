@@ -18,6 +18,7 @@ test.beforeEach(async ({ page }) => {
     else if (path === '/api/chats/7/messages/page') data = { items: [{ id: 1, chatId: 7, sender: peer, text: 'Synthetic message', attachments: [] }], hasMore: false, nextBefore: 1, clearedThroughMessageId: 0, recipientReadThrough: 0 };
     else if (path === '/api/users/1/profile') data = { id: 1, username: 'Test Owner', publicId: 'owner' };
     else if (path.endsWith('/public-profile')) data = peer;
+    else if (path === '/api/presence/batch') data = Object.fromEntries(new URL(route.request().url()).searchParams.get('ids').split(',').map(id => [id, true]));
     else if (path.startsWith('/api/presence/')) data = { online: true };
     await route.fulfill({ json: data });
   });
@@ -330,9 +331,9 @@ test('chat summary refresh does not restart presence polling', async ({ page }) 
   await page.setViewportSize({ width: 1440, height: 900 });
   let presenceRequests = 0;
   let summaries = 0;
-  await page.route('**/api/presence/2', async route => {
+  await page.route('**/api/presence/batch?*', async route => {
     presenceRequests++;
-    await route.fulfill({ json: { online: true } });
+    await route.fulfill({ json: { 2: true } });
   });
   await page.route('**/api/chats/user/1?*', async route => {
     summaries++;
@@ -347,4 +348,21 @@ test('chat summary refresh does not restart presence polling', async ({ page }) 
   await expect.poll(() => summaries).toBeGreaterThan(initialSummaries);
   await expect(page.getByText(`Summary ${summaries}`, { exact: true })).toBeVisible();
   expect(presenceRequests).toBe(initialPresence);
+});
+
+test('presence list uses one batch for several peers', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const batches = [];
+  await page.route('**/api/chats/user/1?*', route => route.fulfill({ json: [2, 3, 4].map(id => ({ ...dialog, chatId: id + 5, otherUser: { ...peer, id, username: `Peer ${id}` } })) }));
+  await page.route('**/api/presence/batch?*', route => {
+    const ids = new URL(route.request().url()).searchParams.get('ids');
+    batches.push(ids);
+    return route.fulfill({ json: { 2: true, 3: true, 4: true } });
+  });
+  await page.goto('/chats');
+  await expect(page.getByTitle('В сети')).toHaveCount(3);
+  expect(batches.length).toBeGreaterThan(0);
+  expect(batches.every(ids => ids === '2,3,4')).toBe(true);
+  // StrictMode can cancel an initial request; neither attempt may fan out per peer.
+  expect(batches.length).toBeLessThanOrEqual(2);
 });
