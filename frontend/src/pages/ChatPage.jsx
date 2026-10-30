@@ -1,3 +1,4 @@
+import { usePresence } from "../api/presence";
 import { canAutoLoadAttachment } from '../api/mediaPolicy';
 import { useProtectedFile } from '../api/useProtectedFile';
 import ProtectedImage, { DeferredMedia } from "../components/ProtectedImage";
@@ -232,7 +233,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
   }});
   const chatInfo = infoQuery.data;
   const setChatInfo = updater => queryClient.setQueryData(accountKey(userId, "chat", chatId), updater);
-  const [otherOnline, setOtherOnline] = useState(false);
+
   const [infoOpen, setInfoOpen] = useState(false);
   const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 1100px)").matches);
   useEffect(() => {
@@ -475,32 +476,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
   }, [messages, chatId, userId, isActive]);
 
   const otherUserId = chatInfo?.otherUser?.id;
-  useEffect(() => {
-    if (!isActive || !otherUserId) return;
-    let active = true;
-    const controller = new AbortController();
-    async function refreshPresence() {
-      if (!active || document.visibilityState !== "visible") return;
-      try {
-        const response = await fetch(`/api/presence/${otherUserId}`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem("authToken") || ""}` },
-          signal: controller.signal,
-        });
-        if (!response.ok) return;
-        const data = await response.json();
-        if (active) setOtherOnline(Boolean(data.online));
-      } catch { /* Сетевой сбой не должен ломать переписку. */ }
-    }
-    refreshPresence();
-    const timer = window.setInterval(refreshPresence, 15000);
-    document.addEventListener("visibilitychange", refreshPresence);
-    return () => {
-      active = false;
-      controller.abort();
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refreshPresence);
-    };
-  }, [otherUserId, isActive]);
+  const otherOnline = usePresence(userId, [otherUserId], isActive)[otherUserId] ?? false;
 
   const otherUser = chatInfo?.otherUser || null;
   const avatarLetter = otherUser?.username?.charAt(0)?.toUpperCase() || "U";

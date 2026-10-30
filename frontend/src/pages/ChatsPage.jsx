@@ -1,7 +1,8 @@
+import { usePresence } from "../api/presence";
 import ProtectedImage from "../components/ProtectedImage";
 import { formatMessageTime } from "../api/messageTime";
 import { useSavedTheme } from '../api/theme';
-import { cacheChats, purgeDeletedChat, getCachedPresence, cachePresence } from "../api/sessionCache";
+import { cacheChats, purgeDeletedChat } from "../api/sessionCache";
 import { useChats, useProfile } from "../api/queries";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -95,7 +96,6 @@ function ChatsPage({ isActive = true }) {
     [themeSettings]
   );
 
-  const [onlineUsers, setOnlineUsers] = useState(() => getCachedPresence(JSON.parse(localStorage.getItem("user") || "null")?.id));
   const [searchQuery, setSearchQuery] = useState("");
   const [searchActive, setSearchActive] = useState(false);
   const [remoteMatches, setRemoteMatches] = useState([]);
@@ -126,40 +126,7 @@ function ChatsPage({ isActive = true }) {
       "Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
   }, [palette]);
 
-  useEffect(() => {
-    const ids = [...new Set(chats.map(c => c.otherUser?.id).filter(Boolean))];
-    if (!isActive || ids.length === 0) return;
-    let active = true;
-    const controller = new AbortController();
-    async function refreshStatuses() {
-      if (!active || document.visibilityState !== "visible") return;
-      const token = localStorage.getItem("authToken");
-      if (!token) return;
-      const statuses = await Promise.all(ids.map(async (id) => {
-        try {
-          const response = await fetch(`/api/presence/${id}`, {
-            headers: { Authorization: `Bearer ${token}` },
-            signal: controller.signal,
-          });
-          if (!response.ok) return [id, false];
-          const data = await response.json();
-          return [id, Boolean(data.online)];
-        } catch { return [id, false]; }
-      }));
-      if (active) {
-        const next = Object.fromEntries(statuses);
-        cachePresence(user.id, next);
-        setOnlineUsers(next);
-      }
-    }
-    refreshStatuses();
-    const timer = window.setInterval(refreshStatuses, 15000);
-    return () => {
-      active = false;
-      controller.abort();
-      window.clearInterval(timer);
-    };
-  }, [chats, user?.id, isActive]);
+  const onlineUsers = usePresence(user?.id, chats.map(chat => chat.otherUser?.id), isActive);
 
   const normalizedQuery = searchQuery.trim().replace(/^@/, "").toLocaleLowerCase();
   const existingMatches = useMemo(() => {

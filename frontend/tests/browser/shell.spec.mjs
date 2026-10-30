@@ -324,3 +324,27 @@ test('materials denial clears the conversation before the next history poll', as
   await page.getByRole('button', { name: 'Повторить', exact: true }).click();
   await expect(page.getByText('Previously allowed', { exact: true })).toBeVisible();
 });
+
+test('chat summary refresh does not restart presence polling', async ({ page }) => {
+  await page.clock.install();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let presenceRequests = 0;
+  let summaries = 0;
+  await page.route('**/api/presence/2', async route => {
+    presenceRequests++;
+    await route.fulfill({ json: { online: true } });
+  });
+  await page.route('**/api/chats/user/1?*', async route => {
+    summaries++;
+    await route.fulfill({ json: [{ ...dialog, lastMessageText: `Summary ${summaries}` }] });
+  });
+  await page.goto('/chats/7');
+  await expect(page.getByText('● В сети', { exact: true }).last()).toBeVisible();
+  await expect.poll(() => summaries).toBeGreaterThan(0);
+  const initialPresence = presenceRequests;
+  const initialSummaries = summaries;
+  await page.clock.runFor(6500);
+  await expect.poll(() => summaries).toBeGreaterThan(initialSummaries);
+  await expect(page.getByText(`Summary ${summaries}`, { exact: true })).toBeVisible();
+  expect(presenceRequests).toBe(initialPresence);
+});
