@@ -366,3 +366,30 @@ test('presence list uses one batch for several peers', async ({ page }) => {
   // StrictMode can cancel an initial request; neither attempt may fan out per peer.
   expect(batches.length).toBeLessThanOrEqual(2);
 });
+
+test('presence pauses while hidden and refreshes when visible again', async ({ page }) => {
+  await page.clock.install();
+  let calls = 0;
+  let online = true;
+  await page.route('**/api/presence/batch?*', route => {
+    calls++;
+    return route.fulfill({ json: { 2: online } });
+  });
+  await page.goto('/chats/7');
+  await expect(page.getByText('● В сети', { exact: true }).last()).toBeVisible();
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  });
+  const before = calls;
+  online = false;
+  await page.clock.runFor(30000);
+  expect(calls).toBe(before);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  });
+  await page.clock.runFor(100);
+  await expect(page.getByText('Не в сети', { exact: true })).toBeVisible();
+  expect(calls).toBeGreaterThan(before);
+});

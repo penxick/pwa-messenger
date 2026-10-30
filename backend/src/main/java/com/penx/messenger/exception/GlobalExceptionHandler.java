@@ -48,6 +48,12 @@ public class GlobalExceptionHandler {
                 .body(buildResponse(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage()).getBody());
     }
 
+    @ExceptionHandler({org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class})
+    public ResponseEntity<Map<String, Object>> handleInvalidParameter(Exception ex) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "Некорректные параметры запроса");
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleOther(
             Exception ex) {

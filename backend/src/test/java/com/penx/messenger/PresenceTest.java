@@ -10,6 +10,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class PresenceTest {
+    @Test void malformedBatchParametersAre400NotServerErrors() throws Exception {
+        var user = mock(CurrentUser.class);
+        when(user.id()).thenReturn(2L);
+        var mvc = MockMvcBuilders.standaloneSetup(new PresenceController(user))
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
+        mvc.perform(get("/api/presence/batch")).andExpect(status().isBadRequest());
+        for (String ids : new String[]{"", "abc", "2,abc", "9223372036854775808", "2,,3", "-1"}) {
+            mvc.perform(get("/api/presence/batch").param("ids", ids)).andExpect(status().isBadRequest());
+        }
+        mvc.perform(get("/api/presence/not-a-number"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("message").value("Некорректные параметры запроса"));
+    }
     @Test void batchMatchesLegacyAndRejectsInvalidIds() throws Exception {
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(2L);
