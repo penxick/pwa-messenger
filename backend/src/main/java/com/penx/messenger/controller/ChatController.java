@@ -58,13 +58,13 @@ public class ChatController {
     public ResponseEntity<Resource> getFile(@PathVariable String storedName) {
         chatService.requireAttachmentAccess(storedName, currentUser.id());
         // MIME type comes from the database, not from the encrypted bytes on disk.
-        String contentType = chatService.getAttachmentContentType(storedName);
+        MediaType contentType = MediaType.parseMediaType(chatService.getAttachmentContentType(storedName));
         Resource resource = chatService.loadAttachmentAsResource(storedName);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
                 .header("X-Content-Type-Options", "nosniff")
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + storedName + "\"")
-                .contentType(MediaType.parseMediaType(contentType))
+                .contentType(contentType)
                 .body(resource);
     }
 

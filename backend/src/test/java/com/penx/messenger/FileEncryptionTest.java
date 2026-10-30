@@ -9,6 +9,39 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FileEncryptionTest {
+    @Test void concurrentDownloadsRespectLimitAndRecover() throws Exception {
+        var encryption = new FileEncryptionService(Base64.getEncoder().encodeToString(new byte[32]), 2, 1024 * 1024);
+        Path file = directory.resolve("concurrent.enc");
+        encryption.encrypt(new ByteArrayInputStream(new byte[65536]), file);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        var attempted = new java.util.concurrent.CountDownLatch(4);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var opened = new java.util.concurrent.atomic.AtomicInteger();
+        var rejected = new java.util.concurrent.atomic.AtomicInteger();
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var futures = new ArrayList<java.util.concurrent.Future<?>>();
+            try {
+                for (int i = 0; i < 4; i++) futures.add(executor.submit(() -> {
+                    start.await();
+                    InputStream input = null;
+                    try {
+                        try { input = encryption.openDecrypted(file); opened.incrementAndGet(); }
+                        catch (com.penx.messenger.exception.AttachmentCapacityException expected) { rejected.incrementAndGet(); }
+                        finally { attempted.countDown(); }
+                        if (!release.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new IOException("Timed out");
+                        if (input != null) assertEquals(0, input.read());
+                    } finally { if (input != null) input.close(); }
+                    return null;
+                }));
+                start.countDown();
+                assertTrue(attempted.await(10, java.util.concurrent.TimeUnit.SECONDS));
+                assertEquals(2, opened.get());
+                assertEquals(2, rejected.get());
+            } finally { release.countDown(); }
+            for (var future : futures) future.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        try (var input = encryption.openDecrypted(file)) { assertEquals(65536, input.readAllBytes().length); }
+    }
     @TempDir Path directory;
     private FileEncryptionService service(byte value) {
         byte[] key = new byte[32]; Arrays.fill(key, value);
@@ -96,5 +129,35 @@ class FileEncryptionTest {
         Path file = directory.resolve("short.enc"); Files.write(file, new byte[]{1, 2});
         assertThrows(IOException.class, () -> service((byte) 1).openDecrypted(file));
         assertThrows(IllegalStateException.class, () -> new FileEncryptionService("invalid"));
+    }
+    @Test void streamLimitRemainsReservedUntilCloseAndCloseIsIdempotent() throws Exception {
+        var encryption = new FileEncryptionService(Base64.getEncoder().encodeToString(new byte[32]), 1, 1024);
+        Path file = directory.resolve("limited.enc");
+        encryption.encrypt(new ByteArrayInputStream(new byte[100]), file);
+        var first = encryption.openDecrypted(file);
+        try {
+            first.readAllBytes();
+            assertThrows(com.penx.messenger.exception.AttachmentCapacityException.class, () -> encryption.openDecrypted(file));
+        } finally { first.close(); first.close(); }
+        try (var second = encryption.openDecrypted(file)) {
+            assertEquals(100, second.readAllBytes().length);
+            assertThrows(com.penx.messenger.exception.AttachmentCapacityException.class, () -> encryption.openDecrypted(file));
+        }
+    }
+    @Test void diskBudgetAndAuthenticationFailureReleaseReservations() throws Exception {
+        String key = Base64.getEncoder().encodeToString(new byte[32]);
+        var encryption = new FileEncryptionService(key, 8, 200);
+        Path file = directory.resolve("budget.enc");
+        encryption.encrypt(new ByteArrayInputStream(new byte[100]), file);
+        try (var first = encryption.openDecrypted(file)) {
+            assertThrows(com.penx.messenger.exception.AttachmentCapacityException.class, () -> encryption.openDecrypted(file));
+        }
+        byte[] valid = Files.readAllBytes(file);
+        byte[] corrupt = valid.clone(); corrupt[corrupt.length - 1] ^= 1; Files.write(file, corrupt);
+        assertThrows(IOException.class, () -> encryption.openDecrypted(file));
+        Files.write(file, valid);
+        try (var recovered = encryption.openDecrypted(file)) { assertEquals(100, recovered.readAllBytes().length); }
+        var tooSmall = new FileEncryptionService(key, 8, 100);
+        assertThrows(com.penx.messenger.exception.AttachmentCapacityException.class, () -> tooSmall.openDecrypted(file));
     }
 }

@@ -13,6 +13,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class AccessBoundaryTest {
+    @Test void attachmentCapacityReturnsRetryable503() throws Exception {
+        ChatService chats = mock(ChatService.class);
+        CurrentUser current = mock(CurrentUser.class);
+        when(current.id()).thenReturn(2L);
+        when(chats.getAttachmentContentType("fixture.enc")).thenReturn("application/octet-stream");
+        when(chats.loadAttachmentAsResource("fixture.enc")).thenThrow(new com.penx.messenger.exception.AttachmentCapacityException());
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new com.penx.messenger.controller.ChatController(chats, current, mock(PushNotificationService.class)))
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
+        mvc.perform(get("/api/chats/files/fixture.enc"))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(header().string("Retry-After", "2"))
+            .andExpect(header().string("Cache-Control", "no-store"));
+        verify(chats).requireAttachmentAccess("fixture.enc", 2L);
+    }
     @Test void publicLookupDoesNotDiscloseEmail() throws Exception {
         UserService users = mock(UserService.class);
         User user = new User(); user.setId(2L); user.setPublicId("peer");

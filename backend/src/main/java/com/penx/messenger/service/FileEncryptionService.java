@@ -27,8 +27,22 @@ public class FileEncryptionService {
     private static final int TAG_BITS = 128;
     private final SecureRandom random = new SecureRandom();
     private final SecretKeySpec key;
+    private final int maxStreams;
+    private final long maxSpoolBytes;
+    private int activeStreams;
+    private long reservedBytes;
 
-    public FileEncryptionService(@Value("${app.files.encryption-key-base64}") String encodedKey) {
+    public FileEncryptionService(String encodedKey) {
+        this(encodedKey, 8, 512L * 1024 * 1024);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public FileEncryptionService(@Value("${app.files.encryption-key-base64}") String encodedKey,
+            @Value("${app.files.max-decrypted-streams:8}") int maxStreams,
+            @Value("${app.files.max-decrypted-bytes:536870912}") long maxSpoolBytes) {
+        if (maxStreams < 1 || maxSpoolBytes < 1) throw new IllegalArgumentException("Invalid decryption limits");
+        this.maxStreams = maxStreams;
+        this.maxSpoolBytes = maxSpoolBytes;
         try {
             byte[] decoded = Base64.getDecoder().decode(encodedKey);
             if (decoded.length != 32) {
@@ -70,6 +84,9 @@ public class FileEncryptionService {
 
     /** Authenticate completely before exposing plaintext. Closing the stream deletes the spool. */
     public InputStream openDecrypted(Path encryptedFile) throws IOException {
+        long reservation = Files.size(encryptedFile);
+        reserve(reservation);
+        boolean transferred = false;
         Path spool = null;
         java.nio.channels.FileChannel channel = null;
         try {
@@ -91,24 +108,48 @@ public class FileEncryptionService {
             int count;
             while ((count = in.read(buffer)) != -1) {
                 byte[] plain = decrypt.update(buffer, 0, count);
-                writePlain(channel, plain);
+                writePlain(channel, plain, reservation);
             }
-            writePlain(channel, decrypt.doFinal()); // A bad tag never returns a stream to the caller.
+            writePlain(channel, decrypt.doFinal(), reservation); // Authenticate before returning a stream.
           }
             channel.position(0);
-            InputStream authenticated = java.nio.channels.Channels.newInputStream(channel);
+            InputStream authenticated = new java.io.FilterInputStream(java.nio.channels.Channels.newInputStream(channel)) {
+                private boolean closed;
+                @Override public synchronized void close() throws IOException {
+                    if (closed) return;
+                    closed = true;
+                    try { super.close(); } finally { release(reservation); }
+                }
+            };
             channel = null; // Ownership transfers to the returned stream.
+            transferred = true;
             return authenticated;
         } catch (GeneralSecurityException | IOException | RuntimeException exception) {
             if (channel != null) try { channel.close(); } catch (IOException cleanup) { exception.addSuppressed(cleanup); }
             if (spool != null) try { Files.deleteIfExists(spool); } catch (IOException cleanup) { exception.addSuppressed(cleanup); }
             throw new IOException("Cannot decrypt attachment", exception);
+        } finally {
+            if (!transferred) release(reservation);
         }
     }
 
-    private static void writePlain(java.nio.channels.FileChannel channel, byte[] plain) throws IOException {
+    private synchronized void reserve(long bytes) {
+        if (activeStreams >= maxStreams || bytes > maxSpoolBytes - reservedBytes) {
+            throw new com.penx.messenger.exception.AttachmentCapacityException();
+        }
+        activeStreams++;
+        reservedBytes += bytes;
+    }
+
+    private synchronized void release(long bytes) {
+        activeStreams--;
+        reservedBytes -= bytes;
+    }
+
+    private static void writePlain(java.nio.channels.FileChannel channel, byte[] plain, long limit) throws IOException {
         if (plain == null) return;
         try {
+            if (plain.length > limit - channel.position()) throw new IOException("Attachment changed during decryption");
             var buffer = java.nio.ByteBuffer.wrap(plain);
             while (buffer.hasRemaining()) channel.write(buffer);
         } finally { Arrays.fill(plain, (byte) 0); }
