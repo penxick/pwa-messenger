@@ -99,10 +99,7 @@ public class FileEncryptionService {
             // Explicit local provider: do not change the provider order used by Web Push.
             Cipher decrypt = Cipher.getInstance("AES/GCM/NoPadding", new org.bouncycastle.jce.provider.BouncyCastleProvider());
             decrypt.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-            var attributes = java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix")
-                ? new java.nio.file.attribute.FileAttribute<?>[]{java.nio.file.attribute.PosixFilePermissions.asFileAttribute(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"))}
-                : new java.nio.file.attribute.FileAttribute<?>[0];
-            spool = Files.createTempFile("penx-decrypted-", ".tmp", attributes);
+            spool = PrivateSpool.create(Path.of(System.getProperty("java.io.tmpdir")));
             channel = java.nio.channels.FileChannel.open(spool, StandardOpenOption.READ, StandardOpenOption.WRITE, StandardOpenOption.DELETE_ON_CLOSE);
             byte[] buffer = new byte[64 * 1024];
             int count;
