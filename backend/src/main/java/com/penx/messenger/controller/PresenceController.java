@@ -20,6 +20,7 @@ public class PresenceController {
     private static final Duration ONLINE_WINDOW = Duration.ofSeconds(55);
     private final Map<Long, Instant> lastSeen = new ConcurrentHashMap<>();
     private final CurrentUser currentUser;
+    private final java.util.concurrent.atomic.AtomicLong nextCleanup = new java.util.concurrent.atomic.AtomicLong();
 
     public PresenceController(CurrentUser currentUser) {
         this.currentUser = currentUser;
@@ -27,7 +28,16 @@ public class PresenceController {
 
     @PostMapping("/heartbeat")
     public ResponseEntity<Void> heartbeat() {
-        lastSeen.put(currentUser.id(), Instant.now());
+        Long userId = currentUser.id();
+        Instant now = Instant.now();
+        lastSeen.put(userId, now);
+        long deadline = nextCleanup.get();
+        if (now.toEpochMilli() >= deadline && nextCleanup.compareAndSet(deadline, now.plusSeconds(60).toEpochMilli())) {
+            Instant cutoff = now.minus(ONLINE_WINDOW);
+            lastSeen.forEach((id, seen) -> {
+                if (!seen.isAfter(cutoff)) lastSeen.remove(id, seen);
+            });
+        }
         return ResponseEntity.noContent().build();
     }
 

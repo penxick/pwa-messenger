@@ -10,6 +10,19 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class PresenceTest {
+    @Test void heartbeatRemovesExpiredEntriesAndPreservesFreshOnes() {
+        var user = mock(CurrentUser.class);
+        when(user.id()).thenReturn(2L);
+        var controller = new PresenceController(user);
+        var entries = new java.util.concurrent.ConcurrentHashMap<Long, java.time.Instant>();
+        entries.put(3L, java.time.Instant.now().minusSeconds(120));
+        entries.put(4L, java.time.Instant.now());
+        org.springframework.test.util.ReflectionTestUtils.setField(controller, "lastSeen", entries);
+        controller.heartbeat();
+        org.junit.jupiter.api.Assertions.assertFalse(entries.containsKey(3L));
+        org.junit.jupiter.api.Assertions.assertTrue(entries.containsKey(4L));
+        org.junit.jupiter.api.Assertions.assertTrue(entries.containsKey(2L));
+    }
     @Test void malformedBatchParametersAre400NotServerErrors() throws Exception {
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(2L);
