@@ -13,6 +13,19 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class AccessBoundaryTest {
+    @Test void compactSearchPreservesLegacyAvatarAndOmitsEmail() throws Exception {
+        var users = mock(UserService.class);
+        var current = mock(CurrentUser.class);
+        var user = new User(); user.setId(2L); user.setPublicId("peer"); user.setUsername("Peer");
+        user.setEmail("private@example.invalid"); user.setAvatarUrl("data:image/png;base64,AQID");
+        when(users.searchUsersByPublicId("pe", 1L)).thenReturn(java.util.List.of(user));
+        mvc(users, current).perform(get("/api/users/search").param("query", "pe").param("requesterId", "1"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].avatarUrl").value(user.getAvatarUrl()));
+        mvc(users, current).perform(get("/api/users/search").param("query", "pe").param("requesterId", "1").param("compact", "true"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].avatarUrl").value(AvatarRepresentation.compact(2L, user.getAvatarUrl())))
+            .andExpect(jsonPath("$[0].email").doesNotExist());
+        verify(current, times(2)).require(1L);
+    }
     @Test void attachmentCapacityReturnsRetryable503() throws Exception {
         ChatService chats = mock(ChatService.class);
         CurrentUser current = mock(CurrentUser.class);

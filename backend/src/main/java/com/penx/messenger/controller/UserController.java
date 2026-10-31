@@ -69,7 +69,8 @@ public class UserController {
     // Подсказки новых пользователей по префиксу publicId, без email и других приватных полей.
     @GetMapping("/search")
     public List<Map<String, Object>> searchUsers(@RequestParam String query,
-                                                  @RequestParam long requesterId) {
+                                                  @RequestParam long requesterId,
+                                                  @RequestParam(defaultValue = "false") boolean compact) {
         currentUser.require(requesterId);
         return userService.searchUsersByPublicId(query, requesterId).stream()
                 .map(user -> {
@@ -77,7 +78,7 @@ public class UserController {
                     item.put("id", user.getId());
                     item.put("publicId", user.getPublicId());
                     item.put("username", user.getUsername());
-                    item.put("avatarUrl", user.getAvatarUrl());
+                    item.put("avatarUrl", compact ? com.penx.messenger.service.AvatarRepresentation.compact(user.getId(), user.getAvatarUrl()) : user.getAvatarUrl());
                     return item;
                 })
                 .toList();

@@ -308,6 +308,7 @@ export async function searchUsersByPublicId(query, requesterId, options = {}) {
   const params = new URLSearchParams({
     query: String(query ?? "").trim(),
     requesterId: String(requesterId),
+    compact: 'true',
   });
   return request(`/api/users/search?${params.toString()}`, options);
 }
