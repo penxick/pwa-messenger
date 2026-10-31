@@ -23,7 +23,7 @@ try {
     if ($LASTEXITCODE -ne 0 -or $binding -notmatch '^127\.0\.0\.1:(\d+)$') { throw 'Unexpected test port binding' }
     $port = $Matches[1]
     $url = "jdbc:postgresql://127.0.0.1:${port}/penx_fixture"
-    & .\mvnw.cmd -B -ntp '-Dtest=ChatRegressionTest,ChatConcurrencyTest,MessengerApplicationTests' '-DargLine=-Xmx256m' "-Dspring.datasource.url=$url" '-Dspring.datasource.driver-class-name=org.postgresql.Driver' '-Dspring.datasource.username=penx_fixture' "-Dspring.datasource.password=$password" test
+    & .\mvnw.cmd -B -ntp '-Dtest=ChatRegressionTest,ChatConcurrencyTest,HistoryPlanTest,MessengerApplicationTests' '-DargLine=-Xmx256m' "-Dspring.datasource.url=$url" '-Dspring.datasource.driver-class-name=org.postgresql.Driver' '-Dspring.datasource.username=penx_fixture' "-Dspring.datasource.password=$password" test
     if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL regression failed' }
 } finally {
     if ($created) {
