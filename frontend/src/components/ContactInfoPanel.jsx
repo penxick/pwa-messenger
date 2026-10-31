@@ -1,7 +1,7 @@
 import { canAutoLoadAttachment } from '../api/mediaPolicy';
 import { useProtectedFile } from '../api/useProtectedFile';
 import { useEffect, useMemo, useState } from "react";
-import { DeferredMedia } from './ProtectedImage';
+import ProtectedImage, { DeferredMedia } from './ProtectedImage';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { getMessagePage } from '../api/api';
 import { denyCachedChat } from '../api/sessionCache';
@@ -50,7 +50,7 @@ export default function ContactInfoPanel({ active = true, clearedThrough = 0, ch
   useEffect(() => {
     if (!user?.id) return undefined;
     const controller = new AbortController();
-    authFetch(`/api/users/${encodeURIComponent(user.id)}/public-profile`, { signal: controller.signal })
+    authFetch(`/api/users/${encodeURIComponent(user.id)}/public-profile?compact=true`, { signal: controller.signal })
       .then(async response => { if (!response.ok) throw new Error("Не удалось загрузить профиль"); return response.json(); })
       .then(setProfile).catch(() => {});
     return () => controller.abort();
@@ -83,7 +83,7 @@ export default function ContactInfoPanel({ active = true, clearedThrough = 0, ch
       <strong>Информация</strong>
     </header>
     <div style={{ textAlign: "center", padding: 22 }}>
-      {details.avatarUrl ? <img src={details.avatarUrl} alt="" style={{ width: 90, height: 90, borderRadius: "50%", objectFit: "cover" }} /> : <div style={{ width: 90, height: 90, borderRadius: "50%", background: "linear-gradient(#c35bff,#8611ed)", margin: "auto", display: "grid", placeItems: "center", fontSize: 36, fontWeight: 700 }}>{(details.username || "?").charAt(0).toUpperCase()}</div>}
+      {details.avatarUrl ? <ProtectedImage src={details.avatarUrl} alt="" style={{ width: 90, height: 90, borderRadius: "50%", objectFit: "cover" }} /> : <div style={{ width: 90, height: 90, borderRadius: "50%", background: "linear-gradient(#c35bff,#8611ed)", margin: "auto", display: "grid", placeItems: "center", fontSize: 36, fontWeight: 700 }}>{(details.username || "?").charAt(0).toUpperCase()}</div>}
       <div style={{ fontSize: 21, fontWeight: 700, marginTop: 12 }}>{details.username || "Пользователь"}</div>
       {details.publicId && <div style={{ color: "#b7c0d4", padding: 6 }}>@{details.publicId}</div>}
     </div>

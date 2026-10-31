@@ -13,6 +13,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class AccessBoundaryTest {
+    @Test void compactPublicProfilePreservesFieldsAndLegacyAvatar() throws Exception {
+        var users = mock(UserService.class);
+        var user = new User(); user.setId(2L); user.setUsername("Peer"); user.setBio("Bio");
+        user.setEmail("private@example.invalid"); user.setAvatarUrl("data:image/png;base64,AQID");
+        when(users.getUserById(2L)).thenReturn(user);
+        var mvc = mvc(users, mock(CurrentUser.class));
+        mvc.perform(get("/api/users/2/public-profile"))
+            .andExpect(status().isOk()).andExpect(jsonPath("avatarUrl").value(user.getAvatarUrl()));
+        mvc.perform(get("/api/users/2/public-profile").param("compact", "true"))
+            .andExpect(status().isOk()).andExpect(jsonPath("avatarUrl").value(AvatarRepresentation.compact(2L, user.getAvatarUrl())))
+            .andExpect(jsonPath("bio").value("Bio")).andExpect(jsonPath("email").doesNotExist());
+    }
     @Test void compactSearchPreservesLegacyAvatarAndOmitsEmail() throws Exception {
         var users = mock(UserService.class);
         var current = mock(CurrentUser.class);

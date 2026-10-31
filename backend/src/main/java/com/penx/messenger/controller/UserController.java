@@ -138,9 +138,12 @@ public class UserController {
 
     // Возвращает публичный профиль пользователя по id.
     @GetMapping("/{id}/public-profile")
-    public UserProfileResponse getPublicProfile(@PathVariable Long id) {
+    public UserProfileResponse getPublicProfile(@PathVariable Long id,
+            @RequestParam(defaultValue = "false") boolean compact) {
         User user = userService.getUserById(id);
-        return toProfileResponse(user, false);
+        UserProfileResponse response = toProfileResponse(user, false);
+        if (compact) response.setAvatarUrl(com.penx.messenger.service.AvatarRepresentation.compact(user.getId(), user.getAvatarUrl()));
+        return response;
     }
 
     // Обновляет профиль пользователя.

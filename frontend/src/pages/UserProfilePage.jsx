@@ -1,4 +1,5 @@
 import { authFetch } from "../api/api";
+import ProtectedImage from "../components/ProtectedImage";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -90,7 +91,7 @@ function UserProfilePage() {
 
     async function fetchPublicProfile() {
       try {
-        const response = await authFetch(`/api/users/${userId}/public-profile`, {
+        const response = await authFetch(`/api/users/${userId}/public-profile?compact=true`, {
           signal: controller.signal,
         });
         const data = await response.json();
@@ -182,7 +183,7 @@ function UserProfilePage() {
                 }}
               >
                 {profile?.avatarUrl ? (
-                  <img
+                  <ProtectedImage
                     src={profile.avatarUrl}
                     alt="avatar"
                     style={{
