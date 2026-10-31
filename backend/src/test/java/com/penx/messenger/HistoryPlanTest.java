@@ -34,11 +34,32 @@ class HistoryPlanTest {
         String sql = "select id from messages where chat_id=" + target + " and id>0 order by id desc limit 51";
         var expected = jdbc.queryForList(sql, Long.class);
         var before = jdbc.queryForList("explain (analyze, buffers) " + sql, String.class);
+        var queries = new java.util.LinkedHashMap<String, String>();
+        for (long chat : new long[]{target, other}) {
+            for (String direction : new String[]{"asc", "desc"}) {
+                queries.put((chat == target ? "sparse" : "dense") + "-" + direction,
+                    "select m.*,u.*,c.* from messages m join users u on u.id=m.sender_id join chats c on c.id=m.chat_id where m.chat_id="
+                    + chat + " and m.id>0 order by m.id " + direction + " limit 51");
+            }
+        }
+        var plans = new StringBuilder("Synthetic joined message selection; excludes membership and attachment queries.\n");
+        var originalRows = new java.util.HashMap<String, java.util.List<java.util.Map<String, Object>>>();
+        for (var entry : queries.entrySet()) {
+            originalRows.put(entry.getKey(), jdbc.queryForList(entry.getValue()));
+            plans.append("\nBEFORE ").append(entry.getKey()).append('\n')
+                .append(String.join("\n", jdbc.queryForList("explain (analyze, buffers) " + entry.getValue(), String.class)));
+        }
         jdbc.execute("create index fixture_messages_chat_id on messages(chat_id,id)");
         jdbc.execute("analyze messages");
         var after = jdbc.queryForList("explain (analyze, buffers) " + sql, String.class);
         assertEquals(expected, jdbc.queryForList(sql, Long.class));
         assertEquals(51, expected.size());
+        for (var entry : queries.entrySet()) {
+            assertEquals(originalRows.get(entry.getKey()), jdbc.queryForList(entry.getValue()));
+            plans.append("\nAFTER ").append(entry.getKey()).append('\n')
+                .append(String.join("\n", jdbc.queryForList("explain (analyze, buffers) " + entry.getValue(), String.class)));
+        }
+        java.nio.file.Files.writeString(java.nio.file.Path.of("target", "history-joined-explain.txt"), plans);
         java.nio.file.Files.writeString(java.nio.file.Path.of("target", "history-explain.txt"),
             "Synthetic: 100 target / 100000 other messages; ID selection only, not full ORM joins.\nBEFORE\n"
             + String.join("\n", before) + "\nAFTER\n" + String.join("\n", after));
