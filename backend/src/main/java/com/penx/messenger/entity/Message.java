@@ -8,7 +8,8 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "messages")
+@Table(name = "messages", uniqueConstraints = @UniqueConstraint(name = "uq_messages_client_request",
+        columnNames = {"chat_id", "sender_id", "client_request_id"}))
 public class Message {
 
     @Id
@@ -29,6 +30,12 @@ public class Message {
 
     @Column(columnDefinition = "TEXT")
     private String text;
+
+    @Column(name = "client_request_id", length = 36)
+    private String clientRequestId;
+
+    public String getClientRequestId() { return clientRequestId; }
+    public void setClientRequestId(String value) { clientRequestId = value; }
 
     @Column(nullable = false)
     private LocalDateTime createdAt;

@@ -1,10 +1,18 @@
-import { useState } from 'react';
-import { disablePush, enablePush, supportedPush } from '../../api/push';
+import { useEffect, useState } from 'react';
+import { disablePush, enablePush, pushEnabled, supportedPush } from '../../api/push';
 
 export default function PushSettings({ palette }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [enabled, setEnabled] = useState(() => supportedPush() && Notification.permission === 'granted');
+  const [enabled, setEnabled] = useState(false);
+  const [checking, setChecking] = useState(true);
+  useEffect(() => {
+    let active = true;
+    pushEnabled().then(value => { if (active) setEnabled(value); })
+      .catch(() => { if (active) setMessage('Не удалось проверить подписку уведомлений'); })
+      .finally(() => { if (active) setChecking(false); });
+    return () => { active = false; };
+  }, []);
   async function toggle() {
     setBusy(true); setMessage('');
     try {
@@ -15,11 +23,11 @@ export default function PushSettings({ palette }) {
   }
   return (
     <div style={{ marginBottom: 12 }}>
-      <button type="button" disabled={busy || !supportedPush()} onClick={toggle}
+      <button type="button" disabled={busy || checking || !supportedPush()} onClick={toggle}
         style={{ width: '100%', minHeight: 56, padding: '0 18px', textAlign: 'left', borderRadius: 14,
           border: `1px solid ${palette.border}`, color: palette.text, background: palette.cardBg,
           fontSize: 18, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}>
-        {enabled ? '🔔 Уведомления: включены' : '🔕 Включить уведомления'}
+        {checking ? 'Проверка уведомлений…' : enabled ? '🔔 Уведомления: включены' : '🔕 Включить уведомления'}
       </button>
       {!supportedPush() && <p style={{ color: palette.muted, fontSize: 13 }}>Push недоступен в этом браузере. На iPhone добавьте приложение на экран «Домой».</p>}
       {message && <p role="status" style={{ color: palette.muted, fontSize: 13 }}>{message}</p>}

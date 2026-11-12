@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface MessageRepository extends JpaRepository<Message, Long> {
+    java.util.Optional<Message> findByChatIdAndSenderIdAndClientRequestId(long chatId, long senderId, String clientRequestId);
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"sender", "chat"})
     List<Message> findByChatIdAndIdGreaterThanOrderByIdAsc(long chatId, long cleared);
 

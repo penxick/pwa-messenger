@@ -393,3 +393,86 @@ test('presence pauses while hidden and refreshes when visible again', async ({ p
   await expect(page.getByText('Не в сети', { exact: true })).toBeVisible();
   expect(calls).toBeGreaterThan(before);
 });
+
+test('public profile requests compact avatar with authorization', async ({ page }) => {
+  let profileCalls = 0, avatarCalls = 0;
+  await page.route('**/api/users/2/public-profile?compact=true', route => {
+    profileCalls++;
+    return route.fulfill({ json: { ...peer, bio: 'Profile fixture', avatarUrl: '/api/users/2/avatar?v=abcdef012345' } });
+  });
+  await page.route('**/api/users/2/avatar?*', route => {
+    avatarCalls++;
+    expect(route.request().headers().authorization).toBe('Bearer test-session-only');
+    return route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7WQAAAAASUVORK5CYII=', 'base64') });
+  });
+  await page.goto('/users/2');
+  await expect(page.getByText('Profile fixture', { exact: true })).toBeVisible();
+  await expect(page.locator('img[src^="data:image/png"]').last()).toBeVisible();
+  expect(profileCalls).toBeGreaterThan(0);
+  expect(avatarCalls).toBeGreaterThan(0);
+});
+
+for (const subscribed of [false, true]) {
+  test(`push status checks subscription despite granted permission (${subscribed})`, async ({ page }) => {
+    await page.addInitScript(value => {
+      Object.defineProperty(window, 'PushManager', { configurable: true, value: function () {} });
+      Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' });
+      Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
+        getRegistration: async () => ({ pushManager: { getSubscription: async () => value ? { endpoint: 'https://fixture.invalid/push' } : null } }),
+      } });
+    }, subscribed);
+    await page.goto('/settings');
+    await expect(page.getByRole('button', { name: subscribed ? '🔔 Уведомления: включены' : '🔕 Включить уведомления', exact: true })).toBeEnabled();
+  });
+}
+
+test('logout unsubscribes locally even when push API fails', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.fixtureUnsubscribed = false;
+    Object.defineProperty(window, 'PushManager', { configurable: true, value: function () {} });
+    Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'granted' });
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
+      getRegistration: async () => ({ pushManager: { getSubscription: async () => ({
+        endpoint: 'https://fixture.invalid/push', unsubscribe: async () => { window.fixtureUnsubscribed = true; return true; },
+      }) } }),
+    } });
+  });
+  let calls = 0;
+  await page.route('**/api/push/unsubscribe', route => {
+    calls++;
+    expect(route.request().headers().authorization).toBe('Bearer test-session-only');
+    return route.fulfill({ status: 503, json: { message: 'Synthetic outage' } });
+  });
+  await page.goto('/settings');
+  await page.getByRole('button', { name: /Выйти/ }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(calls).toBe(1);
+  expect(await page.evaluate(() => window.fixtureUnsubscribed)).toBe(true);
+  expect(await page.evaluate(() => localStorage.getItem('authToken'))).toBeNull();
+});
+
+test('message retry reuses request ID but a new intentional send gets a new ID', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(crypto, 'randomUUID', { value: undefined }));
+  const attempts = [];
+  await page.route('**/api/chats/messages', route => {
+    const payload = route.request().postDataJSON();
+    attempts.push(payload);
+    if (attempts.length === 1) return route.fulfill({ status: 503, json: { message: 'Synthetic lost response' } });
+    return route.fulfill({ json: { id: 100 + attempts.length, chatId: 7, sender: { id: 1 }, text: payload.text, attachments: [] } });
+  });
+  await page.goto('/chats/7');
+  const composer = page.getByRole('textbox', { name: 'Сообщение', exact: true });
+  await composer.fill(' retry fixture ');
+  await composer.press('Enter');
+  await expect(page.getByText('Synthetic lost response', { exact: true })).toBeVisible();
+  await expect(composer).toHaveValue(' retry fixture ');
+  await composer.press('Enter');
+  await expect(composer).toHaveValue('');
+  await composer.fill('retry fixture');
+  await composer.press('Enter');
+  await expect(composer).toHaveValue('');
+  expect(attempts).toHaveLength(3);
+  expect(attempts[0].clientRequestId).toMatch(/^[a-f0-9-]{36}$/);
+  expect(attempts[1].clientRequestId).toBe(attempts[0].clientRequestId);
+  expect(attempts[2].clientRequestId).not.toBe(attempts[0].clientRequestId);
+});

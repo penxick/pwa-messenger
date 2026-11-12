@@ -1,4 +1,5 @@
 import { usePresence } from "../api/presence";
+import { createRequestId } from '../api/requestId';
 import { canAutoLoadAttachment } from '../api/mediaPolicy';
 import { useProtectedFile } from '../api/useProtectedFile';
 import ProtectedImage, { DeferredMedia } from "../components/ProtectedImage";
@@ -246,6 +247,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
   const [isRecording, setIsRecording] = useState(false);
 
   const sendingRef = useRef(false);
+  const pendingSendRef = useRef(null);
   const mountedRef = useRef(false);
   const messagesBoxRef = useRef(null);
   const shouldForceScrollRef = useRef(false);
@@ -331,18 +333,25 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
     sendingRef.current = true;
     setError("");
     try {
+      const scope = `${user.id}:${chatId}`;
+      if (pendingSendRef.current?.scope !== scope || pendingSendRef.current?.text !== messageText) {
+        pendingSendRef.current = { scope, text: messageText, id: createRequestId() };
+      }
+      const attempt = pendingSendRef.current;
       const sent = await sendMessage({
         chatId: Number(chatId),
         senderId: user.id,
         text: messageText,
+        clientRequestId: attempt.id,
       });
+      if (pendingSendRef.current === attempt) pendingSendRef.current = null;
       // Отображаем подтверждённое сервером сообщение, не ожидая занятого polling.
       if (sent?.id && String(sent.chatId) === String(chatId)) {
         history.addSent(sent);
         shouldForceScrollRef.current = true;
         requestAnimationFrame(() => scrollToBottom("auto"));
       }
-      setText(previous => previous === messageText ? "" : previous);
+      setText(previous => previous.trim() === messageText ? "" : previous);
       // Следующий обычный polling синхронизирует историю.
     } catch (err) {
       setError(err.message || "Не удалось отправить сообщение");

@@ -1,0 +1,74 @@
+package com.penx.messenger;
+
+import com.penx.messenger.entity.User;
+import com.penx.messenger.repository.UserRepository;
+import com.penx.messenger.service.ChatService;
+import com.penx.messenger.service.TokenService;
+import com.penx.messenger.dto.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("test") @Transactional
+class AuthenticatedChatTest {
+    @Autowired MockMvc mvc;
+    @Autowired UserRepository users;
+    @Autowired ChatService chats;
+    @Autowired TokenService tokens;
+    private User user(String name) {
+        var user = new User(); user.setUsername(name); user.setPublicId(name);
+        user.setEmail(name + "@test.invalid"); user.setPassword("synthetic");
+        return users.saveAndFlush(user);
+    }
+    @Test void encryptedAttachmentHonorsBearerMembershipAndPerUserDeletion() throws Exception {
+        var a = user("fileowner"); var b = user("filepeer"); var outsider = user("filestranger");
+        long chat = chats.openPrivateChat(new OpenPrivateChatRequest(a.getId(), b.getPublicId())).getId();
+        byte[] plain = "synthetic private attachment".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "fixture.txt", "text/plain", plain);
+        String stranger = "Bearer " + tokens.create(outsider);
+        mvc.perform(multipart("/api/chats/" + chat + "/attachments").file(file)
+            .param("senderId", a.getId().toString()).header("Authorization", stranger))
+            .andExpect(status().isForbidden());
+        var message = chats.uploadAttachment(chat, a.getId(), file);
+        String path = message.getAttachments().getFirst().getUrl();
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("Authorization", stranger)).andExpect(status().isForbidden());
+        String owner = "Bearer " + tokens.create(a), peer = "Bearer " + tokens.create(b);
+        mvc.perform(get(path).header("Authorization", peer)).andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "private, no-store"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+            .andExpect(content().bytes(plain));
+        chats.deleteChat(chat, b.getId(), false);
+        mvc.perform(get(path).header("Authorization", peer)).andExpect(status().isForbidden());
+        mvc.perform(get(path).header("Authorization", owner)).andExpect(status().isOk())
+            .andExpect(content().bytes(plain));
+        chats.sendMessage(new SendMessageRequest(chat, a.getId(), "new conversation activity"));
+        mvc.perform(get(path).header("Authorization", peer)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/chats/" + chat + "/messages/page").header("Authorization", peer))
+            .andExpect(status().isOk()).andExpect(jsonPath("items.length()").value(1))
+            .andExpect(jsonPath("items[0].text").value("new conversation activity"));
+    }
+    @Test void realBearerAuthenticationEnforcesChatMembership() throws Exception {
+        var a = user("authowner"); var b = user("authpeer"); var outsider = user("authoutsider");
+        long chat = chats.openPrivateChat(new OpenPrivateChatRequest(a.getId(), b.getPublicId())).getId();
+        long message = chats.sendMessage(new SendMessageRequest(chat, a.getId(), "private fixture")).getId();
+        String path = "/api/chats/" + chat + "/messages/page";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("Authorization", "Bearer malformed")).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("Authorization", "Bearer " + tokens.create(b)))
+            .andExpect(status().isOk()).andExpect(jsonPath("items[0].text").value("private fixture"));
+        String stranger = "Bearer " + tokens.create(outsider);
+        mvc.perform(get(path).header("Authorization", stranger)).andExpect(status().isForbidden());
+        mvc.perform(post("/api/chats/" + chat + "/read/" + message).header("Authorization", stranger)).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/chats/" + chat).header("Authorization", stranger)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/users/" + a.getId() + "/profile").header("Authorization", stranger)).andExpect(status().isForbidden());
+        mvc.perform(get(path).header("Authorization", "Bearer " + tokens.create(a)))
+            .andExpect(status().isOk()).andExpect(jsonPath("items[0].id").value(message));
+    }
+}

@@ -6,6 +6,10 @@ public class SendMessageRequest {
     private Long chatId;
     private Long senderId;
     private String text;
+    private String clientRequestId;
+
+    public String getClientRequestId() { return clientRequestId; }
+    public void setClientRequestId(String value) { clientRequestId = value; }
 
     public SendMessageRequest() {
     }

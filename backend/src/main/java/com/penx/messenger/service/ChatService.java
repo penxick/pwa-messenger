@@ -69,14 +69,15 @@ public class ChatService {
                        UserRepository userRepository,
                        MessageRepository messageRepository,
                        AttachmentRepository attachmentRepository,
-                       FileEncryptionService fileEncryptionService) {
+                       FileEncryptionService fileEncryptionService,
+                       @org.springframework.beans.factory.annotation.Value("${app.files.upload-directory:uploads}") String uploadDirectory) {
         this.chatRepository = chatRepository;
         this.chatMemberRepository = chatMemberRepository;
         this.userRepository = userRepository;
         this.messageRepository = messageRepository;
         this.attachmentRepository = attachmentRepository;
         this.fileEncryptionService = fileEncryptionService;
-        this.uploadsPath = Paths.get("uploads").toAbsolutePath().normalize();
+        this.uploadsPath = Paths.get(uploadDirectory).toAbsolutePath().normalize();
 
         try {
             Files.createDirectories(this.uploadsPath);
@@ -124,6 +125,13 @@ public class ChatService {
     // Отправляет текстовое сообщение в чат.
     @Transactional
     public MessageResponse sendMessage(SendMessageRequest request) {
+        return sendMessageOutcome(request).message();
+    }
+
+    public record SendOutcome(MessageResponse message, boolean created) {}
+
+    @Transactional
+    public SendOutcome sendMessageOutcome(SendMessageRequest request) {
         if (request.getChatId() == null) {
             throw new BadRequestException("chatId обязателен");
         }
@@ -134,6 +142,14 @@ public class ChatService {
 
         if (request.getText() == null || request.getText().isBlank()) {
             throw new BadRequestException("Текст сообщения обязателен");
+        }
+
+        String requestId = request.getClientRequestId();
+        if (requestId != null) {
+            if (!requestId.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")) {
+                throw new BadRequestException("Некорректный clientRequestId");
+            }
+            requestId = requestId.toLowerCase(Locale.ROOT);
         }
 
         Chat chat = chatRepository.findById(request.getChatId())
@@ -153,15 +169,32 @@ public class ChatService {
             throw new BadRequestException("Пользователь не состоит в этом чате");
         }
 
+        if (requestId != null) {
+            var previous = messageRepository.findByChatIdAndSenderIdAndClientRequestId(chatId, senderId, requestId);
+            if (previous.isPresent()) {
+                Message saved = previous.get();
+                if (!Objects.equals(saved.getText(), request.getText().trim())) {
+                    throw new BadRequestException("clientRequestId уже использован для другого сообщения");
+                }
+                var membership = chatMemberRepository.findByChatId(chatId).stream()
+                    .filter(member -> requireUserId(member.getUser()) == senderId).findFirst().orElseThrow();
+                if (membership.getClearedThroughMessageId() != null && saved.getId() <= membership.getClearedThroughMessageId()) {
+                    throw new BadRequestException("Это сообщение уже удалено из вашей истории");
+                }
+                return new SendOutcome(toMessageResponse(saved), false);
+            }
+        }
+
         Message message = new Message();
         message.setChat(chat);
         message.setSender(sender);
         message.setType(MessageType.TEXT);
         message.setText(request.getText().trim());
+        message.setClientRequestId(requestId);
 
         message = messageRepository.save(message);
 
-        return toMessageResponse(message);
+        return new SendOutcome(toMessageResponse(message), true);
     }
 
     // Загружает вложение и создаёт сообщение с ним.
@@ -190,7 +223,6 @@ public class ChatService {
 
         Chat chat = chatRepository.findById(chatId)
                 .orElseThrow(() -> new BadRequestException("Чат не найден"));
-        entityManager.lock(chat, LockModeType.PESSIMISTIC_WRITE);
 
         User sender = userRepository.findById(senderId)
                 .orElseThrow(() -> new UserNotFoundException("Отправитель не найден"));
@@ -235,6 +267,9 @@ public class ChatService {
                 }
             });
 
+        // Lock only after encryption. Refresh detects a chat deleted while the file was being written.
+        entityManager.refresh(chat, LockModeType.PESSIMISTIC_WRITE);
+        requireChatMembership(normalizedChatId, normalizedSenderId);
         AttachmentType attachmentType = detectAttachmentType(contentType);
 
         Message message = new Message();

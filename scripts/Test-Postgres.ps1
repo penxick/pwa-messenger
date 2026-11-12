@@ -14,7 +14,8 @@ try {
     $created = $true
     $ready = $false
     for ($i = 0; $i -lt 60; $i++) {
-        & docker exec $name pg_isready -U penx_fixture -d penx_fixture *> $null
+        # Wait for the final TCP listener, not the temporary initialization socket.
+        & docker exec $name pg_isready -h 127.0.0.1 -U penx_fixture -d penx_fixture *> $null
         if ($LASTEXITCODE -eq 0) { $ready = $true; break }
         Start-Sleep -Seconds 1
     }
@@ -39,8 +40,74 @@ try {
     if ($LASTEXITCODE -ne 0 -or $binding -notmatch '^127\.0\.0\.1:(\d+)$') { throw 'Unexpected test port binding' }
     $port = $Matches[1]
     $url = "jdbc:postgresql://127.0.0.1:${port}/penx_fixture"
-    & .\mvnw.cmd -B -ntp '-Dtest=ChatRegressionTest,ChatConcurrencyTest,HistoryPlanTest,MessengerApplicationTests' '-DargLine=-Xmx256m' "-Dspring.datasource.url=$url" '-Dspring.datasource.driver-class-name=org.postgresql.Driver' '-Dspring.datasource.username=penx_fixture' "-Dspring.datasource.password=$password" test
+    & .\mvnw.cmd -B -ntp '-Dtest=ChatRegressionTest,ChatConcurrencyTest,HistoryPlanTest,AuthenticatedChatTest,TwoClientHttpTest,MessengerApplicationTests' '-DargLine=-Xmx256m' '-Dspring.jpa.hibernate.ddl-auto=create' "-Dspring.datasource.url=$url" '-Dspring.datasource.driver-class-name=org.postgresql.Driver' '-Dspring.datasource.username=penx_fixture' "-Dspring.datasource.password=$password" test
     if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL regression failed' }
+    # Only in our disposable database: reproduce the old schema after the JVM has exited.
+    & docker exec $name psql -U penx_fixture -d penx_fixture -v ON_ERROR_STOP=1 -c 'ALTER TABLE public.messages DROP COLUMN client_request_id'
+    if ($LASTEXITCODE -ne 0) { throw 'Legacy schema fixture failed' }
+    $legacyCheck = "SELECT count(*) || ':' || coalesce(md5(string_agg((to_jsonb(m)-'client_request_id')::text, ',' ORDER BY id)), 'empty') FROM messages m"
+    $legacyRows = & docker exec $name psql -U penx_fixture -d penx_fixture -At -c $legacyCheck
+    if ($LASTEXITCODE -ne 0 -or $legacyRows -match '^0:') { throw 'Nonempty legacy message fixture required' }
+    $idempotencySql = Get-Content (Join-Path $PSScriptRoot 'sql/Add-MessageIdempotency.sql') -Raw
+    foreach ($attempt in 1..2) {
+        $idempotencySql | & docker exec -i $name psql -U penx_fixture -d penx_fixture -v ON_ERROR_STOP=1
+        if ($LASTEXITCODE -ne 0) { throw 'Idempotency migration or repeat application failed' }
+    }
+    $migratedRows = & docker exec $name psql -U penx_fixture -d penx_fixture -At -c $legacyCheck
+    if ($LASTEXITCODE -ne 0 -or $legacyRows -ne $migratedRows) { throw 'Legacy messages changed during additive migration' }
+    Write-Output 'IDEMPOTENCY MIGRATION OK: legacy messages unchanged, repeat application verified'
+    # Context recreation can leave empty application tables. Seed a connected conversation explicitly.
+    $restoreFixture = @'
+WITH fixture_users AS (
+    INSERT INTO users(public_id,username,email,password,created_at,email_verified)
+    SELECT 'restore_fixture_' || n, 'Restore fixture ' || n, 'restore_fixture_' || n || '@test.invalid', 'synthetic', now(), false
+    FROM generate_series(1,2) n RETURNING id
+), fixture_chat AS (
+    INSERT INTO chats(type,created_at) VALUES ('PRIVATE',now()) RETURNING id
+), fixture_members AS (
+    INSERT INTO chat_members(chat_id,user_id,role,joined_at,notifications_muted)
+    SELECT c.id,u.id,'MEMBER',now(),false FROM fixture_chat c CROSS JOIN fixture_users u RETURNING chat_id
+)
+INSERT INTO messages(chat_id,sender_id,type,text,created_at)
+SELECT c.id,(SELECT min(id) FROM fixture_users),'TEXT','restore-message-' || n,now()
+FROM fixture_chat c CROSS JOIN generate_series(1,100) n;
+'@
+    $restoreFixture | & docker exec -i $name psql -U penx_fixture -d penx_fixture -v ON_ERROR_STOP=1
+    if ($LASTEXITCODE -ne 0) { throw 'Connected application restore fixture failed' }
+    $indexSql = Get-Content (Join-Path $PSScriptRoot 'sql/Add-MessageHistoryIndex.sql') -Raw
+    foreach ($attempt in 1..2) {
+        $indexSql | & docker exec -i $name psql -U penx_fixture -d penx_fixture -v ON_ERROR_STOP=1
+        if ($LASTEXITCODE -ne 0) { throw 'Additive message index or repeat application failed' }
+    }
+    Write-Output 'INDEX OK: concurrent creation and repeat application verified'
+    & docker exec $name pg_dump -U penx_fixture -d penx_fixture -Fc -f /tmp/application.dump
+    if ($LASTEXITCODE -ne 0) { throw 'Application dump failed' }
+    & docker exec $name createdb -U penx_fixture penx_app_restored
+    if ($LASTEXITCODE -ne 0) { throw 'Application restore database failed' }
+    & docker exec $name pg_restore -U penx_fixture -d penx_app_restored --exit-on-error /tmp/application.dump
+    if ($LASTEXITCODE -ne 0) { throw 'Application restore failed' }
+    $tables = @(& docker exec $name psql -U penx_fixture -d penx_fixture -At -c "SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename")
+    if ($LASTEXITCODE -ne 0 -or $tables.Count -lt 2) { throw 'Application tables unavailable' }
+    foreach ($table in $tables) {
+        if ($table -notmatch '^[a-z_]+$') { throw 'Unexpected fixture table name' }
+        $query = "SELECT count(*) || ':' || coalesce(md5(string_agg(row_to_json(t)::text, ',' ORDER BY row_to_json(t)::text)), 'empty') FROM $table t"
+        $sourceRows = & docker exec $name psql -U penx_fixture -d penx_fixture -At -c $query
+        if ($LASTEXITCODE -ne 0) { throw 'Application source checksum failed' }
+        $restoredRows = & docker exec $name psql -U penx_fixture -d penx_app_restored -At -c $query
+        if ($LASTEXITCODE -ne 0 -or $sourceRows -ne $restoredRows) { throw "Application restore mismatch: $table" }
+    }
+    Write-Output "APPLICATION RESTORE OK: $($tables.Count) tables verified"
+    $linked = & docker exec $name psql -U penx_fixture -d penx_app_restored -At -c "SELECT count(*) FROM messages m JOIN users u ON u.id=m.sender_id JOIN chat_members cm ON cm.user_id=u.id AND cm.chat_id=m.chat_id WHERE u.public_id='restore_fixture_1' AND m.text LIKE 'restore-message-%'"
+    if ($LASTEXITCODE -ne 0 -or $linked -ne '100') { throw 'Restored conversation relationship mismatch' }
+    $sequence = & docker exec $name psql -U penx_fixture -d penx_app_restored -At -c "WITH previous AS (SELECT max(id) AS id FROM messages), inserted AS (INSERT INTO messages(chat_id,sender_id,type,text,created_at) SELECT m.chat_id,m.sender_id,'TEXT','after-restore',now() FROM messages m JOIN users u ON u.id=m.sender_id WHERE u.public_id='restore_fixture_1' LIMIT 1 RETURNING id) SELECT inserted.id > previous.id FROM inserted CROSS JOIN previous"
+    if ($LASTEXITCODE -ne 0 -or $sequence -ne 't') { throw 'Restored message identity mismatch' }
+    Write-Output 'CONVERSATION RESTORE OK: 100 linked messages and next message identity verified'
+    $restoredIndex = & docker exec $name psql -U penx_fixture -d penx_app_restored -At -c "SELECT indisvalid AND indisready FROM pg_index WHERE indexrelid=to_regclass('public.penx_messages_chat_id_idx')"
+    if ($LASTEXITCODE -ne 0 -or $restoredIndex -ne 't') { throw 'Restored message index invalid or missing' }
+    Write-Output 'INDEX RESTORE OK: ready and valid'
+    $idempotencySql | & docker exec -i $name psql -U penx_fixture -d penx_app_restored -v ON_ERROR_STOP=1
+    if ($LASTEXITCODE -ne 0) { throw 'Restored idempotency schema validation failed' }
+    Write-Output 'IDEMPOTENCY RESTORE OK: column and unique index verified'
 } finally {
     if ($created) {
         # Only this invocation's random container, no volumes and no compose operations.

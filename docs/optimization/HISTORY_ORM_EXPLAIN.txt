@@ -1,0 +1,263 @@
+Captured Hibernate message-page SQL, synthetic numeric bindings; excludes other HTTP work.
+
+BEFORE sparse-asc
+select m1_0.id,m1_0.chat_id,c1_0.id,c1_0.created_at,c1_0.type,m1_0.created_at,m1_0.sender_id,s1_0.id,s1_0.avatar_url,s1_0.bio,s1_0.birth_date,s1_0.created_at,s1_0.email,s1_0.email_verified,s1_0.password,s1_0.public_id,s1_0.username,m1_0.text,m1_0.type from messages m1_0 join users s1_0 on s1_0.id=m1_0.sender_id join chats c1_0 on c1_0.id=m1_0.chat_id where c1_0.id=1 and m1_0.id>0 and m1_0.id>0 order by m1_0.id fetch first 51 rows only
+Limit  (cost=0.59..2265.63 rows=51 width=1860) (actual time=0.040..0.094 rows=51.00 loops=1)
+  Buffers: shared hit=7
+  ->  Nested Loop  (cost=0.59..4308.60 rows=97 width=1860) (actual time=0.039..0.088 rows=51.00 loops=1)
+        Buffers: shared hit=7
+        ->  Nested Loop  (cost=0.44..4299.22 rows=97 width=1786) (actual time=0.031..0.062 rows=51.00 loops=1)
+              Buffers: shared hit=5
+              ->  Index Scan using messages_pkey on messages m1_0  (cost=0.29..4295.54 rows=97 width=47) (actual time=0.018..0.028 rows=51.00 loops=1)
+                    Index Cond: ((id > 0) AND (id > 0))
+                    Filter: (chat_id = 1)
+                    Index Searches: 1
+                    Buffers: shared hit=3
+              ->  Memoize  (cost=0.15..0.66 rows=1 width=1739) (actual time=0.000..0.000 rows=1.00 loops=51)
+                    Cache Key: m1_0.sender_id
+                    Cache Mode: logical
+                    Hits: 50  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                    Buffers: shared hit=2
+                    ->  Index Scan using users_pkey on users s1_0  (cost=0.14..0.65 rows=1 width=1739) (actual time=0.006..0.006 rows=1.00 loops=1)
+                          Index Cond: (id = m1_0.sender_id)
+                          Index Searches: 1
+                          Buffers: shared hit=2
+        ->  Materialize  (cost=0.15..8.17 rows=1 width=74) (actual time=0.000..0.000 rows=1.00 loops=51)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=2
+              ->  Index Scan using chats_pkey on chats c1_0  (cost=0.15..8.17 rows=1 width=74) (actual time=0.005..0.006 rows=1.00 loops=1)
+                    Index Cond: (id = 1)
+                    Index Searches: 1
+                    Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=6
+Planning Time: 0.285 ms
+Execution Time: 0.127 ms
+BEFORE sparse-desc
+select m1_0.id,m1_0.chat_id,c1_0.id,c1_0.created_at,c1_0.type,m1_0.created_at,m1_0.sender_id,s1_0.id,s1_0.avatar_url,s1_0.bio,s1_0.birth_date,s1_0.created_at,s1_0.email,s1_0.email_verified,s1_0.password,s1_0.public_id,s1_0.username,m1_0.text,m1_0.type from messages m1_0 join users s1_0 on s1_0.id=m1_0.sender_id join chats c1_0 on c1_0.id=m1_0.chat_id where c1_0.id=1 and m1_0.id>0 order by m1_0.id desc fetch first 51 rows only
+Limit  (cost=0.59..2134.05 rows=51 width=1860) (actual time=12.592..12.653 rows=51.00 loops=1)
+  Buffers: shared hit=1215
+  ->  Nested Loop  (cost=0.59..4058.35 rows=97 width=1860) (actual time=12.590..12.645 rows=51.00 loops=1)
+        Buffers: shared hit=1215
+        ->  Nested Loop  (cost=0.44..4048.97 rows=97 width=1786) (actual time=12.560..12.595 rows=51.00 loops=1)
+              Buffers: shared hit=1213
+              ->  Index Scan Backward using messages_pkey on messages m1_0  (cost=0.29..4045.29 rows=97 width=47) (actual time=12.478..12.488 rows=51.00 loops=1)
+                    Index Cond: (id > 0)
+                    Filter: (chat_id = 1)
+                    Rows Removed by Filter: 100000
+                    Index Searches: 1
+                    Buffers: shared hit=1211
+              ->  Memoize  (cost=0.15..0.66 rows=1 width=1739) (actual time=0.001..0.001 rows=1.00 loops=51)
+                    Cache Key: m1_0.sender_id
+                    Cache Mode: logical
+                    Hits: 50  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                    Buffers: shared hit=2
+                    ->  Index Scan using users_pkey on users s1_0  (cost=0.14..0.65 rows=1 width=1739) (actual time=0.038..0.038 rows=1.00 loops=1)
+                          Index Cond: (id = m1_0.sender_id)
+                          Index Searches: 1
+                          Buffers: shared hit=2
+        ->  Materialize  (cost=0.15..8.17 rows=1 width=74) (actual time=0.001..0.001 rows=1.00 loops=51)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=2
+              ->  Index Scan using chats_pkey on chats c1_0  (cost=0.15..8.17 rows=1 width=74) (actual time=0.019..0.020 rows=1.00 loops=1)
+                    Index Cond: (id = 1)
+                    Index Searches: 1
+                    Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=3
+Planning Time: 0.257 ms
+Execution Time: 12.737 ms
+BEFORE dense-asc
+select m1_0.id,m1_0.chat_id,c1_0.id,c1_0.created_at,c1_0.type,m1_0.created_at,m1_0.sender_id,s1_0.id,s1_0.avatar_url,s1_0.bio,s1_0.birth_date,s1_0.created_at,s1_0.email,s1_0.email_verified,s1_0.password,s1_0.public_id,s1_0.username,m1_0.text,m1_0.type from messages m1_0 join users s1_0 on s1_0.id=m1_0.sender_id join chats c1_0 on c1_0.id=m1_0.chat_id where c1_0.id=2 and m1_0.id>0 and m1_0.id>0 order by m1_0.id fetch first 51 rows only
+Limit  (cost=0.59..4.68 rows=51 width=1860) (actual time=0.048..0.104 rows=51.00 loops=1)
+  Buffers: shared hit=8
+  ->  Nested Loop  (cost=0.59..8018.46 rows=100003 width=1860) (actual time=0.047..0.099 rows=51.00 loops=1)
+        Buffers: shared hit=8
+        ->  Nested Loop  (cost=0.44..6760.26 rows=100003 width=1786) (actual time=0.039..0.072 rows=51.00 loops=1)
+              Buffers: shared hit=6
+              ->  Index Scan using messages_pkey on messages m1_0  (cost=0.29..4295.54 rows=100003 width=47) (actual time=0.028..0.037 rows=51.00 loops=1)
+                    Index Cond: ((id > 0) AND (id > 0))
+                    Filter: (chat_id = 2)
+                    Rows Removed by Filter: 100
+                    Index Searches: 1
+                    Buffers: shared hit=4
+              ->  Memoize  (cost=0.15..0.17 rows=1 width=1739) (actual time=0.000..0.000 rows=1.00 loops=51)
+                    Cache Key: m1_0.sender_id
+                    Cache Mode: logical
+                    Hits: 50  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                    Buffers: shared hit=2
+                    ->  Index Scan using users_pkey on users s1_0  (cost=0.14..0.16 rows=1 width=1739) (actual time=0.006..0.006 rows=1.00 loops=1)
+                          Index Cond: (id = m1_0.sender_id)
+                          Index Searches: 1
+                          Buffers: shared hit=2
+        ->  Materialize  (cost=0.15..8.17 rows=1 width=74) (actual time=0.000..0.000 rows=1.00 loops=51)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=2
+              ->  Index Scan using chats_pkey on chats c1_0  (cost=0.15..8.17 rows=1 width=74) (actual time=0.005..0.005 rows=1.00 loops=1)
+                    Index Cond: (id = 2)
+                    Index Searches: 1
+                    Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=6
+Planning Time: 0.236 ms
+Execution Time: 0.135 ms
+BEFORE dense-desc
+select m1_0.id,m1_0.chat_id,c1_0.id,c1_0.created_at,c1_0.type,m1_0.created_at,m1_0.sender_id,s1_0.id,s1_0.avatar_url,s1_0.bio,s1_0.birth_date,s1_0.created_at,s1_0.email,s1_0.email_verified,s1_0.password,s1_0.public_id,s1_0.username,m1_0.text,m1_0.type from messages m1_0 join users s1_0 on s1_0.id=m1_0.sender_id join chats c1_0 on c1_0.id=m1_0.chat_id where c1_0.id=2 and m1_0.id>0 order by m1_0.id desc fetch first 51 rows only
+Limit  (cost=0.59..4.55 rows=51 width=1860) (actual time=0.061..0.157 rows=51.00 loops=1)
+  Buffers: shared hit=7
+  ->  Nested Loop  (cost=0.59..7768.21 rows=100003 width=1860) (actual time=0.059..0.149 rows=51.00 loops=1)
+        Buffers: shared hit=7
+        ->  Nested Loop  (cost=0.44..6510.01 rows=100003 width=1786) (actual time=0.047..0.109 rows=51.00 loops=1)
+              Buffers: shared hit=5
+              ->  Index Scan Backward using messages_pkey on messages m1_0  (cost=0.29..4045.29 rows=100003 width=47) (actual time=0.027..0.046 rows=51.00 loops=1)
+                    Index Cond: (id > 0)
+                    Filter: (chat_id = 2)
+                    Index Searches: 1
+                    Buffers: shared hit=3
+              ->  Memoize  (cost=0.15..0.17 rows=1 width=1739) (actual time=0.001..0.001 rows=1.00 loops=51)
+                    Cache Key: m1_0.sender_id
+                    Cache Mode: logical
+                    Hits: 50  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                    Buffers: shared hit=2
+                    ->  Index Scan using users_pkey on users s1_0  (cost=0.14..0.16 rows=1 width=1739) (actual time=0.009..0.009 rows=1.00 loops=1)
+                          Index Cond: (id = m1_0.sender_id)
+                          Index Searches: 1
+                          Buffers: shared hit=2
+        ->  Materialize  (cost=0.15..8.17 rows=1 width=74) (actual time=0.000..0.000 rows=1.00 loops=51)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=2
+              ->  Index Scan using chats_pkey on chats c1_0  (cost=0.15..8.17 rows=1 width=74) (actual time=0.007..0.009 rows=1.00 loops=1)
+                    Index Cond: (id = 2)
+                    Index Searches: 1
+                    Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=3
+Planning Time: 0.435 ms
+Execution Time: 0.209 ms
+AFTER sparse-asc
+Limit  (cost=0.72..96.13 rows=51 width=1860) (actual time=0.042..0.098 rows=51.00 loops=1)
+  Buffers: shared hit=8
+  ->  Nested Loop  (cost=0.72..200.90 rows=107 width=1860) (actual time=0.041..0.092 rows=51.00 loops=1)
+        Buffers: shared hit=8
+        ->  Nested Loop  (cost=0.57..191.40 rows=107 width=1786) (actual time=0.033..0.065 rows=51.00 loops=1)
+              Buffers: shared hit=6
+              ->  Index Scan using fixture_messages_chat_id on messages m1_0  (cost=0.42..187.57 rows=107 width=47) (actual time=0.018..0.025 rows=51.00 loops=1)
+                    Index Cond: ((chat_id = 1) AND (id > 0) AND (id > 0))
+                    Index Searches: 1
+                    Buffers: shared hit=4
+              ->  Memoize  (cost=0.15..0.62 rows=1 width=1739) (actual time=0.000..0.000 rows=1.00 loops=51)
+                    Cache Key: m1_0.sender_id
+                    Cache Mode: logical
+                    Hits: 50  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                    Buffers: shared hit=2
+                    ->  Index Scan using users_pkey on users s1_0  (cost=0.14..0.61 rows=1 width=1739) (actual time=0.007..0.007 rows=1.00 loops=1)
+                          Index Cond: (id = m1_0.sender_id)
+                          Index Searches: 1
+                          Buffers: shared hit=2
+        ->  Materialize  (cost=0.15..8.17 rows=1 width=74) (actual time=0.000..0.000 rows=1.00 loops=51)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=2
+              ->  Index Scan using chats_pkey on chats c1_0  (cost=0.15..8.17 rows=1 width=74) (actual time=0.004..0.005 rows=1.00 loops=1)
+                    Index Cond: (id = 1)
+                    Index Searches: 1
+                    Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=6
+Planning Time: 0.318 ms
+Execution Time: 0.134 ms
+AFTER sparse-desc
+Limit  (cost=0.72..96.01 rows=51 width=1860) (actual time=0.058..0.152 rows=51.00 loops=1)
+  Buffers: shared hit=8
+  ->  Nested Loop  (cost=0.72..200.64 rows=107 width=1860) (actual time=0.056..0.145 rows=51.00 loops=1)
+        Buffers: shared hit=8
+        ->  Nested Loop  (cost=0.57..191.13 rows=107 width=1786) (actual time=0.046..0.104 rows=51.00 loops=1)
+              Buffers: shared hit=6
+              ->  Index Scan Backward using fixture_messages_chat_id on messages m1_0  (cost=0.42..187.31 rows=107 width=47) (actual time=0.026..0.041 rows=51.00 loops=1)
+                    Index Cond: ((chat_id = 1) AND (id > 0))
+                    Index Searches: 1
+                    Buffers: shared hit=4
+              ->  Memoize  (cost=0.15..0.62 rows=1 width=1739) (actual time=0.001..0.001 rows=1.00 loops=51)
+                    Cache Key: m1_0.sender_id
+                    Cache Mode: logical
+                    Hits: 50  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                    Buffers: shared hit=2
+                    ->  Index Scan using users_pkey on users s1_0  (cost=0.14..0.61 rows=1 width=1739) (actual time=0.009..0.009 rows=1.00 loops=1)
+                          Index Cond: (id = m1_0.sender_id)
+                          Index Searches: 1
+                          Buffers: shared hit=2
+        ->  Materialize  (cost=0.15..8.17 rows=1 width=74) (actual time=0.000..0.000 rows=1.00 loops=51)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=2
+              ->  Index Scan using chats_pkey on chats c1_0  (cost=0.15..8.17 rows=1 width=74) (actual time=0.007..0.008 rows=1.00 loops=1)
+                    Index Cond: (id = 1)
+                    Index Searches: 1
+                    Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=3
+Planning Time: 0.362 ms
+Execution Time: 0.260 ms
+AFTER dense-asc
+Limit  (cost=0.59..4.68 rows=51 width=1860) (actual time=0.051..0.109 rows=51.00 loops=1)
+  Buffers: shared hit=8
+  ->  Nested Loop  (cost=0.59..8018.09 rows=99993 width=1860) (actual time=0.050..0.103 rows=51.00 loops=1)
+        Buffers: shared hit=8
+        ->  Nested Loop  (cost=0.44..6760.01 rows=99993 width=1786) (actual time=0.042..0.076 rows=51.00 loops=1)
+              Buffers: shared hit=6
+              ->  Index Scan using messages_pkey on messages m1_0  (cost=0.29..4295.54 rows=99993 width=47) (actual time=0.029..0.039 rows=51.00 loops=1)
+                    Index Cond: ((id > 0) AND (id > 0))
+                    Filter: (chat_id = 2)
+                    Rows Removed by Filter: 100
+                    Index Searches: 1
+                    Buffers: shared hit=4
+              ->  Memoize  (cost=0.15..0.17 rows=1 width=1739) (actual time=0.000..0.000 rows=1.00 loops=51)
+                    Cache Key: m1_0.sender_id
+                    Cache Mode: logical
+                    Hits: 50  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                    Buffers: shared hit=2
+                    ->  Index Scan using users_pkey on users s1_0  (cost=0.14..0.16 rows=1 width=1739) (actual time=0.006..0.006 rows=1.00 loops=1)
+                          Index Cond: (id = m1_0.sender_id)
+                          Index Searches: 1
+                          Buffers: shared hit=2
+        ->  Materialize  (cost=0.15..8.17 rows=1 width=74) (actual time=0.000..0.000 rows=1.00 loops=51)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=2
+              ->  Index Scan using chats_pkey on chats c1_0  (cost=0.15..8.17 rows=1 width=74) (actual time=0.004..0.005 rows=1.00 loops=1)
+                    Index Cond: (id = 2)
+                    Index Searches: 1
+                    Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=6
+Planning Time: 0.320 ms
+Execution Time: 0.142 ms
+AFTER dense-desc
+Limit  (cost=0.59..4.55 rows=51 width=1860) (actual time=0.035..0.092 rows=51.00 loops=1)
+  Buffers: shared hit=7
+  ->  Nested Loop  (cost=0.59..7767.84 rows=99993 width=1860) (actual time=0.034..0.087 rows=51.00 loops=1)
+        Buffers: shared hit=7
+        ->  Nested Loop  (cost=0.44..6509.76 rows=99993 width=1786) (actual time=0.027..0.059 rows=51.00 loops=1)
+              Buffers: shared hit=5
+              ->  Index Scan Backward using messages_pkey on messages m1_0  (cost=0.29..4045.29 rows=99993 width=47) (actual time=0.015..0.024 rows=51.00 loops=1)
+                    Index Cond: (id > 0)
+                    Filter: (chat_id = 2)
+                    Index Searches: 1
+                    Buffers: shared hit=3
+              ->  Memoize  (cost=0.15..0.17 rows=1 width=1739) (actual time=0.000..0.000 rows=1.00 loops=51)
+                    Cache Key: m1_0.sender_id
+                    Cache Mode: logical
+                    Hits: 50  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+                    Buffers: shared hit=2
+                    ->  Index Scan using users_pkey on users s1_0  (cost=0.14..0.16 rows=1 width=1739) (actual time=0.005..0.005 rows=1.00 loops=1)
+                          Index Cond: (id = m1_0.sender_id)
+                          Index Searches: 1
+                          Buffers: shared hit=2
+        ->  Materialize  (cost=0.15..8.17 rows=1 width=74) (actual time=0.000..0.000 rows=1.00 loops=51)
+              Storage: Memory  Maximum Storage: 17kB
+              Buffers: shared hit=2
+              ->  Index Scan using chats_pkey on chats c1_0  (cost=0.15..8.17 rows=1 width=74) (actual time=0.004..0.005 rows=1.00 loops=1)
+                    Index Cond: (id = 2)
+                    Index Searches: 1
+                    Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=3
+Planning Time: 0.281 ms
+Execution Time: 0.123 ms

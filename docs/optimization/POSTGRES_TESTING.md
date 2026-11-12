@@ -11,3 +11,9 @@
 ## Выполненный прогон — 31.10.2026
 
 После включения Engine выполнен ./scripts/Test-Postgres.ps1 -Image postgres:18 на имеющемся локальном образе. Hibernate подтвердил PgConnection и PostgreSQL 18.6. ChatRegressionTest: 6 тестов; MessengerApplicationTests: 1; всего 7, 0 failures/errors/skips, BUILD SUCCESS. История 120 сообщений: 3 SQL; список 12 чатов: 5 SQL. Контейнер удалён finally; проверка docker ps -a по метке penx.disposable-test=true пуста. Рабочая БД и контейнеры не пересобирались. Это первая SQL/ORM-регрессия на чистой временной схеме; миграции, backup/restore, EXPLAIN и конкурентность пока не подтверждены.
+
+## Текущая схема стенда — 12.11.2026
+
+Runner теперь выполняет ChatRegressionTest, ChatConcurrencyTest, HistoryPlanTest, AuthenticatedChatTest и MessengerApplicationTests. Для сохранения синтетической схемы до pg_dump только в runner используется ddl-auto=create; обычный test-профиль остаётся create-drop. Все URL и credentials задаются для собственного случайного контейнера, рабочие тома не подключаются.
+
+После JVM создаётся связанная fixture: два пользователя, чат, участники и 100 сообщений. Dump/restore сравнивает count/checksum всех public-таблиц, проверяет связи 100 сообщений и следующую identity после восстановления. Отдельная fixture проверяет 1000 строк. Пустые таблицы также сравниваются, но не заменяют проверку связанной переписки. Файлы/ключи/роли рабочего сервера не копируются. Готовность контейнера проверяется через TCP, чтобы не принять промежуточный сокет инициализации за готовый сервер.

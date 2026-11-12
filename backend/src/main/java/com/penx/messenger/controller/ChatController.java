@@ -39,8 +39,9 @@ public class ChatController {
     @PostMapping("/messages")
     public MessageResponse sendMessage(@RequestBody SendMessageRequest request) {
         currentUser.require(request.getSenderId());
-        MessageResponse result = chatService.sendMessage(request);
-        notifySafely(request.getChatId(), request.getSenderId(), result.getSender().getUsername(), request.getText());
+        var outcome = chatService.sendMessageOutcome(request);
+        MessageResponse result = outcome.message();
+        if (outcome.created()) notifySafely(request.getChatId(), request.getSenderId(), result.getSender().getUsername(), request.getText());
         return result;
     }
 
