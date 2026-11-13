@@ -5,6 +5,7 @@ import { getMessagePage } from './api';
 import { cacheMessages, getCachedMessages, clearCachedMessages } from './sessionCache';
 import { olderPageOptions } from './historyPage.js';
 import { mergeHistory } from './historyMerge.js';
+import { historyPollInterval } from './polling.js';
 export { mergeHistory } from './historyMerge.js';
 
 export function useChatHistory(userId, chatId, enabled) {
@@ -18,12 +19,7 @@ export function useChatHistory(userId, chatId, enabled) {
     },
     initialDataUpdatedAt: 0,
     staleTime: 0,
-    refetchInterval: q => {
-      const status = q.state.error?.status;
-      if (q.state.data?.accessDenied || (status >= 400 && status < 500 && ![408, 429].includes(status))) return false;
-      // Transient network/server failures must not freeze an open chat indefinitely.
-      return q.state.error ? Math.min(30000, 5000 * 2 ** Math.min(q.state.errorUpdateCount, 3)) : 5000;
-    },
+    refetchInterval: historyPollInterval,
     queryFn: async ({ signal }) => {
       const previous = queryClient.getQueryData(key);
       const after = previous?.initialized ? previous.pollCursor : undefined;

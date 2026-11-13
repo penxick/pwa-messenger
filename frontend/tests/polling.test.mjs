@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatListPollInterval } from '../src/api/polling.js';
+import { chatListPollInterval, historyPollInterval } from '../src/api/polling.js';
 import { QueryClient } from '@tanstack/react-query';
 
 test('chat list polling backs off transient failures and resumes normal interval after success', () => {
@@ -47,4 +47,17 @@ test('backoff follows real Query successes across separate fetches', async () =>
     await assert.rejects(fetch());
     assert.equal(chatListPollInterval(query), 12000);
   } finally { client.clear(); }
+});
+
+test('history uses its own interval, resets after recovery and stops denied histories', () => {
+  const query = { state: { error: null, errorUpdateCount: 0, dataUpdateCount: 1 } };
+  assert.equal(historyPollInterval(query), 5000);
+  query.state.error = { status: 503 }; query.state.errorUpdateCount++;
+  assert.equal(historyPollInterval(query), 10000);
+  query.state.error = null; query.state.dataUpdateCount++;
+  assert.equal(historyPollInterval(query), 5000);
+  query.state.error = { status: 503 }; query.state.errorUpdateCount++;
+  assert.equal(historyPollInterval(query), 10000);
+  query.state.data = { accessDenied: true };
+  assert.equal(historyPollInterval(query), false);
 });

@@ -605,11 +605,11 @@ test('chat list does not repeatedly poll a forbidden endpoint', async ({ page })
 
 test('history recovers from a transient server failure without a focus change', async ({ page }) => {
   await page.clock.install();
-  let failing = false, restored = false, failures = 0;
+  let failing = false, restored = 0, failures = 0;
   await page.route('**/api/chats/7/messages/page?*', route => {
     if (failing) { failures++; return route.fulfill({ status: 503, json: { message: 'Temporary history outage' } }); }
     return route.fulfill({ json: { items: restored
-      ? [{ id: 2, chatId: 7, sender: peer, text: 'Recovered message', attachments: [] }]
+      ? [{ id: restored + 1, chatId: 7, sender: peer, text: `Recovered message ${restored}`, attachments: [] }]
       : [{ id: 1, chatId: 7, sender: peer, text: 'Before outage', attachments: [] }],
       hasMore: false, nextBefore: 1, clearedThroughMessageId: 0, recipientReadThrough: 0 } });
   });
@@ -620,10 +620,16 @@ test('history recovers from a transient server failure without a focus change', 
   await expect(page.getByRole('alert')).toContainText('Temporary history outage');
   expect(failures).toBe(1);
   await expect(page.getByText('Before outage', { exact: true })).toBeVisible();
-  failing = false; restored = true;
+  failing = false; restored = 1;
   await page.clock.runFor(11000);
-  await expect(page.getByText('Recovered message', { exact: true })).toBeVisible();
+  await expect(page.getByText('Recovered message 1', { exact: true })).toBeVisible();
   await expect(page.getByText('Before outage', { exact: true })).toBeVisible();
+  failing = true;
+  await page.clock.runFor(5100);
+  await expect.poll(() => failures).toBe(2);
+  failing = false; restored = 2;
+  await page.clock.runFor(11000);
+  await expect(page.getByText('Recovered message 2', { exact: true })).toBeVisible();
 });
 
 for (const sentId of [3, 105]) {

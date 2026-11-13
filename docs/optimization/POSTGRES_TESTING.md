@@ -25,3 +25,6 @@ Runner теперь выполняет ChatRegressionTest, ChatConcurrencyTest, 
 Выполнен scripts/Test-Postgres.ps1 -Image postgres:18 с Java 21 на отдельном временном PostgreSQL 18.6: 20 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS. Включены проверки Push recipient projection, некорректного JSON, конкурентности, JWT HTTP и EXPLAIN. Проверены повторное применение SQL идемпотентности без изменения старых сообщений, concurrent index и повторное применение, dump/restore 8 таблиц, 100 связанных сообщений и следующая identity, готовность/валидность восстановленных индексов.
 
 После завершения список контейнеров с меткой penx.disposable-test=true пуст. Все три исходных контейнера сохранили ID и работают; StartedAt у каждого предшествует снимку перед тестом (16:44:25 UTC), перезапусков во время проверки нет. Рабочие БД, volumes и сервисы не изменялись. Это синтетический стенд, не проверка миграции рабочей БД, реальной Push-доставки или восстановления пользовательских файлов.
+
+## Расширение lifecycle аккаунта — 14.11.2026
+Runner включает AccountHttpRegressionTest с transactional fixtures и mock EmailService. PostgreSQL18.6:21tests,0failures/errors/skips,BUILD SUCCESS. Dump/restore8таблиц/100связанных сообщений/identity и проверки индексов/идемпотентности успешны. Временный контейнер удалён, рабочие ID/StartedAt не изменились. Настоящая SMTP-доставка не проверялась.
