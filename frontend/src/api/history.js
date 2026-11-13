@@ -25,18 +25,27 @@ export function useChatHistory(userId, chatId, enabled) {
     },
     initialDataUpdatedAt: 0,
     staleTime: 0,
-    refetchInterval: q => q.state.error || q.state.data?.accessDenied ? false : 5000,
+    refetchInterval: q => {
+      const status = q.state.error?.status;
+      if (q.state.data?.accessDenied || (status >= 400 && status < 500 && ![408, 429].includes(status))) return false;
+      // Transient network/server failures must not freeze an open chat indefinitely.
+      return q.state.error ? Math.min(30000, 5000 * 2 ** Math.min(q.state.errorUpdateCount, 3)) : 5000;
+    },
     queryFn: async ({ signal }) => {
       const previous = queryClient.getQueryData(key);
-      const after = previous?.initialized ? previous.items.at(-1)?.id : undefined;
+      const after = previous?.initialized ? previous.pollCursor : undefined;
       let page = await getMessagePage(chatId, { after }, { signal });
-      let next = mergeHistory(after ? previous : null, page, userId);
-      if (!after) next = { ...next, hasOlder: page.hasMore, nextBefore: page.nextBefore };
+      let next = mergeHistory(after != null ? previous : null, page, userId);
+      if (after == null) next = { ...next, hasOlder: page.hasMore, nextBefore: page.nextBefore };
       // Catch up without skipping messages when more than one page arrived between polls.
-      while (after && page.hasMore && page.items.length) {
+      while (after != null && page.hasMore && page.items.length) {
         page = await getMessagePage(chatId, { after: page.items.at(-1).id }, { signal });
         next = mergeHistory(next, page, userId);
       }
+      // Only a fetched history page establishes a complete cursor. Send acknowledgements
+      // can have higher IDs than peer messages not yet observed by this client.
+      const pollCursor = Math.max(after || 0, next.clearedThroughMessageId || 0,
+        page.items.at(-1)?.id || 0);
       // Preserve messages confirmed while the request was in flight.
       const current = queryClient.getQueryData(key);
       if (current !== previous && current?.items) {
@@ -47,7 +56,7 @@ export function useChatHistory(userId, chatId, enabled) {
         }
       }
       if ((next.clearedThroughMessageId || 0) > (previous?.clearedThroughMessageId || 0)) clearCachedMessages(userId, chatId);
-      return { ...next, accessDenied: false };
+      return { ...next, pollCursor, accessDenied: false };
     },
   });
   const denied = Boolean(query.data?.accessDenied) || [403, 404].includes(query.error?.status);

@@ -37,6 +37,7 @@ async function request(url, options = {}) {
   } = options;
 
   const controller = new AbortController();
+  const requestSession = sessionSignal();
 
   const onAbort = () => controller.abort();
 
@@ -78,6 +79,10 @@ async function request(url, options = {}) {
       data = await response.text();
     }
 
+    if (requestSession.aborted || controller.signal.aborted) {
+      throw new DOMException('Request or session changed', 'AbortError');
+    }
+
     if (!response.ok) {
       const message =
         typeof data === "string"
@@ -103,7 +108,8 @@ async function request(url, options = {}) {
   } catch (error) {
     if (
       error.name === "AbortError" &&
-      !externalSignal?.aborted
+      !externalSignal?.aborted &&
+      !requestSession.aborted
     ) {
       throw new Error(
         "Сервер слишком долго отвечает. Попробуйте ещё раз."

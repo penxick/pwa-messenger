@@ -9,6 +9,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 public interface ChatMemberRepository extends JpaRepository<ChatMember, Long> {
+    @org.springframework.data.jpa.repository.Query("select distinct m.user.id from ChatMember m where m.chat.id = :chatId and m.user.id <> :senderId and m.notificationsMuted = false")
+    List<Long> findPushRecipientIds(@org.springframework.data.repository.query.Param("chatId") long chatId,
+            @org.springframework.data.repository.query.Param("senderId") long senderId);
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user", "chat"})
     List<ChatMember> findByChatIdIn(java.util.Collection<Long> ids);
 

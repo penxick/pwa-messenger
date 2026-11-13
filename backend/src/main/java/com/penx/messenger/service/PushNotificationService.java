@@ -2,12 +2,10 @@ package com.penx.messenger.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.penx.messenger.entity.PushSubscriptionEntity;
-import com.penx.messenger.entity.ChatMember;
 import com.penx.messenger.repository.ChatMemberRepository;
 import com.penx.messenger.repository.PushSubscriptionRepository;
 import nl.martijndwars.webpush.Notification;
 import nl.martijndwars.webpush.PushService;
-import org.apache.http.HttpResponse;
 import org.apache.http.client.config.RequestConfig;
 import org.apache.http.client.methods.HttpPost;
 import org.apache.http.impl.client.CloseableHttpClient;
@@ -23,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 @Service
 public class PushNotificationService {
@@ -61,7 +60,7 @@ public class PushNotificationService {
     }
 
     public void sendTest(long userId) {
-        sendToUsers(List.of(userId), "PenxMessenger", "Проверка push-уведомлений", "/chats", 0L);
+        sendToUsers(() -> List.of(userId), "PenxMessenger", "Проверка push-уведомлений", "/chats", 0L);
     }
 
     public void subscribe(long userId, String endpoint, String p256dh, String auth) {
@@ -86,20 +85,12 @@ public class PushNotificationService {
     }
 
     public void notifyChat(long chatId, long senderId, String senderName, String text) {
-        List<Long> recipients = members.findByChatId(chatId).stream()
-                .filter(member -> !member.isNotificationsMuted())
-                .map(ChatMember::getUser)
-                .map(user -> user.getId())
-                .filter(id -> id != senderId)
-                .distinct().toList();
-        log.info("Push event: chat={}, recipientCount={}, configured={}",
-                chatId, recipients.size(), configured());
-        sendToUsers(recipients, senderName == null ? "Новое сообщение" : senderName,
+        sendToUsers(() -> members.findPushRecipientIds(chatId, senderId), senderName == null ? "Новое сообщение" : senderName,
                 text == null ? "Новое вложение" : text.substring(0, Math.min(160, text.length())),
                 "/chats/" + chatId, chatId);
     }
 
-    private void sendToUsers(List<Long> recipients, String title, String body, String url, long chatId) {
+    private void sendToUsers(Supplier<List<Long>> recipientSupplier, String title, String body, String url, long chatId) {
         if (!configured()) {
             log.warn("Push skipped: VAPID keys are not configured");
             return;
@@ -107,6 +98,8 @@ public class PushNotificationService {
         // Keep delivery outside the request thread.
         CompletableFuture.runAsync(() -> {
             try {
+                List<Long> recipients = recipientSupplier.get();
+                log.info("Push event: chat={}, recipientCount={}, configured={}", chatId, recipients.size(), configured());
                 for (Long recipient : recipients) {
                     List<PushSubscriptionEntity> subs = subscriptions.findByUserId(recipient);
                     log.info("Push recipient {}: subscriptions={}", recipient, subs.size());

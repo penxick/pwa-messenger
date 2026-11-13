@@ -476,3 +476,89 @@ test('message retry reuses request ID but a new intentional send gets a new ID',
   expect(attempts[1].clientRequestId).toBe(attempts[0].clientRequestId);
   expect(attempts[2].clientRequestId).not.toBe(attempts[0].clientRequestId);
 });
+
+test('history recovers from a transient server failure without a focus change', async ({ page }) => {
+  await page.clock.install();
+  let failing = false, restored = false, failures = 0;
+  await page.route('**/api/chats/7/messages/page?*', route => {
+    if (failing) { failures++; return route.fulfill({ status: 503, json: { message: 'Temporary history outage' } }); }
+    return route.fulfill({ json: { items: restored
+      ? [{ id: 2, chatId: 7, sender: peer, text: 'Recovered message', attachments: [] }]
+      : [{ id: 1, chatId: 7, sender: peer, text: 'Before outage', attachments: [] }],
+      hasMore: false, nextBefore: 1, clearedThroughMessageId: 0, recipientReadThrough: 0 } });
+  });
+  await page.goto('/chats/7');
+  await expect(page.getByText('Before outage', { exact: true })).toBeVisible();
+  failing = true;
+  await page.clock.runFor(5100);
+  await expect(page.getByRole('alert')).toContainText('Temporary history outage');
+  expect(failures).toBe(1);
+  await expect(page.getByText('Before outage', { exact: true })).toBeVisible();
+  failing = false; restored = true;
+  await page.clock.runFor(11000);
+  await expect(page.getByText('Recovered message', { exact: true })).toBeVisible();
+  await expect(page.getByText('Before outage', { exact: true })).toBeVisible();
+});
+
+for (const sentId of [3, 105]) {
+test(`send acknowledgement cannot skip a peer message before its ID (${sentId})`, async ({ page }) => {
+  await page.clock.install();
+  let incoming = false;
+  const cursors = [];
+  const message = (id, text, sender = peer) => ({ id, chatId: 7, sender, text, attachments: [] });
+  await page.route('**/api/chats/7/messages/page?*', route => {
+    const after = new URL(route.request().url()).searchParams.get('after');
+    if (after !== null) cursors.push(Number(after));
+    const rows = incoming ? Array.from({ length: sentId - 1 }, (_, i) => i + 2 === sentId
+      ? message(sentId, 'Own acknowledgement', { id: 1 })
+      : message(i + 2, i === 0 ? 'Peer arrived before send' : `Catchup fixture ${i + 2}`)) : [message(1, 'Initial fixture')];
+    const filtered = after === null ? rows : rows.filter(m => m.id > Number(after));
+    return route.fulfill({ json: { items: filtered.slice(0, 50), hasMore: filtered.length > 50, nextBefore: 1 } });
+  });
+  await page.route('**/api/chats/messages', route => {
+    incoming = true;
+    return route.fulfill({ json: message(sentId, 'Own acknowledgement', { id: 1 }) });
+  });
+  await page.goto('/chats/7');
+  await expect(page.getByText('Initial fixture', { exact: true })).toBeVisible();
+  const composer = page.getByRole('textbox', { name: 'Сообщение', exact: true });
+  await composer.fill('Own acknowledgement'); await composer.press('Enter');
+  await expect(composer).toHaveValue('');
+  await page.clock.runFor(5100);
+  await expect(page.getByText('Peer arrived before send', { exact: true })).toBeVisible();
+  expect(cursors[0]).toBe(1);
+  if (sentId === 105) {
+    await expect(page.getByText('Catchup fixture 104', { exact: true })).toBeVisible();
+    expect(cursors.slice(0, 3)).toEqual([1, 51, 101]);
+  }
+});
+}
+
+for (const destination of ['/chats/8', '/chats']) {
+test(`late microphone permission releases tracks after leaving the chat (${destination})`, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    window.fixtureStopped = 0; window.fixtureRecorders = 0; window.fixtureMicRequested = false; window.fixtureMicRequests = 0;
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+      getUserMedia: () => { window.fixtureMicRequests++; window.fixtureMicRequested = true; return new Promise(resolve => { window.fixtureReleaseMic = () => resolve({ getTracks: () => [{ stop: () => window.fixtureStopped++ }] }); }); },
+    } });
+    window.MediaRecorder = class {
+      static isTypeSupported() { return true; }
+      constructor() { window.fixtureRecorders++; this.state = 'inactive'; }
+      start() { this.state = 'recording'; }
+      stop() { this.state = 'inactive'; }
+    };
+  });
+  await page.goto('/chats/7');
+  await page.getByRole('textbox', { name: 'Сообщение', exact: true }).evaluate(el => { el.dataset.recordingFixture = 'original'; });
+  await page.getByRole('button', { name: 'Записать голосовое', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.fixtureMicRequested)).toBe(true);
+  await page.getByRole('button', { name: 'Записать голосовое', exact: true }).click();
+  expect(await page.evaluate(() => window.fixtureMicRequests)).toBe(1);
+  await page.evaluate(path => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')); }, destination);
+  await expect(page.locator('[data-recording-fixture="original"]')).toBeHidden();
+  await page.evaluate(() => window.fixtureReleaseMic());
+  await expect.poll(() => page.evaluate(() => window.fixtureStopped)).toBe(1);
+  expect(await page.evaluate(() => window.fixtureRecorders)).toBe(0);
+});
+}

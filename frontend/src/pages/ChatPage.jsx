@@ -1,5 +1,6 @@
 import { usePresence } from "../api/presence";
 import { createRequestId } from '../api/requestId';
+import { sessionSignal } from '../api/session';
 import { canAutoLoadAttachment } from '../api/mediaPolicy';
 import { useProtectedFile } from '../api/useProtectedFile';
 import ProtectedImage, { DeferredMedia } from "../components/ProtectedImage";
@@ -195,6 +196,13 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
   const mediaRecorderRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const audioChunksRef = useRef([]);
+  const recordingScopeRef = useRef(null);
+  const recordingPendingRef = useRef(false);
+  useLayoutEffect(() => {
+    const scope = new AbortController();
+    recordingScopeRef.current = scope;
+    return () => scope.abort();
+  }, [isActive]);
 
   const [user] = useState(() => {
     try {
@@ -382,6 +390,10 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
   }
 
   async function handleStartRecording() {
+    if (recordingPendingRef.current || (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive')) return;
+    recordingPendingRef.current = true;
+    const recordingSession = sessionSignal();
+    const recordingScope = recordingScopeRef.current?.signal;
     try {
       setError("");
 
@@ -390,6 +402,10 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
       }
 
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mountedRef.current || recordingSession.aborted || recordingScope?.aborted) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       mediaStreamRef.current = stream;
 
       let mimeType = "";
@@ -441,6 +457,8 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
     } catch (err) {
       setError(err.message || "Не удалось начать запись");
       stopMediaTracks();
+    } finally {
+      recordingPendingRef.current = false;
     }
   }
 

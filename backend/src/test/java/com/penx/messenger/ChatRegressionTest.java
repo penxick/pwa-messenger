@@ -22,6 +22,18 @@ class ChatRegressionTest {
     @Autowired UserRepository users;
     @Autowired EntityManager em;
     @Autowired EntityManagerFactory emf;
+    @Autowired com.penx.messenger.repository.ChatMemberRepository members;
+
+    @Test void pushRecipientProjectionPreservesMuteAndSenderExclusion() {
+        User a = user("push_sql_a"), b = user("push_sql_b");
+        long chat = chats.openPrivateChat(new OpenPrivateChatRequest(a.getId(), b.getPublicId())).getId();
+        em.flush(); em.clear();
+        assertEquals(java.util.List.of(b.getId()), members.findPushRecipientIds(chat, a.getId()));
+        chats.setNotificationsMuted(chat, b.getId(), true);
+        em.flush(); em.clear();
+        assertTrue(members.findPushRecipientIds(chat, a.getId()).isEmpty());
+        assertEquals(java.util.List.of(a.getId()), members.findPushRecipientIds(chat, b.getId()));
+    }
 
     private User user(String name) {
         User u = new User(); u.setUsername(name); u.setPublicId(name);

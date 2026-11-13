@@ -68,3 +68,17 @@ test('deleted chat purges history pages and materials without clearing another c
   assert.equal(queryClient.getQueryData(accountKey(1, 'history', 8)).items[0].id, 2);
   queryClient.clear();
 });
+
+test('session switch while parsing a JSON body rejects old account data', async () => {
+  const { getUserChats } = await import('../src/api/api.js');
+  session.startSession({ id: 1 }, 'body-old');
+  let releaseBody, bodyStarted;
+  const started = new Promise(resolve => { bodyStarted = resolve; });
+  globalThis.fetch = async () => ({ status: 200, ok: true, headers: { get: () => 'application/json' },
+    json: () => { bodyStarted(); return new Promise(resolve => { releaseBody = resolve; }); } });
+  const pending = getUserChats(1);
+  await started;
+  session.startSession({ id: 2 }, 'body-new');
+  releaseBody([{ id: 7, text: 'old account fixture' }]);
+  await assert.rejects(pending, { name: 'AbortError' });
+});

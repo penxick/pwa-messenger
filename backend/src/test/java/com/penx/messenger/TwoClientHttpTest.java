@@ -27,6 +27,8 @@ class TwoClientHttpTest {
     @Autowired TokenService tokens;
     @Autowired ObjectMapper json;
     @Autowired javax.sql.DataSource datasource;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
 
     private User user(String prefix) {
         String name = prefix + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
@@ -84,5 +86,51 @@ class TwoClientHttpTest {
         report.put("p50Ms", sorted.get(14)); report.put("p95Ms", sorted.get(28));
         report.put("historyResponseBytes", responseBytes);
         json.writerWithDefaultPrettyPrinter().writeValue(java.nio.file.Path.of("target", "two-client-http.json").toFile(), report);
+    }
+
+    @Test void compareFullPageAndIdleDeltaOnSameSyntheticHistory() throws Exception {
+        var a = user("payloada"); var b = user("payloadb");
+        long chat = chats.openPrivateChat(new OpenPrivateChatRequest(a.getId(), b.getPublicId())).getId();
+        var rows = new ArrayList<Object[]>();
+        for (int i = 0; i < 1000; i++) rows.add(new Object[]{chat, a.getId(), "fixture-" + i + " " + "x".repeat(500)});
+        new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(status ->
+            jdbc.batchUpdate("insert into messages(chat_id,sender_id,type,text,created_at) values (?,?,'TEXT',?,CURRENT_TIMESTAMP)", rows));
+        long newest = jdbc.queryForObject("select max(id) from messages where chat_id=?", Long.class, chat);
+        String root = "/api/chats/" + chat + "/messages", token = tokens.create(b);
+        var paths = Map.of("full", root, "page", root + "/page", "idleDelta", root + "/page?after=" + newest);
+        var samples = new LinkedHashMap<String, List<Double>>();
+        var sizes = new LinkedHashMap<String, Integer>();
+        paths.keySet().forEach(key -> samples.put(key, new ArrayList<>()));
+        try (var client = HttpClient.newHttpClient()) {
+            for (int round = 0; round < 32; round++) {
+                var order = new ArrayList<>(List.of("full", "page", "idleDelta"));
+                Collections.rotate(order, round % 3);
+                for (String mode : order) {
+                    long start = System.nanoTime();
+                    var response = request(client, token, paths.get(mode), null);
+                    double ms = (System.nanoTime() - start) / 1_000_000.0;
+                    var payload = json.readTree(response.body());
+                    var items = mode.equals("full") ? payload : payload.path("items");
+                    assertEquals(mode.equals("full") ? 1000 : mode.equals("page") ? 50 : 0, items.size());
+                    if (!mode.equals("idleDelta")) assertEquals(newest, items.get(items.size() - 1).path("id").asLong());
+                    if (round >= 2) samples.get(mode).add(ms);
+                    sizes.put(mode, response.body().getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
+                }
+            }
+        }
+        assertTrue(sizes.get("page") < sizes.get("full"));
+        assertTrue(sizes.get("idleDelta") < sizes.get("page"));
+        var report = new LinkedHashMap<String, Object>();
+        report.put("scope", "Same current backend, 1000 synthetic text messages, alternating request order, 2 warmups + 30 samples per mode, uncompressed UTF-8 HTTP response; not historical baseline");
+        try (var connection = datasource.getConnection()) { report.put("database", connection.getMetaData().getDatabaseProductName()); }
+        report.put("responseBytes", sizes);
+        report.put("milliseconds", samples);
+        var percentiles = new LinkedHashMap<String, Object>();
+        samples.forEach((mode, values) -> {
+            var sorted = values.stream().sorted().toList();
+            percentiles.put(mode, Map.of("p50Ms", sorted.get(14), "p95Ms", sorted.get(28)));
+        });
+        report.put("percentiles", percentiles);
+        json.writerWithDefaultPrettyPrinter().writeValue(java.nio.file.Path.of("target", "history-http-comparison.json").toFile(), report);
     }
 }

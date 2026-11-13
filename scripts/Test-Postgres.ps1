@@ -7,6 +7,8 @@ $password = [Guid]::NewGuid().ToString('N')
 $created = $false
 Push-Location (Join-Path $root 'backend')
 try {
+    & docker info --format '{{.ServerVersion}}' *> $null
+    if ($LASTEXITCODE -ne 0) { throw 'Docker Engine unavailable. No automatic startup or changes to working services.' }
     & docker image inspect $Image *> $null
     if ($LASTEXITCODE -ne 0) { throw 'Local PostgreSQL image unavailable. No automatic pull or Docker startup.' }
     & docker run --detach --name $name --label penx.disposable-test=true --network bridge --publish '127.0.0.1::5432' --tmpfs '/var/lib/postgresql:rw' --env POSTGRES_DB=penx_fixture --env POSTGRES_USER=penx_fixture --env "POSTGRES_PASSWORD=$password" $Image | Out-Null
