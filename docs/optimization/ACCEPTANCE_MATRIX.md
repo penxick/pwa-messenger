@@ -24,10 +24,10 @@
 | 18 | Фон | shell: пользовательский фон и reload | Устройства |
 | 19 | Мобильная PWA | Мобильные viewports, hidden chat, avatar, остановка записи | Физическая установка/standalone/клавиатура/offline/Push |
 | 20 | Desktop | Chrome UI и real API, сохранение чата/панелей | Другие браузеры/ОС |
-| 21 | Интернет/reconnect | shell:503/network abort, две отдельные ошибки истории, восстановление без focus | Настоящие offline/resume и мобильная сеть |
+| 21 | Интернет/reconnect | shell:503/network abort, две отдельные ошибки истории, восстановление без focus | RealBrowserReconnectTest: actual offline→online/foreground, same URL/draft/UUID; физическая сеть/PWA остаётся |
 | 22 | Дубли запросов | Shared avatar, presence batch/no restart, one-shot page dedup | Повторное подтверждение DELETE проверено; полная нагрузка и несколько вкладок |
 | 23 | Два аккаунта | Два JWT/browser context, HTTP ACL; session tests | Устройства и расширенный Push lifecycle |
 | 24 | Несколько вкладок | Cross-tab logout и отмена старой сессии | Обычная совместная работа, read/pin/mute |
-| 25 | Консоль/логи | real-api: pageerror, console.error, неожиданные API4xx/5xx; безопасные pathname/status | Полный аудит backend logs под нагрузкой |
+| 25 | Консоль/логи | real-api: pageerror, console.error, неожиданные API4xx/5xx; безопасные pathname/status | Точные intentional transport faults исключены; полный аудит backend logs под нагрузкой остаётся |
 
 Основные доказательства находятся в backend/src/test/java/com/penx/messenger, frontend/tests/browser и frontend/tests/*.test.mjs. Точные результаты общего прогона — RESULTS.md. Физические PWA, настоящая SMTP/Push-доставка и production-нагрузка не объявляются подтверждёнными.

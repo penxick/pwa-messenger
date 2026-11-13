@@ -1,6 +1,6 @@
 # Статус исходного ТЗ — 14.11.2026
 
-Общий прогресс: **около 73% (±5 п.п.)**. Методика и оценки этапов — [PROGRESS.md](PROGRESS.md). Это экспертная оценка покрытия требований, не процент тестов.
+Общий прогресс: **около 74% (±5 п.п.)**. Методика и оценки этапов — [PROGRESS.md](PROGRESS.md). Это экспертная оценка покрытия требований, не процент тестов.
 
 Это актуальная сверка, а не новый набор этапов. В исходном ТЗ 10 предметных этапов и раздел 11 о порядке выполнения. Полностью закрыт этап 1; этапы 2–10 ещё не закрыты по всем критериям. Контрольные Git-точки не равны этапам ТЗ.
 
@@ -13,9 +13,9 @@
 | 5 | PostgreSQL | PostgreSQL 18.6, конкурентность, EXPLAIN захваченного ORM SQL, dump/restore связанной переписки; отдельный проверенный SQL индекса | Полный baseline миграций, стоимость записи и production-планы; согласованное восстановление БД и файлов |
 | 6 | Сообщения и вложения | Отдельный pollCursor без пропусков; cursor/delta; opt-in миниатюры аватаров PNG/JPEG; аватары по видимости desktop/mobile и общий32MiB idle Blob-пул, lazy/cancel, scroll, idle Blob cache, отмена queued loads и защита от отозванных URL; оценка SSE | Миниатюры вложений/остальных форматов, общий бюджет активных медиа, реальные большие файлы/устройства; SSE-пилот только отдельно |
 | 7 | Сохранение функций | Инвентаризация, account lifecycle H2/PG, UI pin/mute/delete/search и ошибки/повторное удаление и частичная регрессия | Подтвердить весь перечень функций, а не только затронутые сценарии |
-| 8 | Безопасность и надёжность | Изоляция сессий, отмена, JWT ACL вложений, публичный email, Push logout при 503 и фактический статус подписки | Расширенный offline/reconnect (автовосстановление списка после transient/network подтверждено), реальная Push-доставка/logout/relogin, расширенная конкурентность |
+| 8 | Безопасность и надёжность | Изоляция сессий, отмена, JWT ACL вложений, публичный email, Push logout при 503 и фактический статус подписки | Реальные HTTP offline/reconnect/lost-body retry подтверждены на H2/Chrome; расширенные device-сценарии, реальная Push-доставка/logout/relogin, расширенная конкурентность |
 | 9 | Измерения результатов | SQL counts, настоящий HTTP; 30 пар browser baseline/current: chat/settings, JSON, requests, JS heap; размер bundle | Полная таблица приёмки, реальные устройства/сеть и steady-state CPU/RAM; ограничения в BROWSER_COMPARISON.md |
-| 10 | Тестирование | H2: 59 успешных тестов с opt-in real browser, 1 PostgreSQL-only skip; 34 Node, 54 dev browser, lint/build; синтетический MediaRecorder/play/pause/seek, темы/фон; PostgreSQL 18.6: 21 тест без ошибок/пропусков, включая Push SQL | Все 25 сценариев, реальные устройства и Web Push; production browser54passed; real API browser: два JWT context, сообщения/read/шифрованный PNG passed |
+| 10 | Тестирование | H2: 60 успешных тестов с opt-in real browser, 1 PostgreSQL-only skip; 34 Node, 54 dev browser, lint/build; синтетический MediaRecorder/play/pause/seek, темы/фон; PostgreSQL 18.6: 21 тест без ошибок/пропусков, включая Push SQL | Все 25 сценариев, реальные устройства и Web Push; production browser54passed; real API browser: два JWT context, lost-body retry/real offline/reconnect, сообщения/read/шифрованный PNG passed |
 
 ## Порядок оставшейся работы
 

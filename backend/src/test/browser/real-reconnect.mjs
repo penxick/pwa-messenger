@@ -1,0 +1,52 @@
+import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+import assert from 'node:assert/strict';
+import {startBrowserFixture} from './browser-fixture.mjs';
+const require=createRequire(resolve('../frontend/package.json'));
+const {chromium,expect}=require('@playwright/test');
+const fixture=await startBrowserFixture();
+let browser;
+let offline=false, failures=0;
+const errors=[], attempts=[];
+try {
+  browser=await chromium.launch({channel:'chrome',headless:true});
+  const pages=[];
+  for(const key of ['PENX_UI_A_JSON','PENX_UI_B_JSON']) {
+    const context=await browser.newContext({viewport:{width:1440,height:900}});
+    const page=await context.newPage();
+    page.on('pageerror',()=>errors.push('Uncaught browser exception'));
+    page.on('console',m=>{if(m.type()==='error'&&!(key==='PENX_UI_A_JSON'&&offline&&m.text().includes('ERR_INTERNET_DISCONNECTED')))errors.push('Unexpected browser console error');});
+    page.on('requestfailed',r=>{if(key==='PENX_UI_A_JSON'&&offline&&r.failure()?.errorText.includes('ERR_INTERNET_DISCONNECTED'))failures++;else errors.push('Unexpected failed request');});
+    page.on('response',r=>{if(new URL(r.url()).pathname.startsWith('/api/')&&r.status()>=400)errors.push('Unexpected API status '+r.status());});
+    page.on('request',r=>{if(r.method()==='POST'){try{const body=r.postDataJSON();if(body?.text==='Reconnect draft')attempts.push(body.clientRequestId);}catch{}}});
+    await page.addInitScript(({user,token})=>{localStorage.setItem('user',JSON.stringify(user));localStorage.setItem('authToken',token);},JSON.parse(process.env[key]));
+    await page.goto(`${fixture.origin}/chats/${process.env.PENX_UI_CHAT_ID}`);
+    await expect(page.getByText('Real API seed',{exact:true}).last()).toBeVisible();
+    pages.push(page);
+  }
+  const [a,b]=pages;
+  const originalUrl=a.url();
+  const composer=a.getByRole('textbox',{name:'Сообщение',exact:true});
+  await a.bringToFront();
+  offline=true;
+  await a.context().setOffline(true);
+  await expect.poll(()=>a.evaluate(()=>navigator.onLine)).toBe(false);
+  await composer.fill('Reconnect draft');
+  await composer.press('Enter');
+  await expect.poll(()=>failures).toBeGreaterThan(0);
+  await expect(composer).toHaveValue('Reconnect draft');
+  await b.bringToFront();
+  const peer=b.getByRole('textbox',{name:'Сообщение',exact:true});
+  await peer.fill('Reconnect peer message');await peer.press('Enter');await expect(peer).toHaveValue('');
+  await a.context().setOffline(false);
+  await expect.poll(()=>a.evaluate(()=>navigator.onLine)).toBe(true);
+  offline=false;
+  await a.bringToFront();
+  await expect(a.getByText('Reconnect peer message',{exact:true}).last()).toBeVisible({timeout:20000});
+  assert.equal(a.url(),originalUrl);
+  await expect(composer).toHaveValue('Reconnect draft');
+  await composer.press('Enter');await expect(composer).toHaveValue('');
+  await b.bringToFront();await expect(b.getByText('Reconnect draft',{exact:true}).last()).toBeVisible({timeout:20000});
+  assert.equal(attempts.length,2);assert.ok(attempts[0]);assert.equal(attempts[0],attempts[1]);assert.deepEqual(errors,[]);
+  console.log('REAL_RECONNECT_OK');
+} finally {if(browser)await browser.close();await fixture.close();}

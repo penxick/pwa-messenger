@@ -33,6 +33,7 @@ class RealBrowserHttpTest {
     @LocalServerPort int port;
     @Autowired UserRepository users;
     @Autowired ChatService chats;
+    @Autowired com.penx.messenger.repository.MessageRepository messages;
     @Autowired TokenService tokens;
     @Autowired ObjectMapper json;
     User user(String name) { var u=new User();u.setUsername(name);u.setPublicId(name);u.setEmail(name+"@test.invalid");u.setPassword("synthetic");return users.saveAndFlush(u); }
@@ -53,6 +54,8 @@ class RealBrowserHttpTest {
             assertTrue(child.waitFor(90,TimeUnit.SECONDS),"Browser test timeout; see target/real-browser-http.log");
             assertEquals(0,child.exitValue(),"Browser failed; see target/real-browser-http.log");
             assertTrue(Files.readString(log).contains("REAL_BROWSER_OK"));
+            assertEquals(1L,messages.findByChatIdOrderByCreatedAtAsc(chat).stream()
+                .filter(message -> "Real API delivery".equals(message.getText())).count());
         } finally {
             if(child!=null&&child.isAlive()){child.descendants().forEach(ProcessHandle::destroyForcibly);child.destroyForcibly();}
             chats.deleteChat(chat,a.getId(),true);
