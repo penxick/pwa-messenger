@@ -248,6 +248,40 @@ test('switching conversations aborts an unfinished attachment download', async (
   await expect.poll(() => page.evaluate(() => window.attachmentAborted)).toBe(true);
 });
 
+test('returning to a hidden chat does not expose an evicted attachment URL', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    window.largeFileStarts = 0;
+    window.fetch = (url, options) => {
+      if (String(url).includes('/api/chats/files/large-cache-test')) {
+        window.largeFileStarts++;
+        if (window.largeFileStarts === 1) return Promise.resolve(new Response(new Blob([new Uint8Array(33 * 1024 * 1024)])));
+        return new Promise((resolve, reject) => {
+          window.finishLargeFile = () => resolve(new Response(new Blob(['replacement'])));
+          options.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+        });
+      }
+      return original(url, options);
+    };
+  });
+  await page.route('**/api/chats/7/messages/page?*', route => route.fulfill({ json: { items: [{ id: 1, chatId: 7, sender: peer, text: 'Large fixture', attachments: [{ id: 1, url: '/api/chats/files/large-cache-test', attachmentType: 'FILE', fileName: 'large-cache.bin' }] }], hasMore: false, nextBefore: 1 } }));
+  await page.goto('/chats/7');
+  await page.getByRole('button', { name: /Загрузить large-cache.bin/ }).click();
+  const file = page.getByRole('link', { name: /large-cache.bin/ });
+  await expect(file).toHaveAttribute('href', /^blob:/);
+  const oldUrl = await file.getAttribute('href');
+  await page.evaluate(() => { history.pushState({}, '', '/settings'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await expect(page.getByRole('button', { name: 'Профиль' })).toBeVisible();
+  await expect.poll(() => page.evaluate(async url => { try { await fetch(url); return true; } catch { return false; } }, oldUrl)).toBe(false);
+  await page.evaluate(() => { history.pushState({}, '', '/chats/7'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await expect.poll(() => page.evaluate(() => window.largeFileStarts)).toBe(2);
+  await expect(file).toHaveCount(0);
+  await page.evaluate(() => window.finishLargeFile());
+  await expect(file).toHaveAttribute('href', /^blob:/);
+  expect(await file.getAttribute('href')).not.toBe(oldUrl);
+});
+
 test('ordinary files download only after an explicit request', async ({ page }) => {
   let downloads = 0;
   await page.route('**/api/chats/files/document', async route => {

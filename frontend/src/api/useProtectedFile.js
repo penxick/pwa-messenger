@@ -5,16 +5,17 @@ import { blobPool } from './blobPool';
 export function useProtectedFile(source, active = true, chatId) {
   const [result, setResult] = useState(null);
   const account = JSON.parse(localStorage.getItem('user') || 'null')?.id;
+  const key = JSON.stringify([String(account), String(chatId), source]);
   useEffect(() => {
     if (!source || !active) return;
-    let disposed = false;
-    const lease = blobPool.acquire(JSON.stringify([String(account), String(chatId), source]), signal => downloadProtectedFile(source, { signal }));
+    const lifetime = new AbortController();
+    const lease = blobPool.acquire(key, signal => downloadProtectedFile(source, { signal }));
     lease.promise.then(url => {
-      if (!disposed) setResult({ source, url });
+      if (!lifetime.signal.aborted) setResult({ key, signal: lifetime.signal, url });
     }).catch(error => {
-      if (!disposed) setResult({ source, error: error.message });
+      if (!lifetime.signal.aborted) setResult({ key, signal: lifetime.signal, error: error.message });
     });
-    return () => { disposed = true; lease.release(); };
-  }, [source, active, account, chatId]);
-  return active && result?.source === source ? result : { url: null, error: null };
+    return () => { lifetime.abort(); lease.release(); };
+  }, [source, active, key]);
+  return active && result?.key === key && !result.signal.aborted ? result : { url: null, error: null };
 }

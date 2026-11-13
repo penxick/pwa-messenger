@@ -20,7 +20,10 @@ export function createBlobPool(limit = 32 * 1024 * 1024) {
       if (!entry) {
         entry = { refs: 0, controller: new AbortController() };
         entries.set(key, entry);
-        entry.promise = Promise.resolve().then(() => loader(entry.controller.signal)).then(blob => {
+        entry.promise = Promise.resolve().then(() => {
+          if (entry.controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+          return loader(entry.controller.signal);
+        }).then(blob => {
           if (entry.controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
           entry.size = blob.size;
           entry.url = URL.createObjectURL(blob);
