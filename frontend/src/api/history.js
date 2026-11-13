@@ -3,16 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { queryClient, accountKey } from './queryClient';
 import { getMessagePage } from './api';
 import { cacheMessages, getCachedMessages, clearCachedMessages } from './sessionCache';
-
-export function mergeHistory(previous, page, userId) {
-  const cleared = Math.max(previous?.clearedThroughMessageId || 0, page.clearedThroughMessageId || 0);
-  const read = Math.max(previous?.recipientReadThrough || 0, page.recipientReadThrough || 0);
-  const byId = new Map((previous?.items || []).map(item => [item.id, item]));
-  for (const item of page.items) byId.set(item.id, item);
-  const items = [...byId.values()].filter(item => item.id > cleared).sort((a, b) => a.id - b.id)
-    .map(item => String(item.sender?.id) === String(userId) && item.id <= read ? { ...item, readByRecipient: true } : item);
-  return { ...previous, items, clearedThroughMessageId: cleared, recipientReadThrough: read, initialized: true };
-}
+import { olderPageOptions } from './historyPage.js';
+import { mergeHistory } from './historyMerge.js';
+export { mergeHistory } from './historyMerge.js';
 
 export function useChatHistory(userId, chatId, enabled) {
   const key = accountKey(userId, 'history', chatId);
@@ -68,8 +61,8 @@ export function useChatHistory(userId, chatId, enabled) {
   async function loadOlder(beforeCommit) {
     const current = queryClient.getQueryData(key);
     if (!current?.hasOlder || !current.nextBefore) return;
-    const page = await queryClient.fetchQuery({ queryKey: [...key, 'before', current.nextBefore],
-      queryFn: ({ signal }) => getMessagePage(chatId, { before: current.nextBefore }, { signal }), staleTime: 30000 });
+    const page = await queryClient.fetchQuery(olderPageOptions(key, current.nextBefore,
+      ({ signal }) => getMessagePage(chatId, { before: current.nextBefore }, { signal })));
     beforeCommit?.();
     queryClient.setQueryData(key, latest => ({ ...mergeHistory(latest, page, userId), hasOlder: page.hasMore, nextBefore: page.nextBefore }));
   }
