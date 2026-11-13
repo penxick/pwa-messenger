@@ -15,7 +15,7 @@
 | 9 | Прочтение | Сервис, TwoClientHttpTest, real-api.mjs: receipt у отправителя | Устройства и расширенные гонки |
 | 10 | Pin/unpin | chat-controls: payload, успешные переключения, rollback; сервисные тесты | Real browser/API persistence, overlapping UI mutations |
 | 11 | Mute | chat-controls: payload/rollback; Push recipient projection | Реальная Push-доставка |
-| 12 | Удаление | chat-controls: отмена и оба режима; сервис; shell: clear/denied без resurrection | Delete failure и concurrent UI |
+| 12 | Удаление | chat-controls: отмена и оба режима; сервис; shell: clear/denied без resurrection | API500/retry и duplicate-confirm1DELETE проверены; real UI/API delete race остаётся |
 | 13 | Общение после удаления | ChatRegressionTest: clear/resume | Два real browser клиента |
 | 14 | Вложения/голос | Настоящий multipart/encryption/PNG у A/B; HTTP/process tests; voice: synthetic MediaRecorder/playback | Реальные микрофоны, кодеки, большие файлы и устройства |
 | 15 | Профиль собеседника | shell: компактный JWT avatar; AccountHttpRegressionTest: public email не раскрывается | Полный профиль на устройствах |
@@ -25,7 +25,7 @@
 | 19 | Мобильная PWA | Мобильные viewports, hidden chat, avatar, остановка записи | Физическая установка/standalone/клавиатура/offline/Push |
 | 20 | Desktop | Chrome UI и real API, сохранение чата/панелей | Другие браузеры/ОС |
 | 21 | Интернет/reconnect | shell:503/network abort, две отдельные ошибки истории, восстановление без focus | Настоящие offline/resume и мобильная сеть |
-| 22 | Дубли запросов | Shared avatar, presence batch/no restart, one-shot page dedup | Полная нагрузка и несколько вкладок |
+| 22 | Дубли запросов | Shared avatar, presence batch/no restart, one-shot page dedup | Повторное подтверждение DELETE проверено; полная нагрузка и несколько вкладок |
 | 23 | Два аккаунта | Два JWT/browser context, HTTP ACL; session tests | Устройства и расширенный Push lifecycle |
 | 24 | Несколько вкладок | Cross-tab logout и отмена старой сессии | Обычная совместная работа, read/pin/mute |
 | 25 | Консоль/логи | real-api: pageerror, console.error, неожиданные API4xx/5xx; безопасные pathname/status | Полный аудит backend logs под нагрузкой |

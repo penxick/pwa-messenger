@@ -6,3 +6,7 @@ export function canAutoLoadAttachment(attachment) {
   if (attachment?.attachmentType === 'AUDIO') return Number.isFinite(size) && size >= 0 && size <= 2 * 1024 * 1024;
   return false;
 }
+
+export function isProtectedAvatarSource(src) {
+  return typeof src === 'string' && /^\/api\/users\/\d+\/avatar\?v=[a-f0-9]+(?:&preview=true)?$/.test(src);
+}

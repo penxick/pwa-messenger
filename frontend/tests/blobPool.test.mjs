@@ -75,3 +75,25 @@ test('chat invalidation revokes only matching attachments', async () => {
   assert.equal(await (await fetch(second)).text(), 'b');
   a.release(); b.release(); pool.clear();
 });
+
+test('mixed avatar and attachment blobs share an idle byte budget without evicting active consumers', async () => {
+  const unit = 1024 * 1024;
+  const pool = createBlobPool(4 * unit);
+  const active = pool.acquire('visible-avatar', async () => new Blob([new Uint8Array(unit)]));
+  const activeUrl = await active.promise;
+  const urls = [];
+  try {
+    for (let i = 0; i < 10; i++) {
+      const lease = pool.acquire(`${i % 2 ? 'avatar' : 'attachment'}-${i}`, async () => new Blob([new Uint8Array(unit)]));
+      urls.push(await lease.promise);
+      lease.release();
+    }
+    for (const url of urls.slice(0, 6)) await assert.rejects(fetch(url));
+    for (const url of [...urls.slice(6), activeUrl]) assert.equal((await fetch(url)).ok, true);
+    let calls = 0;
+    const cached = pool.acquire('avatar-9', async () => { calls++; return new Blob(['unexpected']); });
+    assert.equal(await cached.promise, urls[9]);
+    assert.equal(calls, 0);
+    cached.release();
+  } finally { active.release(); pool.clear(); }
+});

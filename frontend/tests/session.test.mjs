@@ -83,9 +83,9 @@ test('session switch while parsing a JSON body rejects old account data', async 
   await assert.rejects(pending, { name: 'AbortError' });
 });
 
-for (const operation of ['upload', 'download']) {
+for (const operation of ['upload', 'download', 'avatar']) {
   test(`${operation} body from an ended session is rejected`, async () => {
-    const { uploadAttachment, downloadProtectedFile } = await import('../src/api/api.js');
+    const { uploadAttachment, downloadProtectedFile, downloadProtectedAvatar } = await import('../src/api/api.js');
     session.startSession({ id: 1 }, `${operation}-old`);
     let releaseBody, bodyStarted;
     const started = new Promise(resolve => { bodyStarted = resolve; });
@@ -93,6 +93,7 @@ for (const operation of ['upload', 'download']) {
     globalThis.fetch = async () => ({ status: 200, ok: true, headers: { get: () => 'application/json' }, json: body, blob: body });
     const pending = operation === 'upload'
       ? uploadAttachment(7, 1, new File(['synthetic'], 'fixture.txt', { type: 'text/plain' }))
+      : operation === 'avatar' ? downloadProtectedAvatar('/api/users/1/avatar?v=abc&preview=true')
       : downloadProtectedFile('/api/chats/files/fixture.enc');
     await started;
     session.startSession({ id: 2 }, `${operation}-new`);
@@ -100,3 +101,14 @@ for (const operation of ['upload', 'download']) {
     await assert.rejects(pending, { name: 'AbortError' });
   });
 }
+
+test('avatar URL boundary validates before fetching', async () => {
+ const { downloadProtectedAvatar } = await import('../src/api/api.js');
+ session.startSession({ id: 1 }, 'avatar-fixture');
+ let calls = 0;
+ globalThis.fetch = async () => { calls++; return new Response('fixture'); };
+ for (const url of [null, '/api/chats/files/a', '/api/users/1/avatar?v=ABC', '/api/users/1/avatar?v=abc&x=true', 'https://example.com/api/users/1/avatar?v=abc']) await assert.rejects(downloadProtectedAvatar(url));
+ assert.equal(calls, 0);
+ for (const url of ['/api/users/1/avatar?v=abc', '/api/users/1/avatar?v=abc&preview=true']) assert.ok(await downloadProtectedAvatar(url) instanceof Blob);
+ assert.equal(calls, 2);
+});

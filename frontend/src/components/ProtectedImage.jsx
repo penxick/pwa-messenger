@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { authFetch } from '../api/api';
-import { sessionSignal } from '../api/session';
+import { downloadProtectedAvatar } from '../api/api';
+import { isProtectedAvatarSource } from '../api/mediaPolicy';
+import { useProtectedFile } from '../api/useProtectedFile';
+
+function AvatarImage({ src, alt, ref, ...props }) {
+  const { url } = useProtectedFile(src, true, undefined, downloadProtectedAvatar);
+  return <img {...props} ref={ref} alt={alt} src={url || undefined} />;
+}
 
 export default function ProtectedImage({ src, alt = '', ref, ...props }) {
-  const protectedSource = /^\/api\/users\/\d+\/avatar\?v=[a-f0-9]+(?:&preview=true)?$/.test(src || '');
+  const protectedSource = isProtectedAvatarSource(src);
   const [element, setElement] = useState(null);
   const [nearViewport, setNearViewport] = useState(false);
   const canObserve = typeof IntersectionObserver === 'function';
@@ -23,25 +28,8 @@ export default function ProtectedImage({ src, alt = '', ref, ...props }) {
     observer.observe(element);
     return () => observer.disconnect();
   }, [protectedSource, element, canObserve]);
-  const account = JSON.parse(localStorage.getItem('user') || 'null')?.id;
-  const query = useQuery({ queryKey: ['account', String(account), 'avatar', src], enabled: protectedSource && (!canObserve || nearViewport),
-    staleTime: Infinity, gcTime: 60000,
-    queryFn: async ({ signal }) => {
-      const avatarSession = sessionSignal();
-      const response = await authFetch(src, { signal });
-      if (!response.ok) throw new Error('Аватар недоступен');
-      const blob = await response.blob();
-      if (signal.aborted || avatarSession.aborted) throw new DOMException('Session changed', 'AbortError');
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader(); reader.onload = () => {
-          if (signal.aborted || avatarSession.aborted) reject(new DOMException('Session changed', 'AbortError'));
-          else resolve(reader.result);
-        };
-        reader.onerror = reject; reader.readAsDataURL(blob);
-      });
-    },
-  });
-  return <img {...props} ref={imageRef} alt={alt} src={protectedSource ? query.data || undefined : src} />;
+  if (protectedSource && (!canObserve || nearViewport)) return <AvatarImage {...props} ref={imageRef} alt={alt} src={src} />;
+  return <img {...props} ref={imageRef} alt={alt} src={protectedSource ? undefined : src} />;
 }
 
 export function DeferredMedia({ children, releaseOffscreen = false }) {

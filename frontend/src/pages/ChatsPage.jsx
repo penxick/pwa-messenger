@@ -107,6 +107,7 @@ function ChatsPage({ isActive = true }) {
   const [menuChat, setMenuChat] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
   const [error, setError] = useState("");
 
   const user = JSON.parse(localStorage.getItem("user") || "null");
@@ -273,7 +274,8 @@ function ChatsPage({ isActive = true }) {
   function endHold() { clearTimeout(holdTimerRef.current); }
 
   async function removeChat(forEveryone) {
-    if (!deleteTarget || deleting) return;
+    if (!deleteTarget || deletingRef.current) return;
+    deletingRef.current = true;
     setDeleting(true);
     try {
       await deleteChat(deleteTarget.chatId, forEveryone);
@@ -288,7 +290,7 @@ function ChatsPage({ isActive = true }) {
       cacheChats(user.id, fresh);
       setChats(fresh);
     } catch (err) { setError(err.message || "Не удалось удалить чат"); }
-    finally { setDeleting(false); }
+    finally { deletingRef.current = false; setDeleting(false); }
   }
 
   const sortedChats = [...chats].sort((a, b) => {

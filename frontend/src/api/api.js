@@ -1,3 +1,4 @@
+import { isProtectedAvatarSource } from './mediaPolicy.js';
 
 import { sessionSignal, endSession } from './session.js';
 
@@ -284,6 +285,15 @@ export async function downloadProtectedFile(url, options = {}) {
     throw new Error("Недопустимая ссылка на файл");
   }
 
+  return downloadProtectedBlob(url, options);
+}
+
+export async function downloadProtectedAvatar(url, options = {}) {
+  if (!isProtectedAvatarSource(url)) throw new Error('Invalid avatar URL');
+  return downloadProtectedBlob(url, options);
+}
+
+async function downloadProtectedBlob(url, options) {
   const downloadSession = sessionSignal();
   const response = await authFetch(url, options);
 

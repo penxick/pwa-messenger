@@ -80,3 +80,60 @@ for (const forEveryone of [false, true]) {
     expect(mutations).toEqual([{ path: '/api/chats/7', method: 'DELETE', body: null, forEveryone: String(forEveryone) }]);
   });
 }
+
+async function deleteDialog(page) {
+  const actions = await menu(page);
+  await actions.getByRole('button', { name: /Удалить/ }).click();
+  return page.getByRole('dialog', { name: 'Удалить чат', exact: true });
+}
+
+test('failed deletion preserves the chat and confirmation and allows retry', async ({ page }) => {
+  const mutations = await setup(page);
+  let attempts = 0;
+  await page.route('**/api/chats/7?forEveryone=false', async route => {
+    if (route.request().method() !== 'DELETE') return route.fallback();
+    attempts += 1;
+    if (attempts === 1) return route.fulfill({ status: 500, json: { message: 'Synthetic delete failure' } });
+    return route.fallback();
+  });
+  const confirmation = await deleteDialog(page);
+  const confirm = confirmation.getByRole('button', { name: 'Удалить только у себя', exact: true });
+  await confirm.click();
+  await expect(page.getByText('Synthetic delete failure', { exact: true })).toBeVisible();
+  await expect(confirmation).toBeVisible();
+  await expect(page.getByRole('link', { name: /Controls Peer/ })).toBeVisible();
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect(confirmation).toBeHidden();
+  await expect(page.getByRole('link', { name: /Controls Peer/ })).toHaveCount(0);
+  expect(attempts).toBe(2);
+  expect(mutations.filter(item => item.method === 'DELETE')).toHaveLength(1);
+});
+
+test('in-flight deletion disables every confirmation action and sends one DELETE', async ({ page }) => {
+  const mutations = await setup(page);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let attempts = 0;
+  await page.route('**/api/chats/7?forEveryone=false', async route => {
+    if (route.request().method() !== 'DELETE') return route.fallback();
+    attempts += 1;
+    await pending;
+    return route.fallback();
+  });
+  const confirmation = await deleteDialog(page);
+  const confirm = confirmation.getByRole('button', { name: 'Удалить только у себя', exact: true });
+  try {
+    await confirm.evaluate(button => { button.click(); button.click(); });
+    await expect.poll(() => attempts).toBe(1);
+    for (const button of await confirmation.getByRole('button').all()) await expect(button).toBeDisabled();
+    await confirm.evaluate(button => button.click());
+    expect(attempts).toBe(1);
+  } finally {
+    release();
+  }
+  await expect(confirmation).toBeHidden();
+  await expect(page.getByRole('link', { name: /Controls Peer/ })).toHaveCount(0);
+  expect(attempts).toBe(1);
+  expect(mutations.filter(item => item.method === 'DELETE')).toHaveLength(1);
+});

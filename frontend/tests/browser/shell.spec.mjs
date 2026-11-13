@@ -90,7 +90,7 @@ test(`compact avatar loads with authorization and is shared by list and header (
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/chats/7');
-  await expect(page.locator('img[src^="data:image/png"]').first()).toBeVisible();
+  await expect(page.locator('img[src^="blob:"]').first()).toBeVisible();
   const initial = requests;
   await page.getByRole('button', { name: /Настройки/ }).first().click();
   await expect(page.getByRole('button', { name: 'Профиль' })).toBeVisible();
@@ -140,6 +140,36 @@ test(`long chat list loads protected avatars only near the viewport (${width})`,
 });
 }
 
+test('offscreen avatar blobs are evicted under cache pressure and reload on return', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const revoke = URL.revokeObjectURL.bind(URL);
+    window.revokedAvatarUrls = [];
+    URL.revokeObjectURL = url => { window.revokedAvatarUrls.push(url); revoke(url); };
+  });
+  const chats = Array.from({ length: 100 }, (_, index) => ({ ...dialog, chatId: index + 10,
+    otherUser: { id: index + 10, username: `Budget Peer ${index}`, publicId: `budget_${index}`,
+      avatarUrl: `/api/users/${index + 10}/avatar?v=${'b'.repeat(64)}&preview=true` } }));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7WQAAAAASUVORK5CYII=', 'base64');
+  const body = Buffer.concat([png, Buffer.alloc(2 * 1024 * 1024)]);
+  await page.route('**/api/chats/user/1?compact=true', route => route.fulfill({ json: chats }));
+  await page.route('**/api/users/*/avatar?*', route => route.fulfill({ contentType: 'image/png', body }));
+  await page.goto('/chats');
+  const first = page.getByRole('link', { name: /Budget Peer 0/ }).locator('img');
+  await expect.poll(() => first.evaluate(image => image.getAttribute('src')?.startsWith('blob:'))).toBe(true);
+  const original = await first.getAttribute('src');
+  for (const index of [30, 60, 99]) {
+    const row = page.getByRole('link', { name: new RegExp(`Budget Peer ${index}(?:[^0-9]|$)`) });
+    await row.scrollIntoViewIfNeeded();
+    await expect.poll(() => row.locator('img').evaluate(image => image.getAttribute('src')?.startsWith('blob:'))).toBe(true);
+  }
+  await expect.poll(() => page.evaluate(url => window.revokedAvatarUrls.includes(url), original)).toBe(true);
+  await first.scrollIntoViewIfNeeded();
+  await expect(first).toHaveAttribute('src', /^blob:/);
+  expect(await first.getAttribute('src')).not.toBe(original);
+  await expect.poll(() => first.evaluate(image => image.naturalWidth)).toBe(1);
+});
+
 test('protected avatars still load when IntersectionObserver is unavailable', async ({ page }) => {
   await page.addInitScript(() => { window.IntersectionObserver = undefined; });
   const avatarUrl = `/api/users/2/avatar?v=${'a'.repeat(64)}&preview=true`;
@@ -150,7 +180,7 @@ test('protected avatars still load when IntersectionObserver is unavailable', as
   });
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/chats');
-  await expect(page.locator('img[src^="data:image/png"]').first()).toBeVisible();
+  await expect(page.locator('img[src^="blob:"]').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -494,7 +524,7 @@ test('public profile requests compact avatar with authorization', async ({ page 
   });
   await page.goto('/users/2');
   await expect(page.getByText('Profile fixture', { exact: true })).toBeVisible();
-  await expect(page.locator('img[src^="data:image/png"]').last()).toBeVisible();
+  await expect(page.locator('img[src^="blob:"]').last()).toBeVisible();
   expect(profileCalls).toBeGreaterThan(0);
   expect(avatarCalls).toBeGreaterThan(0);
 });
