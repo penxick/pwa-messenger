@@ -1,21 +1,8 @@
 import { queryClient, accountKey } from './queryClient.js';
 import { blobPool } from './blobPool.js';
+import { readDisk, writeDisk, removeDisk } from './diskCache.js';
 // A small, per-account disk cache: show previous conversations immediately on PWA relaunch.
 const CACHE_PREFIX = "penx_visible_cache_v2_";
-const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
-function readDisk(id, type) {
-  if (!id) return null;
-  try {
-    const value = JSON.parse(localStorage.getItem(`${CACHE_PREFIX}${id}_${type}`) || "null");
-    if (!value || Date.now() - value.time > MAX_AGE) return null;
-    return value.data;
-  } catch { return null; }
-}
-function writeDisk(id, type, data) {
-  if (!id) return;
-  try { localStorage.setItem(`${CACHE_PREFIX}${id}_${type}`, JSON.stringify({ time: Date.now(), data })); }
-  catch { /* Quota/storage disabled: the in-memory cache still works. */ }
-}
 export function getCachedMessages(userId, chatId) {
   if (!userId || !chatId) return null;
   return readDisk(userId, `messages_${chatId}`);
@@ -25,6 +12,7 @@ export function cacheMessages(userId, chatId, messages) {
   // Save just a bounded recent window; messages remain authoritative on the server.
   const recent = messages.slice(-100);
   if (JSON.stringify(recent).length < 650000) writeDisk(userId, `messages_${chatId}`, recent);
+  else removeDisk(userId, `messages_${chatId}`);
 }
 
 
@@ -51,6 +39,7 @@ export function cacheProfile(userId, profile) {
   if (!userId || !profile) return;
   queryClient.setQueryData(accountKey(userId, 'profile'), profile);
   if (JSON.stringify(profile).length < 100000) writeDisk(userId, "profile", profile);
+  else removeDisk(userId, 'profile');
 }
 export function profileCacheFresh(userId, maxAgeMs = 120000) {
   return Boolean(userId && Date.now() - (queryClient.getQueryState(accountKey(userId, 'profile'))?.dataUpdatedAt || 0) < maxAgeMs);

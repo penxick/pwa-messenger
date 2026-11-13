@@ -6,14 +6,14 @@
 |---|---|---|---|
 | 1 | Изучение проекта | Карта архитектуры и инвентаризация функций | Поддерживать документы по мере изменений |
 | 2 | Диагностика | N+1, Base64, дубли polling; SQL fixtures; настоящий двухклиентный HTTP-тест с JWT и 30 замерами | Сопоставимый исходный baseline и браузерная доставка/paint |
-| 3 | Frontend | App Shell, Query, сессии, пагинация, отмена загрузок, presence batch | Межвкладочный shared polling, общий бюджет памяти, профилирование и реальные мобильные проверки |
+| 3 | Frontend | App Shell, Query, сессии, пагинация, отмена загрузок, presence batch, общий бюджет восстановимого дискового кеша | Межвкладочный shared polling, общий бюджет памяти, профилирование и реальные мобильные проверки |
 | 4 | Backend | Batch, транзакции, конкурентные open/send/read/pin; upload lock после шифрования; идемпотентная текстовая отправка | Расширенная нагрузка, идемпотентность вложений и персистентная очередь повторов |
 | 5 | PostgreSQL | PostgreSQL 18.6, конкурентность, EXPLAIN захваченного ORM SQL, dump/restore связанной переписки; отдельный проверенный SQL индекса | Полный baseline миграций, стоимость записи и production-планы; согласованное восстановление БД и файлов |
 | 6 | Сообщения и вложения | Отдельный pollCursor без пропусков; cursor/delta; opt-in миниатюры аватаров PNG/JPEG; lazy/cancel, scroll, idle Blob cache, отмена queued loads и защита от отозванных URL; оценка SSE | Миниатюры вложений/остальных форматов, общий бюджет активных медиа, реальные большие файлы/устройства; SSE-пилот только отдельно |
 | 7 | Сохранение функций | Инвентаризация и частичная регрессия | Подтвердить весь перечень функций, а не только затронутые сценарии |
 | 8 | Безопасность и надёжность | Изоляция сессий, отмена, JWT ACL вложений, публичный email, Push logout при 503 и фактический статус подписки | Offline/reconnect, реальная Push-доставка/logout/relogin, расширенная конкурентность |
 | 9 | Измерения результатов | SQL counts, настоящий HTTP; 30 пар browser baseline/current: chat/settings, JSON, requests, JS heap; размер bundle | Полная таблица приёмки, реальные устройства/сеть и steady-state CPU/RAM; ограничения в BROWSER_COMPARISON.md |
-| 10 | Тестирование | H2: 58 успешных тестов с opt-in real browser, 1 PostgreSQL-only skip; 16 Node, 36 dev browser, lint/build; синтетический MediaRecorder/play/pause/seek, темы/фон; PostgreSQL 18.6: 20 тестов без ошибок/пропусков, включая Push SQL | Все 25 сценариев, реальные устройства и Web Push; production browser36passed; real API browser: два JWT context, сообщения/read/шифрованный PNG passed |
+| 10 | Тестирование | H2: 58 успешных тестов с opt-in real browser, 1 PostgreSQL-only skip; 24 Node, 37 dev browser, lint/build; синтетический MediaRecorder/play/pause/seek, темы/фон; PostgreSQL 18.6: 20 тестов без ошибок/пропусков, включая Push SQL | Все 25 сценариев, реальные устройства и Web Push; production browser37passed; real API browser: два JWT context, сообщения/read/шифрованный PNG passed |
 
 ## Порядок оставшейся работы
 

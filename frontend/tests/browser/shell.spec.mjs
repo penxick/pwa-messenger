@@ -40,6 +40,19 @@ test('desktop keeps draft and the same chat DOM through settings', async ({ page
   expect(errors).toEqual([]);
 });
 
+test('existing disk history remains available during a temporary API outage', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('penx_visible_cache_v2_1_messages_7', JSON.stringify({ time: Date.now(), data: [{
+      id: 1, chatId: 7, sender: { id: 2, username: 'Test Peer' }, text: 'Synthetic offline snapshot', attachments: [],
+    }] }));
+  });
+  await page.route('**/api/chats/7/messages/page?*', route => route.fulfill({ status: 503, json: { message: 'Synthetic outage' } }));
+  await page.goto('/chats/7');
+  await expect(page.getByText('Synthetic offline snapshot', { exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Сообщение', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('authToken'))).toBe('test-session-only');
+});
+
 test('mobile list does not load a hidden conversation', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const requests = [];
