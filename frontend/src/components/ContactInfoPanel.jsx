@@ -1,4 +1,5 @@
-import { canAutoLoadAttachment } from '../api/mediaPolicy';
+import { canAutoLoadAttachment, getImagePreviewSource } from '../api/mediaPolicy';
+import PreviewAttachmentImage from './PreviewAttachmentImage';
 import { useProtectedFile } from '../api/useProtectedFile';
 import { useEffect, useMemo, useState } from "react";
 import ProtectedImage, { DeferredMedia } from './ProtectedImage';
@@ -11,6 +12,12 @@ const panel = { width: "min(370px, 34vw)", minWidth: 290, height: "100%", overfl
 const categories = ["Медиа", "Файлы", "Ссылки", "Голос"];
 
 function FilePreview({ attachment, active, chatId }) {
+  if (getImagePreviewSource(attachment)) return <PreviewAttachmentImage attachment={attachment} active={active} chatId={chatId}
+    style={{ width: '100%', height: 115, objectFit: 'cover', borderRadius: 6 }} />;
+  return <OriginalFilePreview attachment={attachment} active={active} chatId={chatId} />;
+}
+
+function OriginalFilePreview({ attachment, active, chatId }) {
   const [requested, setRequested] = useState(false);
   const preview = canAutoLoadAttachment(attachment);
   const { url, error } = useProtectedFile(attachment?.url, active && (preview || requested), chatId);

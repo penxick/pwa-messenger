@@ -11,6 +11,7 @@ public class AttachmentResponse {
     private Long fileSize;
     private AttachmentType attachmentType;
     private String url;
+    private String previewUrl;
 
     public AttachmentResponse() {
     }
@@ -54,6 +55,10 @@ public class AttachmentResponse {
         return url;
     }
 
+    public String getPreviewUrl() {
+        return previewUrl;
+    }
+
     public void setId(Long id) {
         this.id = id;
     }
@@ -80,5 +85,9 @@ public class AttachmentResponse {
 
     public void setUrl(String url) {
         this.url = url;
+    }
+
+    public void setPreviewUrl(String previewUrl) {
+        this.previewUrl = previewUrl;
     }
 }

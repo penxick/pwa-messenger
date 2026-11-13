@@ -3,6 +3,8 @@ import { createRequestId } from '../api/requestId';
 import { sessionSignal } from '../api/session';
 import { canAutoLoadAttachment } from '../api/mediaPolicy';
 import { useProtectedFile } from '../api/useProtectedFile';
+import { getImagePreviewSource } from '../api/mediaPolicy';
+import PreviewAttachmentImage from '../components/PreviewAttachmentImage';
 import ProtectedImage, { DeferredMedia } from "../components/ProtectedImage";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, accountKey } from "../api/queryClient";
@@ -936,6 +938,12 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
 }
 
 function AttachmentView({ attachment, active, chatId }) {
+  if (getImagePreviewSource(attachment)) return <PreviewAttachmentImage attachment={attachment} active={active} chatId={chatId}
+    style={{ width: '100%', maxWidth: 240, borderRadius: 12, display: 'block' }} />;
+  return <OriginalAttachmentView attachment={attachment} active={active} chatId={chatId} />;
+}
+
+function OriginalAttachmentView({ attachment, active, chatId }) {
   const [requested, setRequested] = useState(false);
   const preview = canAutoLoadAttachment(attachment);
   const { url: blobUrl, error: loadError } = useProtectedFile(attachment?.url, active && (preview || requested), chatId);

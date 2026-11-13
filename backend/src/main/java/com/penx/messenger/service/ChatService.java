@@ -29,6 +29,7 @@ import com.penx.messenger.repository.UserRepository;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -341,6 +342,25 @@ public class ChatService {
         return type == null || type.isBlank() ? "application/octet-stream" : type;
     }
 
+    public record AttachmentRepresentation(MediaType contentType, Resource resource) {}
+
+    // The caller must enforce requireAttachmentAccess before either representation is opened.
+    public AttachmentRepresentation loadAttachmentRepresentation(String storedName, boolean preview) {
+        Attachment attachment = attachmentRepository.findByStoredName(storedName)
+            .orElseThrow(() -> new BadRequestException("Файл не найден"));
+        String contentType = attachment.getContentType();
+        if (contentType == null || contentType.isBlank()) contentType = "application/octet-stream";
+        // Validate response metadata before opening a decrypted stream that HTTP would otherwise never own.
+        MediaType parsedContentType = MediaType.parseMediaType(contentType);
+        if (!parsedContentType.isConcrete()) throw new IllegalArgumentException("Attachment content type must be concrete");
+        if (preview && AttachmentPreview.eligible(attachment.getAttachmentType(), contentType, attachment.getFileSize())) {
+            var result = AttachmentPreview.create(() -> loadAttachmentAsResource(storedName), contentType);
+            if (result != null) return new AttachmentRepresentation(parsedContentType,
+                new org.springframework.core.io.ByteArrayResource(result.bytes()));
+        }
+        return new AttachmentRepresentation(parsedContentType, loadAttachmentAsResource(storedName));
+    }
+
     // Per-user deletion preserves the other participant's messages. New messages make the chat visible again.
     // For everyone: delete the database conversation transactionally, then remove attachment bytes.
     @org.springframework.transaction.annotation.Transactional
@@ -621,7 +641,7 @@ public class ChatService {
     }
 
     private AttachmentResponse toAttachmentResponse(Attachment attachment) {
-        return new AttachmentResponse(
+        var response = new AttachmentResponse(
                 attachment.getId(),
                 attachment.getFileName(),
                 attachment.getStoredName(),
@@ -630,6 +650,10 @@ public class ChatService {
                 attachment.getAttachmentType(),
                 "/api/chats/files/" + attachment.getStoredName()
         );
+        if (AttachmentPreview.eligible(attachment.getAttachmentType(), attachment.getContentType(), attachment.getFileSize())) {
+            response.setPreviewUrl(response.getUrl() + "?preview=true");
+        }
+        return response;
     }
 
     // Преобразует чат в DTO для списка чатов пользователя.

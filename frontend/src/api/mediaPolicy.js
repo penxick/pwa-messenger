@@ -10,3 +10,12 @@ export function canAutoLoadAttachment(attachment) {
 export function isProtectedAvatarSource(src) {
   return typeof src === 'string' && /^\/api\/users\/\d+\/avatar\?v=[a-f0-9]+(?:&preview=true)?$/.test(src);
 }
+
+export function getImagePreviewSource(attachment) {
+  if (attachment?.attachmentType !== 'IMAGE' || !canAutoLoadAttachment(attachment)
+    || Number(attachment.fileSize) < 128 * 1024
+    || !['image/png', 'image/jpeg'].includes(attachment.contentType?.toLowerCase())) return null;
+  const original = attachment.url;
+  return typeof original === 'string' && /^\/api\/chats\/files\/[^/?#]+$/.test(original)
+    && attachment.previewUrl === `${original}?preview=true` ? attachment.previewUrl : null;
+}

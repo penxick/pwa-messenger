@@ -28,3 +28,9 @@ Runner теперь выполняет ChatRegressionTest, ChatConcurrencyTest, 
 
 ## Расширение lifecycle аккаунта — 14.11.2026
 Runner включает AccountHttpRegressionTest с transactional fixtures и mock EmailService. PostgreSQL18.6:21tests,0failures/errors/skips,BUILD SUCCESS. Dump/restore8таблиц/100связанных сообщений/identity и проверки индексов/идемпотентности успешны. Временный контейнер удалён, рабочие ID/StartedAt не изменились. Настоящая SMTP-доставка не проверялась.
+
+## PNG/JPEG preview и защита ресурсов — 14.11.2026
+
+В runner добавлен AttachmentPreviewHttpTest (6 тестов) и java.awt.headless=true. Тест использует обычный test profile без фиксированной H2 datasource, поэтому runner действительно подставляет собственный PostgreSQL. PostgreSQL18.6:27tests,0failures/errors/skips,BUILD SUCCESS. Проверены metadata/обычные байты/PNG/JPEG preview, JWT/member/clear ACL, tampered GCM, unsafe/large/fallback и неисправный/wildcard MIME без исчерпания decryption slots. CPU-конкурентность и aspect — отдельные Java unit tests общего прогона; MockMvc не проверяет servlet multipart лимиты.
+
+Fixture restore1000, additive idempotency SQL/repeat, concurrent history index/repeat, dump/restore8таблиц,100связанных сообщений/nextidentity и ready/valid indexes прошли. Измерение цены индекса в этом прогоне не повторялось: SQL не менялся. Docker29.8.1/desktop-linux подтверждён из процесса Codex; после finally список penx.disposable-test=true пуст. ID/StartedAt/running всех трёх исходных контейнеров точно совпали со снимком до прогона. Рабочие БД/тома/сервисы не изменялись. Лог: backend/target/attachment-preview-postgres.log. Это изолированный синтетический стенд, не миграция пользовательской БД, не real Push и не restore пользовательских файлов.

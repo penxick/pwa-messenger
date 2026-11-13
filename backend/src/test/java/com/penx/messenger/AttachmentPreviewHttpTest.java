@@ -1,0 +1,227 @@
+package com.penx.messenger;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.penx.messenger.dto.OpenPrivateChatRequest;
+import com.penx.messenger.entity.User;
+import com.penx.messenger.repository.AttachmentRepository;
+import com.penx.messenger.repository.UserRepository;
+import com.penx.messenger.service.ChatService;
+import com.penx.messenger.service.TokenService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Random;
+import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.CRC32;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc(print = org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint.NONE)
+@ActiveProfiles("test") @Transactional
+class AttachmentPreviewHttpTest {
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired UserRepository users;
+    @Autowired AttachmentRepository attachments;
+    @Autowired ChatService chats;
+    @Autowired TokenService tokens;
+    private final List<Path> createdFiles = new ArrayList<>();
+
+    @AfterEach void removeSyntheticUploads() throws Exception {
+        for (Path path : createdFiles) Files.deleteIfExists(path);
+    }
+
+    @Test void imageMetadataOffersProtectedPreviewAndDefaultDownloadKeepsOriginalBytes() throws Exception {
+        var fixture = conversation();
+        for (String format : new String[]{"png", "jpeg"}) {
+            byte[] original = image(900, 600, format);
+            assertTrue(original.length >= 128 * 1024, "Fixture must exercise the preview size threshold");
+            String mime = "image/" + format;
+            JsonNode uploaded = upload(fixture, "image." + format, mime, original);
+            String path = uploaded.path("url").asText();
+            assertEquals(path + "?preview=true", uploaded.path("previewUrl").asText());
+            mvc.perform(get(path).header("Authorization", fixture.peerBearer()))
+                .andExpect(status().isOk()).andExpect(content().contentType(mime))
+                .andExpect(content().bytes(original));
+            byte[] preview = mvc.perform(get(path).param("preview", "true")
+                    .header("Authorization", fixture.peerBearer()))
+                .andExpect(status().isOk()).andExpect(content().contentType(mime))
+                .andExpect(header().string("Cache-Control", "private, no-store"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andReturn().getResponse().getContentAsByteArray();
+            var decoded = ImageIO.read(new ByteArrayInputStream(preview));
+            assertNotNull(decoded);
+            assertEquals(320, decoded.getWidth());
+            assertEquals(213, decoded.getHeight());
+            assertTrue(preview.length < original.length);
+            assertTrue(preview.length <= 512 * 1024);
+            System.out.println("ATTACHMENT PREVIEW format=" + format + " sourceBytes=" + original.length
+                + " previewBytes=" + preview.length);
+            mvc.perform(get("/api/chats/" + fixture.chatId() + "/messages/page")
+                    .header("Authorization", fixture.peerBearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("items[?(@.id == " + uploaded.path("messageId").asLong()
+                    + ")].attachments[0].previewUrl").value(org.hamcrest.Matchers.contains(path + "?preview=true")));
+            mvc.perform(head(path).param("preview", "true").header("Authorization", fixture.peerBearer()))
+                .andExpect(status().isOk()).andExpect(header().longValue("Content-Length", preview.length));
+        }
+    }
+
+    @Test void previewEnforcesAuthenticationMembershipAndHistoryClearingBeforeReadingBytes() throws Exception {
+        var fixture = conversation();
+        JsonNode uploaded = upload(fixture, "private.png", "image/png", image(900, 600, "png"));
+        String path = uploaded.path("url").asText();
+        var stranger = user();
+        // A corrupt encrypted source would fail decryption: denials must happen first.
+        Path encrypted = Path.of(attachments.findById(uploaded.path("id").asLong()).orElseThrow().getFilePath());
+        byte[] saved = Files.readAllBytes(encrypted);
+        saved[saved.length - 1] ^= 1;
+        Files.write(encrypted, saved);
+        mvc.perform(get(path).param("preview", "true")).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).param("preview", "true").header("Authorization", bearer(stranger)))
+            .andExpect(status().isForbidden());
+        chats.deleteChat(fixture.chatId(), fixture.peer().getId(), false);
+        mvc.perform(get(path).param("preview", "true").header("Authorization", fixture.peerBearer()))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(path).param("preview", "true").header("Authorization", fixture.ownerBearer()))
+            .andExpect(status().isInternalServerError());
+    }
+
+    @Test void unsupportedSmallAndOversizeImagesDoNotAdvertisePreview() throws Exception {
+        var fixture = conversation();
+        JsonNode small = upload(fixture, "small.png", "image/png", image(100, 50, "png"));
+        assertTrue(small.path("previewUrl").isMissingNode() || small.path("previewUrl").isNull());
+        byte[] gif = image(500, 400, "gif");
+        JsonNode unsupported = upload(fixture, "animation.gif", "image/gif", gif);
+        assertTrue(unsupported.path("previewUrl").isMissingNode() || unsupported.path("previewUrl").isNull());
+        assertOriginal(fixture, unsupported, gif);
+        byte[] large = new byte[8 * 1024 * 1024 + 1];
+        JsonNode oversized = upload(fixture, "large.png", "image/png", large);
+        assertTrue(oversized.path("previewUrl").isMissingNode() || oversized.path("previewUrl").isNull());
+        assertOriginal(fixture, oversized, large);
+        // Stale/corrupt metadata must not remove the actual-byte read bound.
+        var attachment = attachments.findById(oversized.path("id").asLong()).orElseThrow();
+        attachment.setFileSize(128L * 1024);
+        attachments.saveAndFlush(attachment);
+        assertOriginal(fixture, oversized, large);
+    }
+
+    @Test void pngAnimationAndColourMetadataRetainOriginalRepresentation() throws Exception {
+        var fixture = conversation();
+        byte[] png = image(900, 600, "png");
+        for (String chunk : new String[]{"acTL", "iCCP", "eXIf"}) {
+            byte[] original = insertChunk(png, chunk);
+            JsonNode uploaded = upload(fixture, "metadata.png", "image/png", original);
+            assertOriginal(fixture, uploaded, original);
+        }
+    }
+
+    @Test void corruptOrAlreadySmallDimensionCandidateFallsBackToOriginalBytes() throws Exception {
+        var fixture = conversation();
+        byte[] corrupt = new byte[128 * 1024];
+        JsonNode uploaded = upload(fixture, "corrupt.png", "image/png", corrupt);
+        assertOriginal(fixture, uploaded, corrupt);
+        byte[] png = image(300, 300, "png");
+        assertTrue(png.length >= 128 * 1024);
+        JsonNode smallDimensions = upload(fixture, "small-dimensions.png", "image/png", png);
+        assertOriginal(fixture, smallDimensions, png);
+    }
+
+    @Test void malformedPreviewMimeDoesNotConsumeDecryptionCapacityForOtherDownloads() throws Exception {
+        var fixture = conversation();
+        byte[] plain = "synthetic valid download".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        JsonNode valid = upload(fixture, "valid.txt", "text/plain", plain);
+        for (String mime : new String[]{"invalid", "*/*", "image/*"}) {
+            JsonNode malformed = upload(fixture, "invalid-type.bin", mime, new byte[]{1, 2, 3});
+            for (boolean preview : new boolean[]{false, true}) {
+                for (int attempt = 0; attempt < 9; attempt++) {
+                    mvc.perform(get(malformed.path("url").asText()).param("preview", Boolean.toString(preview))
+                            .header("Authorization", fixture.peerBearer()))
+                        .andExpect(status().isInternalServerError());
+                }
+                for (int attempt = 0; attempt < 9; attempt++) {
+                    mvc.perform(get(valid.path("url").asText()).header("Authorization", fixture.peerBearer()))
+                        .andExpect(status().isOk()).andExpect(content().bytes(plain));
+                }
+            }
+        }
+    }
+
+    private void assertOriginal(Conversation fixture, JsonNode uploaded, byte[] original) throws Exception {
+        mvc.perform(get(uploaded.path("url").asText()).param("preview", "true")
+                .header("Authorization", fixture.peerBearer()))
+            .andExpect(status().isOk()).andExpect(content().bytes(original));
+    }
+
+    private JsonNode upload(Conversation fixture, String name, String mime, byte[] bytes) throws Exception {
+        var message = chats.uploadAttachment(fixture.chatId(), fixture.owner().getId(),
+            new MockMultipartFile("file", name, mime, bytes));
+        createdFiles.add(Path.of(attachments.findById(message.getAttachments().getFirst().getId())
+            .orElseThrow().getFilePath()));
+        var attachment = json.valueToTree(message.getAttachments().getFirst());
+        ((com.fasterxml.jackson.databind.node.ObjectNode) attachment).put("messageId", message.getId());
+        return attachment;
+    }
+
+    private Conversation conversation() {
+        User owner = user(), peer = user();
+        long chat = chats.openPrivateChat(new OpenPrivateChatRequest(owner.getId(), peer.getPublicId())).getId();
+        return new Conversation(chat, owner, peer, bearer(owner), bearer(peer));
+    }
+
+    private User user() {
+        String name = "preview" + UUID.randomUUID().toString().replace("-", "");
+        var user = new User(); user.setUsername(name); user.setPublicId(name);
+        user.setEmail(name + "@test.invalid"); user.setPassword("synthetic");
+        return users.saveAndFlush(user);
+    }
+
+    private String bearer(User user) { return "Bearer " + tokens.create(user); }
+
+    private record Conversation(long chatId, User owner, User peer, String ownerBearer, String peerBearer) {}
+
+    private static byte[] image(int width, int height, String format) throws Exception {
+        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        try {
+            var random = new Random(1411);
+            for (int y = 0; y < height; y++) for (int x = 0; x < width; x++)
+                image.setRGB(x, y, random.nextInt(0x1000000));
+            var output = new ByteArrayOutputStream();
+            assertTrue(ImageIO.write(image, format, output));
+            return output.toByteArray();
+        } finally { image.flush(); }
+    }
+
+    private static byte[] insertChunk(byte[] png, String type) throws Exception {
+        var chunk = new ByteArrayOutputStream();
+        chunk.write(type.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        chunk.write(new byte[]{0, 0, 0, 1, 0, 0, 0, 0});
+        byte[] data = chunk.toByteArray();
+        var crc = new CRC32(); crc.update(data);
+        var output = new ByteArrayOutputStream();
+        output.write(png, 0, 33);
+        var writer = new java.io.DataOutputStream(output);
+        writer.writeInt(8); writer.write(data); writer.writeInt((int) crc.getValue());
+        output.write(png, 33, png.length - 33);
+        return output.toByteArray();
+    }
+}

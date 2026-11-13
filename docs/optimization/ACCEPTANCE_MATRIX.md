@@ -17,9 +17,9 @@
 | 11 | Mute | chat-controls: payload/rollback; Push recipient projection | Реальная Push-доставка |
 | 12 | Удаление | chat-controls: отмена и оба режима; сервис; shell: clear/denied без resurrection | API500/retry и duplicate-confirm1DELETE проверены; real UI/API delete race остаётся |
 | 13 | Общение после удаления | ChatRegressionTest: clear/resume | Два real browser клиента |
-| 14 | Вложения/голос | Настоящий multipart/encryption/PNG у A/B; HTTP/process tests; voice: synthetic MediaRecorder/playback | Реальные микрофоны, кодеки, большие файлы и устройства |
+| 14 | Вложения/голос | Настоящий multipart/encryption/PNG у A/B: preview320 и явный original1600; PNG/JPEG byte identity/ACL/fallback/budgets; desktop/mobile geometry/decode/retry; voice: synthetic MediaRecorder/playback | Реальные микрофоны, кодеки, большие файлы и устройства; CPU/active RAM и остальные форматы |
 | 15 | Профиль собеседника | shell: компактный JWT avatar; AccountHttpRegressionTest: public email не раскрывается | Полный профиль на устройствах |
-| 16 | Материалы | shell: каталог, clear/denied; серверные cursor/category queries | Полный real API каталог |
+| 16 | Материалы | shell: каталог, clear/denied; cursor/category queries; настоящий HTTP media-каталог с previewUrl, повторным использованием Blob чата и явным original | Остальные категории и пагинация в real browser/API, устройства |
 | 17 | Тема | shell: live применение и reload | Устройства |
 | 18 | Фон | shell: пользовательский фон и reload | Устройства |
 | 19 | Мобильная PWA | Мобильные viewports, hidden chat, avatar, остановка записи | Физическая установка/standalone/клавиатура/offline/Push |

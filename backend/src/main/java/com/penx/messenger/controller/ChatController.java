@@ -56,11 +56,21 @@ public class ChatController {
     }
 
     @GetMapping("/files/{storedName}")
-    public ResponseEntity<Resource> getFile(@PathVariable String storedName) {
+    public ResponseEntity<Resource> getFile(@PathVariable String storedName,
+            @RequestParam(defaultValue = "false") boolean preview) {
         chatService.requireAttachmentAccess(storedName, currentUser.id());
         // MIME type comes from the database, not from the encrypted bytes on disk.
-        MediaType contentType = MediaType.parseMediaType(chatService.getAttachmentContentType(storedName));
-        Resource resource = chatService.loadAttachmentAsResource(storedName);
+        MediaType contentType;
+        Resource resource;
+        if (preview) {
+            var representation = chatService.loadAttachmentRepresentation(storedName, true);
+            contentType = representation.contentType();
+            resource = representation.resource();
+        } else {
+            contentType = MediaType.parseMediaType(chatService.getAttachmentContentType(storedName));
+            if (!contentType.isConcrete()) throw new IllegalArgumentException("Attachment content type must be concrete");
+            resource = chatService.loadAttachmentAsResource(storedName);
+        }
         return ResponseEntity.ok()
                 .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
                 .header("X-Content-Type-Options", "nosniff")
