@@ -1,8 +1,9 @@
 # Disposable PostgreSQL only. Never accepts a production URL, credentials or volume.
-param([string]$Image = 'postgres:18.6')
+param([string]$Image = 'postgres:18.6', [switch]$MeasureIndex)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$name = 'penx-test-' + [Guid]::NewGuid().ToString('N')
+$invocation = [Guid]::NewGuid().ToString('N')
+$name = 'penx-test-' + $invocation
 $password = [Guid]::NewGuid().ToString('N')
 $created = $false
 Push-Location (Join-Path $root 'backend')
@@ -11,7 +12,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Docker Engine unavailable. No automatic startup or changes to working services.' }
     & docker image inspect $Image *> $null
     if ($LASTEXITCODE -ne 0) { throw 'Local PostgreSQL image unavailable. No automatic pull or Docker startup.' }
-    & docker run --detach --name $name --label penx.disposable-test=true --network bridge --publish '127.0.0.1::5432' --tmpfs '/var/lib/postgresql:rw' --env POSTGRES_DB=penx_fixture --env POSTGRES_USER=penx_fixture --env "POSTGRES_PASSWORD=$password" $Image | Out-Null
+    & docker run --detach --name $name --label penx.disposable-test=true --label "penx.test-invocation=$invocation" --network bridge --publish '127.0.0.1::5432' --tmpfs '/var/lib/postgresql:rw' --env POSTGRES_DB=penx_fixture --env POSTGRES_USER=penx_fixture --env "POSTGRES_PASSWORD=$password" $Image | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Cannot create disposable PostgreSQL' }
     $created = $true
     $ready = $false
@@ -110,7 +111,22 @@ FROM fixture_chat c CROSS JOIN generate_series(1,100) n;
     $idempotencySql | & docker exec -i $name psql -U penx_fixture -d penx_app_restored -v ON_ERROR_STOP=1
     if ($LASTEXITCODE -ne 0) { throw 'Restored idempotency schema validation failed' }
     Write-Output 'IDEMPOTENCY RESTORE OK: column and unique index verified'
+    if ($MeasureIndex) {
+        $benchmarkSql = Get-Content (Join-Path $PSScriptRoot 'sql/Measure-MessageIndex.sql') -Raw
+        $measurement = @($benchmarkSql | & docker exec -i $name psql -X -U penx_fixture -d penx_fixture -qAt -v ON_ERROR_STOP=1) -join [Environment]::NewLine
+        if ($LASTEXITCODE -ne 0) { throw 'Disposable index measurement failed' }
+        $report = $measurement | ConvertFrom-Json -ErrorAction Stop
+        if (!$report.samples -or !$report.summary) { throw 'Incomplete index measurement report' }
+        [IO.File]::WriteAllText((Join-Path $root 'docs/optimization/INDEX_WRITE_COMPARISON.json'), $measurement + [Environment]::NewLine)
+        Write-Output "INDEX MEASUREMENT OK: $($report.samples.Count) SQL samples; disposable fixture only"
+    }
 } finally {
+    if (!$created) {
+        # A failed run may still have created a stopped container. Only our nonce
+        # permits cleanup; never remove an unrelated container on name collision.
+        $owner = & docker inspect --format '{{index .Config.Labels "penx.test-invocation"}}' $name 2>$null
+        $created = $LASTEXITCODE -eq 0 -and $owner -eq $invocation
+    }
     if ($created) {
         # Only this invocation's random container, no volumes and no compose operations.
         & docker rm --force $name | Out-Null
