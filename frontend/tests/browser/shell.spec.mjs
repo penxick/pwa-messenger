@@ -116,6 +116,44 @@ test('sending while initial history is pending preserves both messages', async (
   await expect(page.getByText('Sent during load', { exact: true })).toBeVisible();
 });
 
+for (const width of [390, 1440]) {
+test(`long chat list loads protected avatars only near the viewport (${width})`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 });
+  const chats = Array.from({ length: 100 }, (_, index) => ({ ...dialog, chatId: index + 10,
+    otherUser: { id: index + 10, username: `Viewport Peer ${index}`, publicId: `viewport_${index}`,
+      avatarUrl: `/api/users/${index + 10}/avatar?v=${'a'.repeat(64)}&preview=true` } }));
+  const requested = new Set();
+  await page.route('**/api/chats/user/1?compact=true', route => route.fulfill({ json: chats }));
+  await page.route('**/api/users/*/avatar?*', route => {
+    expect(route.request().headers().authorization).toBe('Bearer test-session-only');
+    requested.add(new URL(route.request().url()).pathname);
+    return route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7WQAAAAASUVORK5CYII=', 'base64') });
+  });
+  await page.goto('/chats');
+  await expect(page.getByRole('link', { name: /Viewport Peer 0/ })).toBeVisible();
+  await expect.poll(() => requested.size).toBeGreaterThan(0);
+  expect(requested.has('/api/users/109/avatar')).toBe(false);
+  expect(requested.size).toBeLessThan(25);
+  await page.getByRole('link', { name: /Viewport Peer 99/ }).scrollIntoViewIfNeeded();
+  await expect.poll(() => requested.has('/api/users/109/avatar')).toBe(true);
+  expect(requested.size).toBeLessThan(40);
+});
+}
+
+test('protected avatars still load when IntersectionObserver is unavailable', async ({ page }) => {
+  await page.addInitScript(() => { window.IntersectionObserver = undefined; });
+  const avatarUrl = `/api/users/2/avatar?v=${'a'.repeat(64)}&preview=true`;
+  await page.route('**/api/chats/user/1?compact=true', route => route.fulfill({ json: [{ ...dialog, otherUser: { ...peer, avatarUrl } }] }));
+  await page.route('**/api/users/2/avatar?*', route => {
+    expect(route.request().headers().authorization).toBe('Bearer test-session-only');
+    return route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7WQAAAAASUVORK5CYII=', 'base64') });
+  });
+  const errors = []; page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/chats');
+  await expect(page.locator('img[src^="data:image/png"]').first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('older page preserves scroll position while polling adds a new message', async ({ page }) => {
   const message = id => ({ id, chatId: 7, sender: peer, text: `History row ${id}`, attachments: [] });
   let releaseOlder;

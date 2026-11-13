@@ -1,12 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { authFetch } from '../api/api';
 import { sessionSignal } from '../api/session';
 
-export default function ProtectedImage({ src, alt = '', ...props }) {
+export default function ProtectedImage({ src, alt = '', ref, ...props }) {
   const protectedSource = /^\/api\/users\/\d+\/avatar\?v=[a-f0-9]+(?:&preview=true)?$/.test(src || '');
+  const [element, setElement] = useState(null);
+  const [nearViewport, setNearViewport] = useState(false);
+  const canObserve = typeof IntersectionObserver === 'function';
+  const imageRef = useCallback(node => {
+    setElement(node);
+    if (typeof ref === 'function') return ref(node);
+    else if (ref) ref.current = node;
+  }, [ref]);
+  useEffect(() => {
+    if (!protectedSource || !element || !canObserve) return;
+    let root = element.parentElement;
+    while (root && !['auto', 'scroll'].includes(getComputedStyle(root).overflowY)) root = root.parentElement;
+    const observer = new IntersectionObserver(entries => {
+      setNearViewport(entries.some(entry => entry.isIntersecting));
+    }, { root, rootMargin: '150px' });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [protectedSource, element, canObserve]);
   const account = JSON.parse(localStorage.getItem('user') || 'null')?.id;
-  const query = useQuery({ queryKey: ['account', String(account), 'avatar', src], enabled: protectedSource,
+  const query = useQuery({ queryKey: ['account', String(account), 'avatar', src], enabled: protectedSource && (!canObserve || nearViewport),
     staleTime: Infinity, gcTime: 60000,
     queryFn: async ({ signal }) => {
       const avatarSession = sessionSignal();
@@ -23,7 +41,7 @@ export default function ProtectedImage({ src, alt = '', ...props }) {
       });
     },
   });
-  return <img {...props} alt={alt} src={protectedSource ? query.data || undefined : src} />;
+  return <img {...props} ref={imageRef} alt={alt} src={protectedSource ? query.data || undefined : src} />;
 }
 
 export function DeferredMedia({ children, releaseOffscreen = false }) {
