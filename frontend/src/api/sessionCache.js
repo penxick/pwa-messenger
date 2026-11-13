@@ -7,6 +7,15 @@ export function getCachedMessages(userId, chatId) {
   if (!userId || !chatId) return null;
   return readDisk(userId, `messages_${chatId}`);
 }
+export function seedCachedHistory(userId, chatId) {
+  if (!userId || !chatId) return;
+  const key = accountKey(userId, 'history', chatId);
+  // Existing empty/error/denied queries are authoritative; never revive them from disk.
+  if (queryClient.getQueryState(key) !== undefined) return;
+  const items = getCachedMessages(userId, chatId);
+  // Avoid initialData: Query retains it in resetState even after remote revocation.
+  if (items) queryClient.setQueryData(key, { items, initialized: false }, { updatedAt: 0 });
+}
 export function cacheMessages(userId, chatId, messages) {
   if (!userId || !chatId || !Array.isArray(messages)) return;
   // Save just a bounded recent window; messages remain authoritative on the server.
@@ -71,6 +80,15 @@ export async function purgeDeletedChat(userId, chatId) {
   queryClient.removeQueries({ predicate: query => matches(query) && (query.queryKey[2] === 'materials' || query.queryKey.length > 4) });
   queryClient.setQueryData(accountKey(userId, 'history', chatId), { items: [], initialized: false, hasOlder: false });
   clearCachedMessages(userId, chatId);
+}
+
+export async function purgeClearedMaterials(userId, chatId, clearedThrough) {
+  if (!userId || !chatId || !Number.isFinite(clearedThrough) || clearedThrough <= 0) return;
+  const matches = query => query.queryKey[0] === 'account' && String(query.queryKey[1]) === String(userId)
+    && query.queryKey[2] === 'materials' && String(query.queryKey[3]) === String(chatId)
+    && Number(query.queryKey[5] || 0) < clearedThrough;
+  await queryClient.cancelQueries({ predicate: matches });
+  queryClient.removeQueries({ predicate: matches });
 }
 
 export async function denyCachedChat(userId, chatId) {

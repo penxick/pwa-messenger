@@ -15,7 +15,7 @@
 | 9 | Прочтение | Сервис, TwoClientHttpTest, real-api.mjs: receipt у отправителя | Устройства и расширенные гонки |
 | 10 | Pin/unpin | chat-controls: payload, успешные переключения, rollback; сервисные тесты | Real browser/API persistence, overlapping UI mutations |
 | 11 | Mute | chat-controls: payload/rollback; Push recipient projection | Реальная Push-доставка |
-| 12 | Удаление | chat-controls: отмена и оба режима; сервис; shell: clear/denied без resurrection | API500/retry и duplicate-confirm1DELETE проверены; real UI/API delete race остаётся |
+| 12 | Удаление | chat-controls: отмена и оба режима; сервис; shell: clear/denied; Query purge head/older403/404 и clear, disk-warm resetState, late-loader/logout guards | API500/retry и duplicate-confirm1DELETE проверены; real UI/API delete race и устройства остаются |
 | 13 | Общение после удаления | ChatRegressionTest: clear/resume | Два real browser клиента |
 | 14 | Вложения/голос | Настоящий multipart/encryption/PNG у A/B: preview320 и явный original1600; PNG/JPEG byte identity/ACL/fallback/budgets; desktop/mobile geometry/decode/retry; voice: synthetic MediaRecorder/playback | Реальные микрофоны, кодеки, большие файлы и устройства; CPU/active RAM и остальные форматы |
 | 15 | Профиль собеседника | shell: компактный JWT avatar; AccountHttpRegressionTest: public email не раскрывается | Полный профиль на устройствах |

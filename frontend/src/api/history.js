@@ -2,22 +2,19 @@ import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { queryClient, accountKey } from './queryClient';
 import { getMessagePage } from './api';
-import { cacheMessages, getCachedMessages, clearCachedMessages } from './sessionCache';
+import { cacheMessages, seedCachedHistory, clearCachedMessages, denyCachedChat, purgeClearedMaterials } from './sessionCache';
 import { olderPageOptions } from './historyPage.js';
 import { mergeHistory } from './historyMerge.js';
 import { historyPollInterval } from './polling.js';
+import { sessionSignal } from './session.js';
 export { mergeHistory } from './historyMerge.js';
 
 export function useChatHistory(userId, chatId, enabled) {
   const key = accountKey(userId, 'history', chatId);
+  seedCachedHistory(userId, chatId);
   const query = useQuery({
     queryKey: key,
     enabled: Boolean(enabled && userId && chatId),
-    initialData: () => {
-      const items = getCachedMessages(userId, chatId);
-      return items ? { items, initialized: false } : undefined;
-    },
-    initialDataUpdatedAt: 0,
     staleTime: 0,
     refetchInterval: historyPollInterval,
     queryFn: async ({ signal }) => {
@@ -35,7 +32,12 @@ export function useChatHistory(userId, chatId, enabled) {
       // can have higher IDs than peer messages not yet observed by this client.
       const pollCursor = Math.max(after || 0, next.clearedThroughMessageId || 0,
         page.items.at(-1)?.id || 0);
+      if ((next.clearedThroughMessageId || 0) > (previous?.clearedThroughMessageId || 0)) {
+        await purgeClearedMaterials(userId, chatId, next.clearedThroughMessageId);
+        clearCachedMessages(userId, chatId);
+      }
       // Preserve messages confirmed while the request was in flight.
+      // Read after asynchronous cleanup too: a send may complete during cancellation.
       const current = queryClient.getQueryData(key);
       if (current !== previous && current?.items) {
         next = mergeHistory(next, { ...current, items: current.items || [] }, userId);
@@ -44,11 +46,14 @@ export function useChatHistory(userId, chatId, enabled) {
           next.nextBefore = current.nextBefore;
         }
       }
-      if ((next.clearedThroughMessageId || 0) > (previous?.clearedThroughMessageId || 0)) clearCachedMessages(userId, chatId);
       return { ...next, pollCursor, accessDenied: false };
     },
   });
-  const denied = Boolean(query.data?.accessDenied) || [403, 404].includes(query.error?.status);
+  const remoteDenied = [403, 404].includes(query.error?.status);
+  const denied = Boolean(query.data?.accessDenied) || remoteDenied;
+  useEffect(() => {
+    if (remoteDenied) void denyCachedChat(userId, chatId);
+  }, [remoteDenied, userId, chatId]);
   useEffect(() => {
     if (denied) clearCachedMessages(userId, chatId);
     else if (query.data?.items) cacheMessages(userId, chatId, query.data.items);
@@ -57,8 +62,24 @@ export function useChatHistory(userId, chatId, enabled) {
   async function loadOlder(beforeCommit) {
     const current = queryClient.getQueryData(key);
     if (!current?.hasOlder || !current.nextBefore) return;
-    const page = await queryClient.fetchQuery(olderPageOptions(key, current.nextBefore,
-      ({ signal }) => getMessagePage(chatId, { before: current.nextBefore }, { signal })));
+    const lifetime = sessionSignal();
+    const originalQuery = queryClient.getQueryCache().find({ queryKey: key, exact: true });
+    let page;
+    try {
+      page = await queryClient.fetchQuery(olderPageOptions(key, current.nextBefore,
+        ({ signal }) => getMessagePage(chatId, { before: current.nextBefore }, { signal })));
+    } catch (error) {
+      if (!lifetime.aborted && [403, 404].includes(error.status)) await denyCachedChat(userId, chatId);
+      throw error;
+    }
+    const latest = queryClient.getQueryData(key);
+    if ((page.clearedThroughMessageId || 0) > (latest?.clearedThroughMessageId || 0)) {
+      await purgeClearedMaterials(userId, chatId, page.clearedThroughMessageId);
+      clearCachedMessages(userId, chatId);
+    }
+    const committed = queryClient.getQueryData(key);
+    if (lifetime.aborted || queryClient.getQueryCache().find({ queryKey: key, exact: true }) !== originalQuery
+      || !committed?.initialized || committed.accessDenied) return;
     beforeCommit?.();
     queryClient.setQueryData(key, latest => ({ ...mergeHistory(latest, page, userId), hasOlder: page.hasMore, nextBefore: page.nextBefore }));
   }

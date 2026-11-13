@@ -30,3 +30,5 @@
 После opt-in SQL tradeoff benchmark этапы5/9 повышены на5п.п.: измерены executor read/INSERT500/WAL/indexsize на одинаковых данных. Это не commit/request latency и не production-диск. Ограничения INDEX_WRITE_COST.md.
 
 После блока миниатюр вложений этапы3/4/6/9 повышены на5п.п.: общий UI preview/original с decode/retry, ограниченный backend PNG/JPEG, настоящая HTTP/JWT/encryption проверка и измеренное уменьшение тел ответа. Общий прогресс 75→77%. Это закрывает часть требований к медиа и передаче данных, а не весь этап или CPU/RAM под нагрузкой. Ограничения и результаты — ATTACHMENT_PREVIEWS.md.
+
+Последующий QUERY_REVOCATION.md исправляет удержание отозванной истории/materials и disk initial snapshot, а также late older commit. Процент оставлен77%: это локальные исправления той же области, не новый полностью закрытый этап и не измерение общей heap/active RAM.
