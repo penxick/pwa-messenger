@@ -121,7 +121,8 @@ public class UserController {
     }
 
     @GetMapping("/{id}/avatar")
-    public ResponseEntity<byte[]> getAvatar(@PathVariable Long id) {
+    public ResponseEntity<byte[]> getAvatar(@PathVariable Long id,
+            @RequestParam(defaultValue = "false") boolean preview) {
         currentUser.id();
         String value = userService.getUserById(id).getAvatarUrl();
         if (value == null || !value.startsWith("data:image/") || !value.contains(";base64,"))
@@ -129,10 +130,13 @@ public class UserController {
         int separator = value.indexOf(";base64,");
         try {
             byte[] bytes = java.util.Base64.getDecoder().decode(value.substring(separator + 8));
+            String contentType = value.substring(5, separator);
+            var image = preview ? com.penx.messenger.service.AvatarPreview.create(bytes, contentType)
+                : new com.penx.messenger.service.AvatarPreview.Result(bytes, contentType);
             return ResponseEntity.ok().header("Cache-Control", "private, no-store")
                 .header("X-Content-Type-Options", "nosniff")
-                .contentType(org.springframework.http.MediaType.parseMediaType(value.substring(5, separator)))
-                .body(bytes);
+                .contentType(org.springframework.http.MediaType.parseMediaType(image.contentType()))
+                .body(image.bytes());
         } catch (IllegalArgumentException invalid) { return ResponseEntity.notFound().build(); }
     }
 

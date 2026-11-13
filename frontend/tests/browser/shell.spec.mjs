@@ -63,8 +63,9 @@ test('cross-tab logout immediately hides private messages', async ({ page, conte
   await expect(page.getByText('Synthetic message', { exact: true })).toHaveCount(0);
 });
 
-test('compact avatar loads with authorization and is shared by list and header', async ({ page }) => {
-  const avatarUrl = '/api/users/2/avatar?v=' + 'a'.repeat(64);
+for (const preview of [false, true]) {
+test(`compact avatar loads with authorization and is shared by list and header (${preview})`, async ({ page }) => {
+  const avatarUrl = '/api/users/2/avatar?v=' + 'a'.repeat(64) + (preview ? '&preview=true' : '');
   const compact = { ...dialog, otherUser: { ...peer, avatarUrl } };
   let requests = 0;
   await page.route('**/api/chats/user/1?compact=true', route => route.fulfill({ json: [compact] }));
@@ -83,6 +84,7 @@ test('compact avatar loads with authorization and is shared by list and header',
   expect(requests).toBe(initial);
   expect(requests).toBeLessThanOrEqual(2);
 });
+}
 
 test('sending while initial history is pending preserves both messages', async ({ page }) => {
   let release;
@@ -562,3 +564,44 @@ test(`late microphone permission releases tracks after leaving the chat (${desti
   expect(await page.evaluate(() => window.fixtureRecorders)).toBe(0);
 });
 }
+
+test('theme updates the preserved desktop composer and survives reload', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/chats/7');
+  const composer = page.getByRole('textbox', { name: 'Сообщение', exact: true });
+  await composer.fill('theme draft');
+  await composer.evaluate(el => { el.dataset.themeFixture = 'same'; });
+  await page.getByRole('button', { name: /Настройки/ }).first().click();
+  await page.getByRole('button', { name: /^Тема\s*›$/ }).click();
+  await page.getByRole('button', { name: /^Белая/ }).click();
+  await expect(composer).toHaveCSS('color', 'rgb(17, 24, 39)');
+  await expect(composer).toHaveValue('theme draft');
+  await expect(composer).toHaveAttribute('data-theme-fixture', 'same');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('appTheme')).mode)).toBe('white');
+  await page.evaluate(() => { history.pushState({}, '', '/chats/7'); dispatchEvent(new PopStateEvent('popstate')); });
+  await page.reload();
+  await expect(composer).toHaveCSS('color', 'rgb(17, 24, 39)');
+});
+
+test('custom chat background updates the active conversation and survives reload', async ({ page }) => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7WQAAAAASUVORK5CYII=', 'base64');
+  await page.route('https://images.unsplash.com/**', route => route.fulfill({ contentType: 'image/png', body: png }));
+  page.on('dialog', dialog => dialog.accept());
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/chats/7');
+  const composer = page.getByRole('textbox', { name: 'Сообщение', exact: true });
+  await composer.fill('background draft');
+  await page.getByRole('button', { name: /Настройки/ }).first().click();
+  await page.getByRole('button', { name: /^Тема чатов/ }).click();
+  await page.locator('input[type="file"][accept="image/*"]').setInputFiles({ name: 'fixture.png', mimeType: 'image/png', buffer: png });
+  const background = () => page.getByText('Synthetic message', { exact: true }).last().evaluate(el => {
+    while (el && getComputedStyle(el).overflowY !== 'auto') el = el.parentElement;
+    return el ? getComputedStyle(el).backgroundImage : '';
+  });
+  await expect.poll(background).toContain('data:image/png;base64,');
+  await expect(composer).toHaveValue('background draft');
+  await page.evaluate(() => { history.pushState({}, '', '/chats/7'); dispatchEvent(new PopStateEvent('popstate')); });
+  await page.reload();
+  await expect(page.getByText('Synthetic message', { exact: true }).last()).toBeVisible();
+  await expect.poll(background).toContain('data:image/png;base64,');
+});

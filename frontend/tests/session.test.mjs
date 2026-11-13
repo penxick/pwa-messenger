@@ -82,3 +82,21 @@ test('session switch while parsing a JSON body rejects old account data', async 
   releaseBody([{ id: 7, text: 'old account fixture' }]);
   await assert.rejects(pending, { name: 'AbortError' });
 });
+
+for (const operation of ['upload', 'download']) {
+  test(`${operation} body from an ended session is rejected`, async () => {
+    const { uploadAttachment, downloadProtectedFile } = await import('../src/api/api.js');
+    session.startSession({ id: 1 }, `${operation}-old`);
+    let releaseBody, bodyStarted;
+    const started = new Promise(resolve => { bodyStarted = resolve; });
+    const body = () => { bodyStarted(); return new Promise(resolve => { releaseBody = resolve; }); };
+    globalThis.fetch = async () => ({ status: 200, ok: true, headers: { get: () => 'application/json' }, json: body, blob: body });
+    const pending = operation === 'upload'
+      ? uploadAttachment(7, 1, new File(['synthetic'], 'fixture.txt', { type: 'text/plain' }))
+      : downloadProtectedFile('/api/chats/files/fixture.enc');
+    await started;
+    session.startSession({ id: 2 }, `${operation}-new`);
+    releaseBody(operation === 'upload' ? { id: 7 } : new Blob(['private fixture']));
+    await assert.rejects(pending, { name: 'AbortError' });
+  });
+}

@@ -51,3 +51,8 @@
 - UI/UX Pro Max и Vercel React использовать для качества и производительности без самовольного изменения референса; Context7 — для актуальных API; native субагенты — для независимых страниц/секций/ревью с явными владельцами файлов.
 - Обязателен цикл source screenshot → React implementation → local screenshot при тех же размерах/состоянии → исправление различий → проверки. Сохранять оставшиеся пробелы, не заявлять точное совпадение без измерений.
 - Не переносить Next.js-конфигурацию шаблона в Vite frontend PenxMessenger и не заменять его файлы. Наличие навыка не разрешает публикацию, рабочие формы/платежи или модификацию чужих сервисов.
+
+## Опциональная full-stack browser регрессия
+- Сначала собрать frontend, затем из backend выполнить .\mvnw.cmd -B -ntp '-Dtest=RealBrowserHttpTest' '-Dpenx.browser.test=true' '-DargLine=-Xmx256m' test.
+- Тест запускает отдельный loopback backend с принудительно уникальной H2 и каталогом synthetic uploads. Node-стенд обслуживает dist и проксирует реальный API; два Chrome context используют разные синтетические JWT. Docker, рабочая БД и production credentials не используются.
+- Без penx.browser.test=true класс пропускается. Нужны существующие Node/Chrome/@playwright/test и собранный dist; повторные зависимости не устанавливать. Логи в backend/target/real-browser-http.log не должны содержать JWT.

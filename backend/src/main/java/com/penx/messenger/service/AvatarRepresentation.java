@@ -7,7 +7,7 @@ public final class AvatarRepresentation {
         try {
             byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
                 .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            return "/api/users/" + userId + "/avatar?v=" + java.util.HexFormat.of().formatHex(digest);
+            return "/api/users/" + userId + "/avatar?v=" + java.util.HexFormat.of().formatHex(digest) + "&preview=true";
         } catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
 }

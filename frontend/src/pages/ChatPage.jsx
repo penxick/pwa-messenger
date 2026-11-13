@@ -322,6 +322,22 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
     };
   }, [stopMediaTracks]);
 
+  useEffect(() => {
+    if (isActive) return;
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      // A hidden mobile panel must release the microphone, like the former
+      // unmounted screen. Cancelling navigation must never submit the recording.
+      recorder.ondataavailable = null;
+      recorder.onstop = () => {
+        if (mountedRef.current && mediaRecorderRef.current === recorder) setIsRecording(false);
+      };
+      recorder.stop();
+    }
+    audioChunksRef.current = [];
+    stopMediaTracks();
+  }, [isActive, stopMediaTracks]);
+
   async function loadOlder() {
     if (loadingOlder) return;
     setLoadingOlder(true);

@@ -216,6 +216,7 @@ export async function uploadAttachment(
   formData.append("senderId", String(senderId));
   formData.append("file", file);
 
+  const uploadSession = sessionSignal();
   const response = await authFetch(
     `${API_BASE_URL}/api/chats/${chatId}/attachments`,
     {
@@ -234,6 +235,8 @@ export async function uploadAttachment(
   } else {
     data = await response.text();
   }
+
+  if (uploadSession.aborted) throw new DOMException('Session changed', 'AbortError');
 
   if (!response.ok) {
     const message =
@@ -281,6 +284,7 @@ export async function downloadProtectedFile(url, options = {}) {
     throw new Error("Недопустимая ссылка на файл");
   }
 
+  const downloadSession = sessionSignal();
   const response = await authFetch(url, options);
 
   if (!response.ok) {
@@ -289,7 +293,9 @@ export async function downloadProtectedFile(url, options = {}) {
     );
   }
 
-  return response.blob();
+  const blob = await response.blob();
+  if (downloadSession.aborted || options.signal?.aborted) throw new DOMException('Request or session changed', 'AbortError');
+  return blob;
 }
 
 // Read receipt: persisted separately for each user and chat.

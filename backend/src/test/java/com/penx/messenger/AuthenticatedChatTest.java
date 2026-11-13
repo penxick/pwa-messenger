@@ -21,6 +21,17 @@ class AuthenticatedChatTest {
     @Autowired UserRepository users;
     @Autowired ChatService chats;
     @Autowired TokenService tokens;
+    @Test void malformedMessageJsonIsClientErrorBehindAuthentication() throws Exception {
+        String endpoint = "/api/chats/messages";
+        mvc.perform(post(endpoint).contentType("application/json").content("{"))
+            .andExpect(status().isUnauthorized());
+        String bearer = "Bearer " + tokens.create(user("malformed_owner"));
+        for (String body : java.util.List.of("{", "{\"chatId\":\"not-a-number\"}", "[]")) {
+            mvc.perform(post(endpoint).header("Authorization", bearer).contentType("application/json").content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("message").value("Некорректное тело запроса"));
+        }
+    }
     private User user(String name) {
         var user = new User(); user.setUsername(name); user.setPublicId(name);
         user.setEmail(name + "@test.invalid"); user.setPassword("synthetic");

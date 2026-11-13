@@ -295,3 +295,31 @@ notifyChat больше не выполняет поиск участников 
 PushSchedulingTest блокирует lookup latch-ом и подтверждает возврат notifyChat до освобождения; не делает сетевых запросов. Другой тест подтверждает отсутствие обращений к репозиториям при отключённом Push. ChatRegressionTest на реальной H2 проверяет SQL mute/sender. Полный Java-прогон: 49 tests, 48 passed / 1 PG-only skip. Финальный frontend: 30 browser, 12 Node, lint/build успешны; bundle 366.77 kB / gzip 109.18 kB. Многопагинная гонка проверена при ID отправки 105 и cursor sequence 1→51→101.
 
 Новый PostgreSQL-прогон заблокирован: отсутствует pipe dockerDesktopLinuxEngine. Это не отсутствие/ошибка SQL-образа; отдельные read-only docker info/image inspect подтвердили недоступность Engine. Runner теперь различает эти причины. Никакие контейнеры в этом прогоне не создавались; Engine автоматически не запускался. Последний старый PG-результат 18 passed не объявляется проверкой нового Push SQL. Независимое ревью scalar query и фонового supplier конкретных проблем не выявило.
+
+## Догрузка вложений и ошибочный JSON — 13.11.2026
+
+Проверка сессии после чтения тела распространена на uploadAttachment и downloadProtectedFile: оба пути раньше принимали запоздалый JSON/Blob уже завершённой сессии. Два отдельных Node-теста сначала упали, затем прошли. Проверки после изменения: 14 Node, 30 browser, lint/build успешны; bundle 366.97 kB / gzip 109.23 kB.
+
+Через настоящий SecurityFilterChain/MockMvc воспроизведён HTTP 500 на повреждённом JSON отправки. Добавлен отдельный HttpMessageNotReadableException handler: 400 с нейтральным сообщением, без отражения тела/ошибок парсера. Без JWT остаётся 401. Тест покрывает обрыв JSON, строку вместо numeric ID и массив вместо объекта. Полный Java: 50 tests, 49 passed / 1 PG-only skip; PostgreSQL не запускался из-за недоступного Engine.
+
+Отдельно проверены сохранённый DOM/draft при переключении темы, live смена цвета composer и сохранение темы/загруженного PNG-фона после повторного открытия чата. Изменений дизайна/реализации тем не было. Голосовой smoke использует Chrome fake audio device, настоящий MediaRecorder/WebM и multipart, API/file-download mocks: запись → отправка → play/pause прошли. Реальный микрофон, backend-шифрование в этом browser-сценарии, Push и мобильные устройства не проверялись. Специфические launchOptions находятся в отдельном voice.spec.mjs и не меняют браузер остальных тестов.
+
+## Мобильная запись и миниатюры аватаров — 13.11.2026
+
+Синтетическое Chrome-устройство подтвердило удержание уже активного микрофона после ухода в мобильный список. При скрытии сохранённой панели теперь прекращается запись, освобождаются tracks и отменяется onstop upload; текстовый draft сохраняется. Обычная запись/WebM/multipart/play/pause/keyboard seek прошла. На рабочем микрофоне и телефоне этот сценарий не выполнялся.
+
+Opt-in preview=true для avatar даёт max-edge320 PNG/JPEG, сохраняя default original endpoint и собственный редактируемый профиль. Неподдерживаемые/анимированные/metadata-sensitive/невыгодные варианты возвращают оригинал; память ограничена размерами входа/растров и subsampling, дисковый кеш ImageIO не используется. Детали и измерения fixture в AVATAR_PREVIEW.md. Java58 (57 passed/1 skip), browser35, Node14, lint/build успешны. Entry367.33kB/gzip109.30kB. Docker и пользовательские данные не изменялись; PostgreSQL повторно недоступен, старые PG-результаты не подтверждают новые изменения.
+
+## Проверка начального JS — 13.11.2026
+
+Опробовано deferred loading страниц Profile/Theme/ChatTheme/UserProfile с локальными boundaries. Тесты задержки и искусственного отказа module fetch прошли с сохранением чата/draft. Но 30 пар production measurements не подтвердили пользу: p50 готовности436.1→438.3ms, initial JS367333→349337 uncompressed bytes, JS requests1→3, heap p50 3468520→3501320bytes. Entry258.64kB не равен initial JS из-за preload41.08+49.61kB; сумма gzip почти та же109.08 против109.30kB. Изменение не принято, eager imports восстановлены; итоговый JS хеш вновь index-BjHDwDQJ.js. Отчёт/сырые samples сохранены в DEFERRED_PAGES_EXPERIMENT.md/json. Это не скрытая регрессия в финальной версии и не основание заявлять новое ускорение.
+
+Сохранены полезные улучшения проверки: benchmark считает все initial JS resources, а не только entry; добавлен playwright.production.config.mjs для существующих тестов против dist. Не устанавливался дополнительный runner или браузер.
+
+## Два браузера с настоящим API — 13.11.2026
+
+Добавлен opt-in RealBrowserHttpTest (-Dpenx.browser.test=true). Уникальная H2 datasource/driver/credentials/create-drop и synthetic upload directory заданы DynamicPropertySource. Отдельный backend слушает случайный loopback port; Node обслуживает production dist и проксирует API без mocks. Два Chrome context получают разные настоящие JWT тестовых пользователей. Тест проверяет двунаправленные сообщения и PNG через настоящий multipart → шифрование → JWT download → отображение у обоих. Целевой прогон успешен, REAL_BROWSER_OK. Никакой SMTP/Push-рассылки и обращения к рабочей БД нет. После теста удаляется только синтетическая переписка с созданными файлами. Без opt-in класс пропускается; запуск описан в AGENTS.md.
+
+Первая ошибка запуска относилась к тестовому proxy Host/CORS: исправлен proxy стенда, настройки CORS приложения не менялись. Проверка read receipt добавлена в финальный общий прогон. Production Playwright: все35 сценариев успешны; dev35, Node14, lint/build также успешны. Отложенные страницы не вошли в итоговый код: production entry снова index-BjHDwDQJ.js,367.33kB/gzip109.30kB.
+
+Итоговый общий прогон с -Dpenx.browser.test=true: 59 tests, 58 passed / 1 PostgreSQL-only skip, BUILD SUCCESS. Включён настоящий browser/API сценарий с подтверждением прочтения и вложением. Ошибка кириллицы нового тестового селектора исправлена Unicode escape; к приложению она не относилась. Production35 и dev35 browser, Node14, lint/build успешны. Все рабочие сервисы/данные сохранены; полный исходный ТЗ ещё не закрыт (PostgreSQL/устройства/реальная Push-доставка и оставшиеся измерения).

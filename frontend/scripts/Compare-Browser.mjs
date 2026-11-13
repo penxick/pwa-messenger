@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const baselineDirectory = process.env.PENX_BENCH_BASELINE_DIR || 'backend/target/frontend-baseline/frontend/dist';
+const outputName = process.env.PENX_BENCH_OUTPUT || `browser-comparison-${process.argv[2] || 30}.json`;
+if (!/^[a-z0-9-]+\.json$/i.test(outputName)) throw new Error('Invalid benchmark output filename');
 const count = Number(process.argv[2] || 30);
 if (!Number.isInteger(count) || count < 1 || count > 100) throw new Error('Sample count must be 1..100');
 const owner = { id: 1, username: 'Benchmark Owner', publicId: 'bench_owner' };
@@ -32,7 +35,7 @@ async function serve(directory) {
 }
 
 const sources = {
-  baseline: await serve(resolve(root, 'backend/target/frontend-baseline/frontend/dist')),
+  baseline: await serve(resolve(root, baselineDirectory)),
   current: await serve(resolve(root, 'frontend/dist')),
 };
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -40,7 +43,7 @@ const samples = { baseline: [], current: [] };
 const unknown = new Set();
 try {
   const builds = {};
-  for (const [mode, directory] of Object.entries({ baseline: 'backend/target/frontend-baseline/frontend/dist', current: 'frontend/dist' })) {
+  for (const [mode, directory] of Object.entries({ baseline: baselineDirectory, current: 'frontend/dist' })) {
     const html = await readFile(resolve(root, directory, 'index.html'), 'utf8');
     const entry = html.match(/src="([^"]+\.js)"/)[1];
     const bytes = await readFile(resolve(root, directory, entry.replace(/^\//, '')));
@@ -82,6 +85,9 @@ try {
         await page.getByText(messages[999].text, { exact: true }).last().waitFor({ state: 'visible' });
         const painted = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(performance.now())))));
         const firstChatMs = await painted();
+        const initialJs = await page.evaluate(() => performance.getEntriesByType('resource')
+          .filter(entry => /\.js(?:\?|$)/.test(entry.name))
+          .map(entry => ({ url: new URL(entry.name).pathname, bytes: entry.encodedBodySize })));
         const initialCalls = calls.length, initialBytes = calls.reduce((total, call) => total + call.bytes, 0);
         const cdp = await context.newCDPSession(page);
         await cdp.send('HeapProfiler.collectGarbage');
@@ -97,6 +103,7 @@ try {
         const draftPreserved = await composer.inputValue() === 'benchmark draft';
         if (errors.length) throw new Error(`${mode}: ${errors.join('; ')}`);
         if (round >= 2) samples[mode].push({ firstChatMs, settingsMs, initialCalls, initialBytes, heapBytes,
+          initialJsBytes: initialJs.reduce((total, entry) => total + entry.bytes, 0), initialJsRequests: initialJs.length,
           transitionCalls: calls.length - initialCalls, transitionBytes: calls.slice(initialCalls).reduce((total, call) => total + call.bytes, 0), draftPreserved });
       } finally { await context.close(); }
     }
@@ -106,14 +113,14 @@ try {
   const summary = {};
   for (const mode of Object.keys(samples)) {
     summary[mode] = {};
-    for (const metric of ['firstChatMs', 'settingsMs', 'initialCalls', 'initialBytes', 'heapBytes', 'transitionCalls', 'transitionBytes']) {
+    for (const metric of ['firstChatMs', 'settingsMs', 'initialCalls', 'initialBytes', 'heapBytes', 'initialJsBytes', 'initialJsRequests', 'transitionCalls', 'transitionBytes']) {
       const values = samples[mode].map(sample => sample[metric]).sort((a, b) => a - b);
       summary[mode][metric] = { p50: values[Math.ceil(count * 0.5) - 1], p95: values[Math.ceil(count * 0.95) - 1] };
     }
     summary[mode].draftPreserved = samples[mode].filter(sample => sample.draftPreserved).length;
   }
-  const report = { scope: 'Desktop Chrome production builds; synthetic intercepted API; 1000 text messages; fresh contexts; 2 warmups; alternating order; first chat after double rAF; identical programmatic client-side route transitions; forced-GC JS heap (not process RAM); no real backend/network/Push', baselineRef: 'codex/optimization-baseline', browser: browser.version(), builds, count, summary, samples };
-  const output = resolve(root, `backend/target/browser-comparison-${count}.json`);
+  const report = { scope: 'Desktop Chrome production builds; synthetic intercepted API; 1000 text messages; fresh contexts; 2 warmups; alternating order; first chat after double rAF; identical programmatic client-side route transitions; forced-GC JS heap (not process RAM); no real backend/network/Push', baselineRef: process.env.PENX_BENCH_BASELINE_DIR ? 'supplied local comparison build' : 'codex/optimization-baseline', browser: browser.version(), builds, count, summary, samples };
+  const output = resolve(root, 'backend/target', outputName);
   await writeFile(output, JSON.stringify(report, null, 2));
   process.stdout.write(JSON.stringify({ output, summary }, null, 2) + '\n');
 } finally {

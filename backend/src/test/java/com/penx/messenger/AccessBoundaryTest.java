@@ -13,6 +13,28 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class AccessBoundaryTest {
+    @Test void avatarPreviewShrinksRasterWhileDefaultKeepsOriginal() throws Exception {
+        var raster = new java.awt.image.BufferedImage(1600, 800, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var graphics = raster.createGraphics();
+        try { graphics.setColor(java.awt.Color.BLUE); graphics.fillRect(0, 0, 1600, 800); }
+        finally { graphics.dispose(); }
+        var output = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(raster, "png", output);
+        byte[] original = output.toByteArray();
+        var user = new User();
+        user.setAvatarUrl("data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(original));
+        var users = mock(UserService.class); when(users.getUserById(2L)).thenReturn(user);
+        var mvc = mvc(users, mock(CurrentUser.class));
+        mvc.perform(get("/api/users/2/avatar")).andExpect(status().isOk()).andExpect(content().bytes(original));
+        byte[] preview = mvc.perform(get("/api/users/2/avatar").param("preview", "true"))
+            .andExpect(status().isOk()).andExpect(content().contentType("image/png"))
+            .andExpect(header().string("Cache-Control", "private, no-store"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff")).andReturn().getResponse().getContentAsByteArray();
+        var decoded = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(preview));
+        org.junit.jupiter.api.Assertions.assertEquals(320, decoded.getWidth());
+        org.junit.jupiter.api.Assertions.assertEquals(160, decoded.getHeight());
+        org.junit.jupiter.api.Assertions.assertTrue(preview.length < original.length);
+    }
     @Test void compactPublicProfilePreservesFieldsAndLegacyAvatar() throws Exception {
         var users = mock(UserService.class);
         var user = new User(); user.setId(2L); user.setUsername("Peer"); user.setBio("Bio");
@@ -73,7 +95,7 @@ class AccessBoundaryTest {
     @Test void compactAvatarIsVersionedAndLegacyValueIsUnchanged() {
         String original = "data:image/png;base64,AQID";
         String compact = AvatarRepresentation.compact(2L, original);
-        org.junit.jupiter.api.Assertions.assertTrue(compact.matches("/api/users/2/avatar\\?v=[a-f0-9]{64}"));
+        org.junit.jupiter.api.Assertions.assertTrue(compact.matches("/api/users/2/avatar\\?v=[a-f0-9]{64}&preview=true"));
         org.junit.jupiter.api.Assertions.assertEquals(compact, AvatarRepresentation.compact(2L, original));
         org.junit.jupiter.api.Assertions.assertNotEquals(compact, AvatarRepresentation.compact(2L, original + "BA=="));
         org.junit.jupiter.api.Assertions.assertEquals("https://example.invalid/avatar.png", AvatarRepresentation.compact(2L, "https://example.invalid/avatar.png"));
@@ -92,6 +114,7 @@ class AccessBoundaryTest {
         CurrentUser current = mock(CurrentUser.class);
         when(current.id()).thenThrow(new AccessDeniedException("denied"));
         mvc(users, current).perform(get("/api/users/2/avatar")).andExpect(status().isForbidden());
+        mvc(users, current).perform(get("/api/users/2/avatar").param("preview", "true")).andExpect(status().isForbidden());
         verifyNoInteractions(users);
     }
     private MockMvc mvc(UserService users, CurrentUser current) {

@@ -1,18 +1,24 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { authFetch } from '../api/api';
+import { sessionSignal } from '../api/session';
 
 export default function ProtectedImage({ src, alt = '', ...props }) {
-  const protectedSource = /^\/api\/users\/\d+\/avatar\?v=[a-f0-9]+$/.test(src || '');
+  const protectedSource = /^\/api\/users\/\d+\/avatar\?v=[a-f0-9]+(?:&preview=true)?$/.test(src || '');
   const account = JSON.parse(localStorage.getItem('user') || 'null')?.id;
   const query = useQuery({ queryKey: ['account', String(account), 'avatar', src], enabled: protectedSource,
     staleTime: Infinity, gcTime: 60000,
     queryFn: async ({ signal }) => {
+      const avatarSession = sessionSignal();
       const response = await authFetch(src, { signal });
       if (!response.ok) throw new Error('Аватар недоступен');
       const blob = await response.blob();
+      if (signal.aborted || avatarSession.aborted) throw new DOMException('Session changed', 'AbortError');
       return new Promise((resolve, reject) => {
-        const reader = new FileReader(); reader.onload = () => resolve(reader.result);
+        const reader = new FileReader(); reader.onload = () => {
+          if (signal.aborted || avatarSession.aborted) reject(new DOMException('Session changed', 'AbortError'));
+          else resolve(reader.result);
+        };
         reader.onerror = reject; reader.readAsDataURL(blob);
       });
     },
