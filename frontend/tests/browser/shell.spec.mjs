@@ -526,6 +526,45 @@ test('message retry reuses request ID but a new intentional send gets a new ID',
   expect(attempts[2].clientRequestId).not.toBe(attempts[0].clientRequestId);
 });
 
+for (const failure of [503, 'network']) {
+test(`chat list recovers from a temporary failure without focus or navigation (${failure})`, async ({ page }) => {
+  await page.clock.install();
+  let failing = false, recovered = false, failures = 0;
+  await page.route('**/api/chats/user/1?compact=true', route => {
+    if (failing) {
+      failures++;
+      return failure === 'network' ? route.abort('failed') : route.fulfill({ status: failure, json: { message: 'Synthetic list outage' } });
+    }
+    return route.fulfill({ json: [{ ...dialog, otherUser: { ...peer, username: recovered ? 'Recovered Peer' : peer.username } }] });
+  });
+  await page.goto('/chats');
+  await expect(page.getByRole('link', { name: /Test Peer/ })).toBeVisible();
+  failing = true;
+  await page.clock.runFor(6100);
+  await expect.poll(() => failures).toBe(1);
+  await expect(page.getByRole('link', { name: /Test Peer/ })).toBeVisible();
+  failing = false; recovered = true;
+  await page.clock.runFor(13000);
+  await expect(page.getByRole('link', { name: /Recovered Peer/ })).toBeVisible();
+});
+}
+
+test('chat list does not repeatedly poll a forbidden endpoint', async ({ page }) => {
+  await page.clock.install();
+  let forbidden = false, denied = 0;
+  await page.route('**/api/chats/user/1?compact=true', route => {
+    if (forbidden) { denied++; return route.fulfill({ status: 403, json: { message: 'Synthetic access denied' } }); }
+    return route.fulfill({ json: [dialog] });
+  });
+  await page.goto('/chats');
+  await expect(page.getByRole('link', { name: /Test Peer/ })).toBeVisible();
+  forbidden = true;
+  await page.clock.runFor(6100);
+  await expect.poll(() => denied).toBe(1);
+  await page.clock.runFor(65000);
+  expect(denied).toBe(1);
+});
+
 test('history recovers from a transient server failure without a focus change', async ({ page }) => {
   await page.clock.install();
   let failing = false, restored = false, failures = 0;

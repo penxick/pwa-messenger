@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getUserChats, authFetch } from './api';
 import { accountKey } from './queryClient';
 import { getCachedChats, cacheChats, getCachedProfile, cacheProfile } from './sessionCache';
+import { chatListPollInterval } from './polling.js';
 
 export const profileOptions = userId => ({
   queryKey: accountKey(userId, 'profile'),
@@ -29,7 +30,7 @@ export function useChats(userId, enabled = true) {
     enabled: Boolean(userId && enabled),
     initialData: () => getCachedChats(userId) || undefined,
     initialDataUpdatedAt: 0,
-    refetchInterval: query => query.state.error ? false : 6000,
+    refetchInterval: chatListPollInterval,
   });
   useEffect(() => { if (query.data) cacheChats(userId, query.data); }, [userId, query.data]);
   return query;
