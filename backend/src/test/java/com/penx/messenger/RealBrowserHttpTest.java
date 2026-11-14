@@ -39,6 +39,34 @@ class RealBrowserHttpTest {
     @Autowired ObjectMapper json;
     User user(String name) { var u=new User();u.setUsername(name);u.setPublicId(name);u.setEmail(name+"@test.invalid");u.setPassword("synthetic");return users.saveAndFlush(u); }
     String account(User u) throws Exception { return json.writeValueAsString(Map.of("user",Map.of("id",u.getId(),"username",u.getUsername(),"publicId",u.getPublicId()),"token",tokens.create(u))); }
+    @Test void realPinOrderLimitAndSlotReusePersist() throws Exception {
+        User owner=user("pinowner");
+        var peers=new ArrayList<User>(); var ids=new ArrayList<Long>();
+        Process child=null;
+        try {
+            for(int i=0;i<11;i++) {
+                User peer=user(String.format(java.util.Locale.ROOT,"pinpeer%02d",i)); peers.add(peer);
+                long id=chats.openPrivateChat(new OpenPrivateChatRequest(owner.getId(),peer.getPublicId())).getId();ids.add(id);
+                chats.sendMessage(new SendMessageRequest(id,peer.getId(),"Pin fixture "+i));
+                if(i<9) chats.setPinned(id,owner.getId(),true);
+            }
+            var builder=new ProcessBuilder("node","src/test/browser/pins.mjs");
+            builder.environment().put("PENX_UI_URL","http://127.0.0.1:"+port);
+            builder.environment().put("PENX_UI_A_JSON",account(owner));
+            builder.environment().put("PENX_PIN_IDS",json.writeValueAsString(ids));
+            Path log=Path.of("target/real-pins.log");
+            child=builder.redirectErrorStream(true).redirectOutput(log.toFile()).start();
+            assertTrue(child.waitFor(120,TimeUnit.SECONDS),"Pin timeout; see target/real-pins.log");
+            assertEquals(0,child.exitValue(),"Pin failed; see target/real-pins.log");
+            assertTrue(Files.readString(log).contains("REAL_PINS_OK"));
+            var expected=new ArrayList<>(ids.subList(1,11)); expected.add(ids.getFirst());
+            assertEquals(expected,chats.getUserChats(owner.getId()).stream().map(UserChatResponse::getChatId).toList());
+        } finally {
+            if(child!=null&&child.isAlive()){child.descendants().forEach(ProcessHandle::destroyForcibly);child.destroyForcibly();}
+            for(long id:ids) chats.deleteChat(id,owner.getId(),true);
+            for(var peer:peers) users.deleteById(peer.getId()); users.deleteById(owner.getId());
+        }
+    }
     @Test void realLoginLogoutAndAccountSwitchKeepHistoryIsolated() throws Exception {
         User a=user("logina"), b=user("loginb"), peer=user("loginpeer");
         var encoder=new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder();

@@ -16,7 +16,7 @@
 | Блок | Проверяемый результат | Текущее состояние |
 |---|---|---|
 | Пустой диалог → первое сообщение | Реальные A/B UI/API, у B скрыт до первой отправки, затем preview/unread/read | Цельный targeted и полный80tests прогон прошли; Java подтверждает персистентность |
-| Pin/mute/удаление/возобновление | Persistence после reload, другая вкладка, оба режима удаления, повторное создание | Targeted/full lifecycle пройдены; лимит/order10/concurrent races остаются отдельными |
+| Pin/mute/удаление/возобновление | Persistence после reload, другая вкладка, оба режима удаления, повторное создание | Targeted/full lifecycle пройдены; лимит/order10/slot reuse/reload теперь пройдены real UI/API; concurrent races остаются отдельными |
 | Аккаунты/профили/материалы | Полный UI входа/профиля и все существующие категории/пагинация на real API | Материалы: четыре категории, files/links50+1, protected download и clear isolation прошли настоящий UI/API; Профиль edit/save/reload/public view/privacy проверен на real UI/API; UI входа/SMTP и расширенные profile сценарии остаются. Детали MATERIALS_ACCEPTANCE.md и ACCEPTANCE_MATRIX.md |
 | Сравнительные измерения | Все исходные показатели этапа9, с указанием baseline/current/mock/HTTP/render | Есть полезные локальные серии; полной сопоставимой таблицы ещё нет |
 | Ресурсы и нагрузка | Репрезентативная длительная нагрузка, CPU/RAM/большие файлы/логи | Есть bounded bursts, sampled heap и SQL fixtures; не steady-state приёмка |

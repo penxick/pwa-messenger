@@ -13,7 +13,7 @@
 | 7 | Получение у B | TwoClientHttpTest и RealBrowserHttpTest: два JWT и браузера, настоящий API | Сеть/устройства, delivery→paint baseline |
 | 8 | Непрочитанные | Real lifecycle: unread1, фиолетовый/серый badge после mute+reload, server unread0 и исчезновение после чтения/возврата | Большие счётчики и конкурентные обновления отдельно |
 | 9 | Прочтение | Сервис/TwoClientHttpTest/real-api + lifecycle: server unread0 и read receipt у A после открытия B | Расширенные гонки и общий device уровень |
-| 10 | Pin/unpin | Real lifecycle: pin/unpin/mute persistence API+UI после reload и reconciliation другой вкладки | Порядок нескольких pins/лимит10 в real UI, concurrent mutations |
+| 10 | Pin/unpin | Real lifecycle pin/unpin/reload/вторая вкладка; real UI/API11chats: точный order,10pins/reload, blocked11th без PUT, unpin/slot reuse/reload и Java final order | Concurrent mutations, identical pinnedAt, new-message reorder/device; PIN_ACCEPTANCE.md |
 | 11 | Mute | Real lifecycle: mute/unmute API+UI/reload/вторая вкладка; badge color; Push recipient projection | Настоящая Push-доставка — отдельный внешний уровень |
 | 12 | Удаление | Real lifecycle: оба режима delete, другой участник сохраняет допустимую историю; Java old chat row deleted; прежние rollback/duplicate-confirm/cache guards | Одновременная delete/send race, а не только последовательный flow |
 | 13 | Общение после удаления | Real A/B lifecycle: ответ B возвращает чат A после clear без старой истории; everyone-delete/recreate с новым id | Локальный двухклиентный сценарий пройден |
