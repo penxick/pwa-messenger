@@ -34,3 +34,5 @@
 Последующий QUERY_REVOCATION.md исправляет удержание отозванной истории/materials и disk initial snapshot, а также late older commit. Процент оставлен77%: это локальные исправления той же области, не новый полностью закрытый этап и не измерение общей heap/active RAM.
 
 MEDIA_LOAD.md: этапы4/9 +5п.п. за измеренную и устранённую повторную инициализацию crypto provider, сопоставимые30пар×2серии до/после, CPU/heap/GC и bounded HTTP bursts. Прогресс77→78%. Это не полное закрытие нагрузки/памяти: CPU включает весь процесс, heap sampled, burst fallback явно измерен; production/устройства остаются.
+
+PREVIEW_FLIGHTS.md уменьшает повторную работу для overlapping same-file запросов без постоянного кеша; две серии подтвердили меньшие burst response bytes, но общий active RAM/steady-state/ACL TOCTOU остаются. Прогресс оставлен78%: не добавлять процент за каждую локальную правку или число тестов.

@@ -46,6 +46,35 @@ class AttachmentPreviewHttpTest {
     @Autowired TokenService tokens;
     private final List<Path> createdFiles = new ArrayList<>();
 
+    @Test void deniedRequestsDoNotJoinAnAlreadyRunningPreview() throws Exception {
+        var fixture = conversation();
+        byte[] original = image(900, 600, "png");
+        var uploaded = upload(fixture, "shared.png", "image/png", original);
+        var started = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        try (var executor = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            var owner = executor.submit(() -> com.penx.messenger.service.AttachmentPreview.create(
+                uploaded.path("storedName").asText(), (long) original.length, () -> {
+                    started.countDown();
+                    try { assertTrue(release.await(10, java.util.concurrent.TimeUnit.SECONDS)); }
+                    catch (InterruptedException e) { throw new RuntimeException(e); }
+                    return new org.springframework.core.io.ByteArrayResource(original);
+                }, "image/png"));
+            try {
+                assertTrue(started.await(3, java.util.concurrent.TimeUnit.SECONDS));
+                String path = uploaded.path("url").asText();
+                mvc.perform(get(path).param("preview", "true")).andExpect(status().isUnauthorized());
+                mvc.perform(get(path).param("preview", "true").header("Authorization", bearer(user())))
+                    .andExpect(status().isForbidden());
+                chats.deleteChat(fixture.chatId(), fixture.peer().getId(), false);
+                mvc.perform(get(path).param("preview", "true").header("Authorization", fixture.peerBearer()))
+                    .andExpect(status().isForbidden());
+                assertFalse(owner.isDone(), "Denied HTTP requests did not consume the active representation");
+            } finally { release.countDown(); }
+            assertNotNull(owner.get(3, java.util.concurrent.TimeUnit.SECONDS));
+        }
+    }
+
     @AfterEach void removeSyntheticUploads() throws Exception {
         for (Path path : createdFiles) Files.deleteIfExists(path);
     }

@@ -1,5 +1,13 @@
 # Промежуточные результаты реализации
 
+## Последний блок: overlapping preview — 14.11.2026
+
+После RED на повторном открытии source введён in-flight-only PreviewFlights: storedName/MIME/size, owner через прежние CPU2/input8MiB+1/output512KiB;8global followers/get250ms, затем original fallback; результат/исключение разделяются, future удаляется в finally, persistent cache нет. ACL каждого запроса и MIME проверяются до flight. Успех/null/failure/timeout/interrupt/разные ключи и denied HTTP при выполняющемся owner проверены. Новый owner после завершения вычисляет заново.
+
+Две real HTTP серии того же MediaHttpLoadTest: на32GET/формат обе дали32preview/0original/0capacity503 против прежних8preview/24original. PNG40764488→7370336bytes (−81.9%), JPEG8122728→1049280bytes (−87.1%). Количество HTTP/ACL/metadata запросов не сократилось. Новые latency/CPU не выдаются за чистый эффект coalescing: разные host load/JIT/время запуска; raw MEDIA_FLIGHTS_RUN1/2.json. Пределы ожидания/fallback, существующий ACL TOCTOU и отсутствие общего active RAM cap сохранены явно, подробности PREVIEW_FLIGHTS.md.
+
+Проверки79backend:77passed/2expected skips (PG-only/opt-in load),0failures/errors;2dedicated load passed.28disposable PostgreSQL passed/0skips, restore1000probe/8tables/100linkedmessages/identity/index/idempotency успешны; временный контейнер удалён,3рабочих ID/StartedAt/running неизменны.37Node,lint/build,68dev/61production+7expected dev-only skips прошли. Entry index-BOg5S3ya.js без изменений. Независимое read-only ревью без блокеров. Checkpoint codex/optimization-preview-flights через отдельный индекс, main/staging сохранены. Прогресс оставлен78%±5п.п., локальная оптимизация не закрывает весь этап. Рабочие данные/ключи/Docker/БД/Push не менялись, SSE не включался.
+
 ## Последний блок: crypto provider и HTTP нагрузка — 14.11.2026
 
 Измерение выявило повторный new BouncyCastleProvider на каждый decrypt. Private lazy holder теперь переиспользует локальный каталог алгоритмов; Cipher/key/IV/потоки остаются раздельными, глобальный provider registry и Push не меняются. Добавлена параллельная разноключевая регрессия с полной byte identity и assertSame глобальных providers. Данные/формат/ключи/API и дизайн не менялись.

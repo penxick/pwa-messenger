@@ -1,5 +1,9 @@
 # Изолированный PostgreSQL — 31.10.2026
 
+## Актуальная in-flight preview регрессия — 14.11.2026
+
+После PreviewFlights:28tests passed/0failures/errors/skips на одноразовом PostgreSQL18.6, включая новый HTTP ACL при активной обработке. Restore1000probe/8tables/100linkedmessages/identity/index/idempotency прошли. Temporary container удалён;3рабочих ID/StartedAt/running точно совпадают со снимком до runner. Лог backend/target/preview-flights-pg.log, детали PREVIEW_FLIGHTS.md. Рабочие БД/volumes не изменялись.
+
 ## Актуальная crypto-provider регрессия — 14.11.2026
 
 После lazy local BC provider reuse: runner PostgreSQL18.6,27passed/0failures/errors/skips,BUILD SUCCESS. Restore1000probe,8таблиц,100связанных сообщений/identity, additive index/idempotency/repeat/restore прошли. Временный контейнер удалён; ID/StartedAt/running всех3рабочих контейнеров совпали до/после. Рабочие volumes/БД/сервисы не менялись. Лог backend/target/media-postgres.log; полный отчёт MEDIA_LOAD.md. Это синтетическая ORM/HTTP/crypto регрессия, не production-нагрузка или real Push.

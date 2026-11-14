@@ -13,8 +13,13 @@ public final class AttachmentPreview {
     private static final int MAX_BYTES = 8 * 1024 * 1024;
     private static final int MAX_PREVIEW_BYTES = 512 * 1024;
     private static final Semaphore SLOTS = new Semaphore(2);
+    private static final PreviewFlights FLIGHTS = new PreviewFlights(8, 250);
 
     private AttachmentPreview() {}
+
+    public static AvatarPreview.Result create(String storedName, Long size, Supplier<Resource> source, String contentType) {
+        return FLIGHTS.share(new PreviewFlights.Key(storedName, contentType, size), () -> create(source, contentType));
+    }
 
     public static boolean eligible(AttachmentType type, String contentType, Long size) {
         return type == AttachmentType.IMAGE && size != null && size >= MIN_BYTES && size <= MAX_BYTES

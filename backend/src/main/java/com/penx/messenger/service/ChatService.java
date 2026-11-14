@@ -354,7 +354,8 @@ public class ChatService {
         MediaType parsedContentType = MediaType.parseMediaType(contentType);
         if (!parsedContentType.isConcrete()) throw new IllegalArgumentException("Attachment content type must be concrete");
         if (preview && AttachmentPreview.eligible(attachment.getAttachmentType(), contentType, attachment.getFileSize())) {
-            var result = AttachmentPreview.create(() -> loadAttachmentAsResource(storedName), contentType);
+            var result = AttachmentPreview.create(storedName, attachment.getFileSize(),
+                () -> loadAttachmentAsResource(storedName), contentType);
             if (result != null) return new AttachmentRepresentation(parsedContentType,
                 new org.springframework.core.io.ByteArrayResource(result.bytes()));
         }
