@@ -5,7 +5,7 @@
 | № | Сценарий | Подтверждение | Остаток |
 |---|---|---|---|
 | 1 | Первый вход | Real UI/API/H2 register→wrong code400→verify200→first login200; persisted verification/BCrypt и mock mail invocation; прежние H2/PG account regression и login checks | Реальная SMTP, resend/expiry/reuse code, UI login до verify и device уровень; REGISTRATION_ACCEPTANCE.md |
-| 2 | Повторное открытие | shell: дисковая история при503, reload темы/фона | Установленная PWA/relaunch на устройстве |
+| 2 | Повторное открытие | shell: disk history503/theme/background reload; real HTTP/H2 list30cold/warm pairs, verified account disk cache/new document,12DOM rows/order and separate responseEnd | Установленная PWA/relaunch на устройстве, исторический UI baseline; BROWSER_LIST_MEASUREMENT.md |
 | 3 | Чаты ↔ настройки | shell: общий DOM, draft, активный чат | Устройства |
 | 4 | Большая переписка | ChatRegressionTest: pagination/SQL counts; shell: старые страницы/scroll/poll races | Реальные объёмы, RAM/CPU, устройства |
 | 5 | Новый пустой диалог | RealBrowserHttpTest lifecycle: Public ID → empty UI; fresh recipient GET excludes empty id | Локальная базовая последовательность пройдена; общие границы стенда ниже |

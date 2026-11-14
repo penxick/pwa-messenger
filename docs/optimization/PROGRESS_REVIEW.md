@@ -30,3 +30,5 @@
 Уточнение приёмки: регистрация/verification/первый login прошли настоящий UI/API с mock mail transport; account switching усилен до same-document/no-reload с draft/DOM checks. Это не реальная SMTP/Push-доставка, не полное обнуление heap и не проверка всех late-response гонок. Подробности REGISTRATION_ACCEPTANCE.md и LOGIN_ACCEPTANCE.md.
 
 Новый ориентир по запросу пользователя — около82% после real UI сценариев и HTTP списка/split ack на H2/PG. Это субъективная оценка без точности до единиц процентов. Измерительные пробелы API списка/ack частично заполнены current-only/mode сериями; paired UI baseline,minute traffic,нагрузка,RSS,устройства/реальная доставка остаются. Нельзя считать тесты или raw samples процентом закрытого ТЗ.
+
+Ориентир после cold/warm HTTP/H2 браузерной серии — около83%, субъективно. Для списка появились30пар current-only readiness/body timings с actual disk/new-document proof. Это не полное историческое before/after и не основание закрыть весь этап9; разница включает прогрев JS/HTTP/profile/backend.

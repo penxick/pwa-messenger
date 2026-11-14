@@ -37,8 +37,41 @@ class RealBrowserHttpTest {
     @Autowired com.penx.messenger.repository.ChatRepository chatRows;
     @Autowired TokenService tokens;
     @Autowired ObjectMapper json;
+    @Autowired javax.sql.DataSource datasource;
     User user(String name) { var u=new User();u.setUsername(name);u.setPublicId(name);u.setEmail(name+"@test.invalid");u.setPassword("synthetic");return users.saveAndFlush(u); }
     String account(User u) throws Exception { return json.writeValueAsString(Map.of("user",Map.of("id",u.getId(),"username",u.getUsername(),"publicId",u.getPublicId()),"token",tokens.create(u))); }
+    @Test @EnabledIfSystemProperty(named="penx.list.measure",matches="true")
+    void measureRealBrowserColdAndWarmList() throws Exception {
+        User owner=user("timingowner");
+        var peers=new ArrayList<User>();var ids=new ArrayList<Long>();
+        Process child=null;
+        try {
+            for(int i=0;i<12;i++) {
+                var peer=user(String.format(java.util.Locale.ROOT,"timingpeer%02d",i));peers.add(peer);
+                long id=chats.openPrivateChat(new OpenPrivateChatRequest(owner.getId(),peer.getPublicId())).getId();ids.add(id);
+                chats.sendMessage(new SendMessageRequest(id,peer.getId(),"List timing fixture "+i));
+            }
+            Collections.reverse(ids);
+            var builder=new ProcessBuilder("node","src/test/browser/list-measurement.mjs");
+            builder.environment().put("PENX_UI_URL","http://127.0.0.1:"+port);
+            builder.environment().put("PENX_UI_A_JSON",account(owner));
+            builder.environment().put("PENX_LIST_IDS",json.writeValueAsString(ids));
+            builder.environment().put("PENX_MEASURE_JAVA",System.getProperty("java.runtime.version"));
+            try(var connection=datasource.getConnection()) {
+                builder.environment().put("PENX_MEASURE_DATABASE",connection.getMetaData().getDatabaseProductName());
+                builder.environment().put("PENX_MEASURE_DATABASE_VERSION",connection.getMetaData().getDatabaseProductVersion());
+            }
+            Path log=Path.of("target/browser-list-measurement.log");
+            child=builder.redirectErrorStream(true).redirectOutput(log.toFile()).start();
+            assertTrue(child.waitFor(240,TimeUnit.SECONDS),"List measurement timeout; see target/browser-list-measurement.log");
+            assertEquals(0,child.exitValue(),"List measurement failed; see target/browser-list-measurement.log");
+            assertTrue(Files.readString(log).contains("BROWSER_LIST_MEASUREMENT_OK"));
+        } finally {
+            if(child!=null&&child.isAlive()){child.descendants().forEach(ProcessHandle::destroyForcibly);child.destroyForcibly();}
+            for(long id:ids) chats.deleteChat(id,owner.getId(),true);
+            for(var peer:peers) users.deleteById(peer.getId());users.deleteById(owner.getId());
+        }
+    }
     @Test void realPinOrderLimitAndSlotReusePersist() throws Exception {
         User owner=user("pinowner");
         var peers=new ArrayList<User>(); var ids=new ArrayList<Long>();
