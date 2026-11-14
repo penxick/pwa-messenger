@@ -22,6 +22,10 @@ import java.util.Base64;
 /** Server-side AES-256-GCM encryption for newly uploaded attachments. */
 @Service
 public class FileEncryptionService {
+    // Reuse the algorithm catalogue, never Cipher/key/IV state or the global registry.
+    private static final class DecryptionProvider {
+        private static final java.security.Provider INSTANCE = new org.bouncycastle.jce.provider.BouncyCastleProvider();
+    }
     private static final byte[] HEADER = "PENXENC1".getBytes(StandardCharsets.US_ASCII);
     private static final int IV_SIZE = 12;
     private static final int TAG_BITS = 128;
@@ -97,7 +101,7 @@ public class FileEncryptionService {
                 throw new IOException("Invalid encrypted attachment header");
             }
             // Explicit local provider: do not change the provider order used by Web Push.
-            Cipher decrypt = Cipher.getInstance("AES/GCM/NoPadding", new org.bouncycastle.jce.provider.BouncyCastleProvider());
+            Cipher decrypt = Cipher.getInstance("AES/GCM/NoPadding", DecryptionProvider.INSTANCE);
             decrypt.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
             spool = PrivateSpool.create(Path.of(System.getProperty("java.io.tmpdir")));
             channel = java.nio.channels.FileChannel.open(spool, StandardOpenOption.READ, StandardOpenOption.WRITE, StandardOpenOption.DELETE_ON_CLOSE);

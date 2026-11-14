@@ -1,5 +1,13 @@
 # Промежуточные результаты реализации
 
+## Последний блок: crypto provider и HTTP нагрузка — 14.11.2026
+
+Измерение выявило повторный new BouncyCastleProvider на каждый decrypt. Private lazy holder теперь переиспользует локальный каталог алгоритмов; Cipher/key/IV/потоки остаются раздельными, глобальный provider registry и Push не меняются. Добавлена параллельная разноключевая регрессия с полной byte identity и assertSame глобальных providers. Данные/формат/ключи/API и дизайн не менялись.
+
+Две сопоставимые серии по30пар/формат: PNG original p50 424–482→84–89ms, JPEG373–443→33–35ms; preview PNG462–530→126–131ms, JPEG405–470→63–68ms. CPU30original GET PNG18047–20500→5906–6422ms, JPEG14422–16953→2406–2438ms. Это CPU всей JVM с клиентом/GC; не серверный endpoint в изоляции. Sampled heap249–254→192–200MiB, GC249–318→45–49; не retained heap/RSS или RAM cap. В каждом формате каждой серии32burst GET дали8preview/24original fallback/0capacity503; preview под нагрузкой не гарантирует уменьшенный ответ. Сырые4JSON и методика — MEDIA_LOAD.md; предварительные серии с другим прогревом исключены.
+
+Проверки:74Java,72passed/2expected skips (PG-only/opt-in load),11FileEncryptionTest passed; отдельные формальные load до/после2+2passed.37Node,lint/build,68dev/61production browser+7expected dev-only skips; actual HTTP/JWT/media catalog/lost-response/offline/reconnect успешны. Disposable PG27passed с dump/restore/index/idempotency. Временный контейнер удалён; рабочие3ID/StartedAt/running неизменны. Независимое ревью без блокеров; recovery/finally/provider-identity замечания исправлены. Main/staging сохраняются, checkpoint codex/optimization-media-provider поверх codex/optimization-query-revocation. Прогресс78%±5п.п.; steady-state/production/device/Push/active RAM остаются открытыми. SSE не включался.
+
 28.10.2026. Только локальные изменения; рабочие контейнеры и пользовательские данные не изменялись. Это не акт завершения всей оптимизации.
 
 ## Реализовано

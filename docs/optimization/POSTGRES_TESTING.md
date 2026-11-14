@@ -1,5 +1,9 @@
 # Изолированный PostgreSQL — 31.10.2026
 
+## Актуальная crypto-provider регрессия — 14.11.2026
+
+После lazy local BC provider reuse: runner PostgreSQL18.6,27passed/0failures/errors/skips,BUILD SUCCESS. Restore1000probe,8таблиц,100связанных сообщений/identity, additive index/idempotency/repeat/restore прошли. Временный контейнер удалён; ID/StartedAt/running всех3рабочих контейнеров совпали до/после. Рабочие volumes/БД/сервисы не менялись. Лог backend/target/media-postgres.log; полный отчёт MEDIA_LOAD.md. Это синтетическая ORM/HTTP/crypto регрессия, не production-нагрузка или real Push.
+
 Подготовлен scripts/Test-Postgres.ps1. Сценарий использует только уже имеющийся образ postgres:18.6, отдельный случайно названный контейнер, tmpfs для данных, случайный порт на 127.0.0.1 и синтетические credentials. URL рабочей БД не принимается. Существующие контейнеры/тома/Compose не изменяются. После тестов удаляется только созданный контейнер.
 
 Требования: доступный Docker Engine, локальный образ, Java 21 в JAVA_HOME. Запуск из PowerShell: ./scripts/Test-Postgres.ps1. Сценарий не запускает Docker Desktop и не скачивает образ автоматически.

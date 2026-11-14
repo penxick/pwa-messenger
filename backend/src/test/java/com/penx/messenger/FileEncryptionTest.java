@@ -9,6 +9,38 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FileEncryptionTest {
+    @Test void parallelDifferentKeysKeepCipherStateAndGlobalProviderOrderIsolated() throws Exception {
+        var providers = java.security.Security.getProviders();
+        var services = new ArrayList<FileEncryptionService>();
+        var files = new ArrayList<Path>();
+        var payloads = new ArrayList<byte[]>();
+        for (int i = 0; i < 4; i++) {
+            var encryption = service((byte) (i + 1));
+            byte[] data = new byte[65536]; new Random(i).nextBytes(data);
+            Path file = directory.resolve("key-" + i + ".enc");
+            encryption.encrypt(new ByteArrayInputStream(data), file);
+            services.add(encryption); files.add(file); payloads.add(data);
+        }
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            var gate = new java.util.concurrent.CountDownLatch(1);
+            var jobs = new ArrayList<java.util.concurrent.Future<?>>();
+            for (int i = 0; i < 4; i++) {
+                final int key = i;
+                jobs.add(executor.submit(() -> {
+                    gate.await();
+                    for (int round = 0; round < 4; round++) try (var input = services.get(key).openDecrypted(files.get(key))) {
+                        assertArrayEquals(payloads.get(key), input.readAllBytes());
+                    }
+                    return null;
+                }));
+            }
+            gate.countDown();
+            for (var job : jobs) job.get(30, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        var after = java.security.Security.getProviders();
+        assertEquals(providers.length, after.length);
+        for (int i = 0; i < providers.length; i++) assertSame(providers[i], after[i], "Local decryption must not replace/reorder providers used by Push");
+    }
     @Test void concurrentDownloadsRespectLimitAndRecover() throws Exception {
         var encryption = new FileEncryptionService(Base64.getEncoder().encodeToString(new byte[32]), 2, 1024 * 1024);
         Path file = directory.resolve("concurrent.enc");
