@@ -25,8 +25,14 @@ import static org.junit.jupiter.api.Assertions.*;
 class SustainedChatHttpLoadTest {
     static final String FIXTURE=UUID.randomUUID().toString();
     @DynamicPropertySource static void isolated(DynamicPropertyRegistry r) {
-        r.add("spring.datasource.url",()->"jdbc:h2:mem:penx-load-"+FIXTURE+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1");
-        r.add("spring.datasource.driver-class-name",()->"org.h2.Driver");r.add("spring.datasource.username",()->"sa");r.add("spring.datasource.password",()->"");
+        if(Boolean.getBoolean("penx.chat.load.postgres")) {
+            var target=LoadDatabaseSafety.verifiedPostgres();
+            r.add("spring.datasource.url",target::url);r.add("spring.datasource.driver-class-name",()->"org.postgresql.Driver");
+            r.add("spring.datasource.username",()->"penx_fixture");r.add("spring.datasource.password",()->System.getProperty("spring.datasource.password"));
+        } else {
+            r.add("spring.datasource.url",()->"jdbc:h2:mem:penx-load-"+FIXTURE+";MODE=PostgreSQL;DB_CLOSE_DELAY=-1");
+            r.add("spring.datasource.driver-class-name",()->"org.h2.Driver");r.add("spring.datasource.username",()->"sa");r.add("spring.datasource.password",()->"");
+        }
         r.add("spring.jpa.hibernate.ddl-auto",()->"create-drop");r.add("app.files.upload-directory",()->"target/chat-load-uploads/"+FIXTURE);
     }
     @LocalServerPort int port;
@@ -84,6 +90,9 @@ class SustainedChatHttpLoadTest {
             }
             var report=new LinkedHashMap<String,Object>();report.put("client",client);report.put("jvmSamples",samples);report.put("jvmPhaseSummary",summaries);
             report.put("javaVersion",System.getProperty("java.runtime.version"));report.put("availableProcessors",Runtime.getRuntime().availableProcessors());report.put("heapMaxBytes",Runtime.getRuntime().maxMemory());report.put("measuredAtUtc",java.time.Instant.now().toString());
+            report.put("datasourceSafetyMode",Boolean.getBoolean("penx.chat.load.postgres")?"owned-disposable-postgres":"uuid-h2");
+            report.put("datasourceGuardSha256",java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(Path.of("src/test/java/com/penx/messenger/LoadDatabaseSafety.java")))));
+            report.put("postgresRunnerSha256",java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(Path.of("../scripts/Test-Postgres.ps1")))));
             try(var c=datasource.getConnection()){report.put("database",c.getMetaData().getDatabaseProductName());report.put("databaseVersion",c.getMetaData().getDatabaseProductVersion());}
             report.put("javaSourceSha256",java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(Path.of("src/test/java/com/penx/messenger/SustainedChatHttpLoadTest.java")))));
             json.writerWithDefaultPrettyPrinter().writeValue(Path.of("target/sustained-chat-load.json").toFile(),report);

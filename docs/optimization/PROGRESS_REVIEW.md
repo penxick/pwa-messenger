@@ -36,3 +36,5 @@
 После current natural-poll delivery/полного60s active trace ориентир около84% (экспертно,не точный процент). Появились30samples send/ack→DOM и80events/minute вместо прежних единичных наблюдений. Нет исторического before/after,server commit→paint,реальной доставки Push,device или steady-state приёмки. SSE_EVALUATION.md дополнен данными,реализация не включалась.
 
 После bounded3min HTTP/H2 нагрузки с отдельным Node и Windows memory sampler ориентир около85% (экспертная оценка,не точный процент). Появились actual JVM CPU/heap и WorkingSet/private-byte samples, recovery и raw verification; это не длительная production/PG/всефункциональная нагрузка и не leak proof.
+
+После guarded PostgreSQL-backed3min workload ориентир около86% (экспертно,не точный процент). Это проверка реального драйвера/DB под ограниченным paced HTTP иJava resource samples,не измерение CPU/RAMвсегоPostgreSQL+Java стека или production capacity. Счётчик тестов не используется как процент этапов.

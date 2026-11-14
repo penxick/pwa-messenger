@@ -1,5 +1,5 @@
 # Disposable PostgreSQL only. Never accepts a production URL, credentials or volume.
-param([string]$Image = 'postgres:18.6', [switch]$MeasureIndex)
+param([string]$Image = 'postgres:18.6', [switch]$MeasureIndex, [switch]$MeasureChatLoad)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $invocation = [Guid]::NewGuid().ToString('N')
@@ -119,6 +119,13 @@ FROM fixture_chat c CROSS JOIN generate_series(1,100) n;
         if (!$report.samples -or !$report.summary) { throw 'Incomplete index measurement report' }
         [IO.File]::WriteAllText((Join-Path $root 'docs/optimization/INDEX_WRITE_COMPARISON.json'), $measurement + [Environment]::NewLine)
         Write-Output "INDEX MEASUREMENT OK: $($report.samples.Count) SQL samples; disposable fixture only"
+    }
+    if ($MeasureChatLoad) {
+        # Only after restore checks: this isolated test owns create-drop in penx_fixture.
+        & .\mvnw.cmd -B -ntp '-Dtest=SustainedChatHttpLoadTest' '-Dpenx.chat.load=true' '-Dpenx.chat.load.postgres=true' "-Dpenx.load.container=$name" "-Dpenx.load.invocation=$invocation" '-DargLine=-Xmx256m -Djava.awt.headless=true' "-Dspring.datasource.url=$url" '-Dspring.datasource.username=penx_fixture' "-Dspring.datasource.password=$password" test
+        if ($LASTEXITCODE -ne 0) { throw 'Disposable PostgreSQL chat load failed' }
+        Copy-Item -LiteralPath 'target/sustained-chat-load.json' -Destination (Join-Path $root 'docs/optimization/SUSTAINED_CHAT_POSTGRES_CURRENT.json')
+        Write-Output 'CHAT LOAD OK: owned disposable PostgreSQL only'
     }
 } finally {
     if (!$created) {

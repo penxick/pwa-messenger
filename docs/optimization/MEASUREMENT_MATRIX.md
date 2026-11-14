@@ -29,3 +29,7 @@
 ## Bounded sustained chat workload — 15.11.2026
 
 Backend CPU/RAM/request time дополнены SUSTAINED_CHAT_LOAD.md:4external Node workers,180676ms,716requests/3.9629RPS,0errors; JVM18.21875CPU s/179.884sample s =10.128%одного ядра,heap58.3–100.4MiB,Windows Working Set363.0–424.1MiB/private401.1–462.2MiB.1s samples,20s warmup/20s idle,4recovery200; не production/PG capacity,leak proof или historical baseline. Длительная репрезентативная нагрузка всего приложения остаётся открытой.
+
+## Bounded PostgreSQL-backed chat workload — 15.11.2026
+
+POSTGRES_CHAT_LOAD.md: тот же4worker/48chats workload на own disposablePG18.6; measured180578ms/716HTTP/0errors/3.9650RPS,Java process CPU7.683%одного ядра,heap65.8–126.0MiB,Windows Working Set387.2–432.4MiB/private425.2–472.1MiB. PostgreSQL CPU/RAM не включены; tmpfs/WSL2/Windows JVM не production capacity. H2/PG серии не являются paired DB speed/before-after comparison. Полный stack RSS/CPU и длительная репрезентативная нагрузка остаются открыты.
