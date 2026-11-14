@@ -1,5 +1,13 @@
 # Промежуточные результаты реализации
 
+## Последний блок: общие observers и fallback — 14.11.2026
+
+Два browser RED воспроизвели DeferredMedia TypeError без IntersectionObserver и100native observers одногоroot/margin для100аватаров. Общий visibilityPool теперь даёт1observer на эту группу100targets, сохраняет150px load/1000px eviction, независимые subscriptions/one-shot и прежний Blob/session lifecycle. No-IO eager fallback восстановил вложения и материалы. Это уменьшение native instances, не доказанный выигрыш полной heap/CPU; target records остаютсяO(mounted elements), no-IO может загрузить больше медиа.
+
+Восемь Node проверяют lifecycle, cached/cancelled delivery, constructor/observe rollback, same-target replacement/queued entries/reentrant batch. Три дополнительные RED/GREEN исправили ошибки ранней версии helper. takeRecords дренирует старые записи удаляемого target, остальные доставляются с snapshot identity; last unsubscribe освобождает native observer/root registry. Независимое read-only ревью финального кода без блокеров. Дизайн/CSS/backend/API/БД/Push не менялись.
+
+Финальная регрессия45Node,lint/build;70dev/63production Playwright passed,7expected source-inspection skips толькоproduction; backend79tests77passed/2expected skips,0failures/errors,BUILD SUCCESS. Actual HTTP/JWT/catalog/PNG/lost-response/offline/reconnect прошли с новой frontend dist. Entry index-C5fKdjSk.js373.55kB/gzip111.19kB. PostgreSQL не повторялся: сервер/SQL без изменений, предыдущие28passed остаются предыдущим результатом. Docker/рабочие сервисы/данные/ключи не затронуты, SSE не включался. Checkpoint codex/optimization-visibility-pool через отдельный индекс; main/staging сохранены. Прогресс78%±5п.п. без прибавки за локальное улучшение; общий active RAM/устройства/Push/steady-state остаются открытыми. Подробности VISIBILITY_POOL.md.
+
 ## Последний блок: overlapping preview — 14.11.2026
 
 После RED на повторном открытии source введён in-flight-only PreviewFlights: storedName/MIME/size, owner через прежние CPU2/input8MiB+1/output512KiB;8global followers/get250ms, затем original fallback; результат/исключение разделяются, future удаляется в finally, persistent cache нет. ACL каждого запроса и MIME проверяются до flight. Успех/null/failure/timeout/interrupt/разные ключи и denied HTTP при выполняющемся owner проверены. Новый owner после завершения вычисляет заново.

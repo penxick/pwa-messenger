@@ -23,7 +23,7 @@
 | 17 | Тема | shell: live применение и reload | Устройства |
 | 18 | Фон | shell: пользовательский фон и reload | Устройства |
 | 19 | Мобильная PWA | Мобильные viewports, hidden chat, avatar, остановка записи | Физическая установка/standalone/клавиатура/offline/Push |
-| 20 | Desktop | Chrome UI и real API, сохранение чата/панелей | Другие браузеры/ОС |
+| 20 | Desktop | Chrome UI и real API, сохранение чата/панелей; no-IntersectionObserver attachments/materials и общий observer для100аватаров | Другие браузеры/ОС; отсутствие IO симулировано в Chrome, не физический legacy browser |
 | 21 | Интернет/reconnect | shell:503/network abort, две отдельные ошибки истории, восстановление без focus | RealBrowserReconnectTest: actual offline→online/foreground, same URL/draft/UUID; физическая сеть/PWA остаётся |
 | 22 | Дубли запросов | Shared avatar, presence batch/no restart, one-shot page dedup | Повторное подтверждение DELETE проверено; полная нагрузка и несколько вкладок |
 | 23 | Два аккаунта | Два JWT/browser context, HTTP ACL; session tests | Устройства и расширенный Push lifecycle |

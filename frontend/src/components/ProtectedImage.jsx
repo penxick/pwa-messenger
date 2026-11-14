@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { downloadProtectedAvatar } from '../api/api';
 import { isProtectedAvatarSource } from '../api/mediaPolicy';
 import { useProtectedFile } from '../api/useProtectedFile';
+import { visibilityPool } from '../api/visibilityPool';
 
 function AvatarImage({ src, alt, ref, ...props }) {
   const { url } = useProtectedFile(src, true, undefined, downloadProtectedAvatar);
@@ -22,11 +23,9 @@ export default function ProtectedImage({ src, alt = '', ref, ...props }) {
     if (!protectedSource || !element || !canObserve) return;
     let root = element.parentElement;
     while (root && !['auto', 'scroll'].includes(getComputedStyle(root).overflowY)) root = root.parentElement;
-    const observer = new IntersectionObserver(entries => {
-      setNearViewport(entries.some(entry => entry.isIntersecting));
-    }, { root, rootMargin: '150px' });
-    observer.observe(element);
-    return () => observer.disconnect();
+    return visibilityPool.observe(element, { root, rootMargin: '150px' }, entry => {
+      setNearViewport(entry.isIntersecting);
+    });
   }, [protectedSource, element, canObserve]);
   if (protectedSource && (!canObserve || nearViewport)) return <AvatarImage {...props} ref={imageRef} alt={alt} src={src} />;
   return <img {...props} ref={imageRef} alt={alt} src={protectedSource ? undefined : src} />;
@@ -36,22 +35,22 @@ export function DeferredMedia({ children, releaseOffscreen = false }) {
   const [element, setElement] = useState(null);
   const [visible, setVisible] = useState(false);
   const [height, setHeight] = useState(28);
+  const canObserve = typeof IntersectionObserver === 'function';
   useEffect(() => {
-    if (!element) return;
+    if (!element || !canObserve) return;
     let root = element.parentElement;
     while (root && !['auto', 'scroll'].includes(getComputedStyle(root).overflowY)) root = root.parentElement;
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) { setVisible(true); if (!releaseOffscreen) observer.disconnect(); }
-    }, { root, rootMargin: '150px' });
-    observer.observe(element);
-    const eviction = releaseOffscreen ? new IntersectionObserver(entries => {
-      if (entries.every(entry => !entry.isIntersecting)) {
+    let stopLoad = () => {};
+    stopLoad = visibilityPool.observe(element, { root, rootMargin: '150px' }, entry => {
+      if (entry.isIntersecting) { setVisible(true); if (!releaseOffscreen) stopLoad(); }
+    });
+    const stopEviction = releaseOffscreen ? visibilityPool.observe(element, { root, rootMargin: '1000px' }, entry => {
+      if (!entry.isIntersecting) {
         setHeight(Math.max(28, element.getBoundingClientRect().height));
         setVisible(false);
       }
-    }, { root, rootMargin: '1000px' }) : null;
-    eviction?.observe(element);
-    return () => { observer.disconnect(); eviction?.disconnect(); };
-  }, [element, releaseOffscreen]);
-  return <div ref={setElement} style={{ minHeight: visible ? 28 : height }}>{visible ? children : 'Вложение'}</div>;
+    }) : null;
+    return () => { stopLoad(); stopEviction?.(); };
+  }, [element, releaseOffscreen, canObserve]);
+  return <div ref={setElement} style={{ minHeight: visible || !canObserve ? 28 : height }}>{visible || !canObserve ? children : 'Вложение'}</div>;
 }
