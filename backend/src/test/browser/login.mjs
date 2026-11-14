@@ -28,6 +28,7 @@ try {
     assert.equal((await response).status(), status);
   }
   async function signedIn(id, own, foreign, chat) {
+    assert.equal(await page.evaluate(() => window.__loginDocument), 'same-document');
     await expect(page).toHaveURL(/\/chats$/);
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('user'))?.id)).toBe(id);
     await expect(page.getByRole('link', { name: /loginpeer/ })).toContainText(own);
@@ -35,6 +36,8 @@ try {
     await page.getByRole('link', { name: /loginpeer/ }).click();
     await expect(page.getByText(own, { exact: true }).last()).toBeVisible();
     await expect(page.getByText(foreign, { exact: true })).toHaveCount(0);
+    await expect(page.getByPlaceholder('Сообщение')).toHaveValue('');
+    await page.getByPlaceholder('Сообщение').fill(`${own} draft`);
     const allowed = await page.evaluate(async chat => {
       const response = await fetch(`/api/chats/${chat}/messages/page`, { headers: { Authorization: `Bearer ${localStorage.getItem('authToken')}` } });
       if (!response.ok) throw new Error('Own history denied'); return (await response.json()).items.map(item => item.text);
@@ -42,13 +45,23 @@ try {
     assert.deepEqual(allowed, [own]);
   }
   async function logout() {
-    await page.goto(`${fixture.origin}/settings`);
+    const composer = await page.getByPlaceholder('Сообщение').elementHandle();
+    const draft = await composer.inputValue();
+    await page.getByRole('button', { name: 'Настройки', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    assert.equal(await composer.evaluate(element => element.isConnected), true);
+    assert.equal(await composer.inputValue(), draft);
     await page.getByRole('button', { name: 'Выйти', exact: true }).click();
     await expect(page).toHaveURL(/\/login$/);
     assert.equal(await page.evaluate(() => localStorage.getItem('authToken')), null);
     assert.equal(await page.evaluate(() => localStorage.getItem('user')), null);
+    assert.equal(await composer.evaluate(element => element.isConnected), false);
+    await composer.dispose();
+    assert.equal(await page.evaluate(() => window.__loginDocument), 'same-document');
+    for (const text of ['Private login A history', 'Private login B history']) await expect(page.getByText(text, { exact: false })).toHaveCount(0);
   }
   await page.goto(`${fixture.origin}/login`);
+  await page.evaluate(() => { window.__loginDocument = 'same-document'; });
   await login('logina', 'IncorrectSynthetic123', 400);
   await expect(page.getByRole('alert')).toBeVisible();
   assert.equal(await page.evaluate(() => localStorage.getItem('authToken')), null);
@@ -61,7 +74,7 @@ try {
   await login('logina', input.password, 200);
   await signedIn(input.a, 'Private login A history', 'Private login B history', input.first);
   assert.equal(badResponses, 1); assert.deepEqual(errors, []);
-  console.log('REAL_LOGIN_OK wrong_password actual_login logout switch relogin isolated_history');
+  console.log('REAL_LOGIN_OK wrong_password actual_login logout switch relogin isolated_history same_document draft_purge');
 } finally {
   if (browser) await browser.close();
   await fixture.close();

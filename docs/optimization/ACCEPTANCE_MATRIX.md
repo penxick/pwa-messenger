@@ -4,7 +4,7 @@
 
 | № | Сценарий | Подтверждение | Остаток |
 |---|---|---|---|
-| 1 | Первый вход | AccountHttpRegressionTest: register/verify/login/JWT H2/PG mock SMTP; real UI login400/200 на verified BCrypt account без seeded JWT | UI регистрации/подтверждения почты и настоящая SMTP; LOGIN_ACCEPTANCE.md |
+| 1 | Первый вход | Real UI/API/H2 register→wrong code400→verify200→first login200; persisted verification/BCrypt и mock mail invocation; прежние H2/PG account regression и login checks | Реальная SMTP, resend/expiry/reuse code, UI login до verify и device уровень; REGISTRATION_ACCEPTANCE.md |
 | 2 | Повторное открытие | shell: дисковая история при503, reload темы/фона | Установленная PWA/relaunch на устройстве |
 | 3 | Чаты ↔ настройки | shell: общий DOM, draft, активный чат | Устройства |
 | 4 | Большая переписка | ChatRegressionTest: pagination/SQL counts; shell: старые страницы/scroll/poll races | Реальные объёмы, RAM/CPU, устройства |
@@ -26,7 +26,7 @@
 | 20 | Desktop | Chrome UI и real API, сохранение чата/панелей; no-IntersectionObserver attachments/materials и общий observer для100аватаров | Другие браузеры/ОС; отсутствие IO симулировано в Chrome, не физический legacy browser |
 | 21 | Интернет/reconnect | shell:503/network abort, две отдельные ошибки истории, восстановление без focus | RealBrowserReconnectTest: actual offline→online/foreground, same URL/draft/UUID; физическая сеть/PWA остаётся |
 | 22 | Дубли запросов | Shared avatar, presence batch/no restart, one-shot page dedup | Повторное подтверждение DELETE проверено; полная нагрузка и несколько вкладок |
-| 23 | Два аккаунта | Два JWT/browser context, HTTP ACL; actual UI login A→logout→B→logout→A в одном context, собственные preview/history и user/token purge | No-reload logout сохранённого shell, устройства и расширенный Push lifecycle; LOGIN_ACCEPTANCE.md |
+| 23 | Два аккаунта | Два JWT/browser context, HTTP ACL; real UI A→logout→B→logout→A без reload, document marker, сохранённый draft/DOM до выхода и удалённый после, пустой новый composer, собственные preview/history и user/token purge | Heap/late response isolation, устройства и расширенный Push lifecycle; LOGIN_ACCEPTANCE.md |
 | 24 | Несколько вкладок | Cross-tab logout; real lifecycle двух вкладок A: pin/mute reconciliation через focus/poll | Расширенный concurrent read/pin/mute; мгновенный cross-tab sync не заявлен |
 | 25 | Консоль/логи | Real-api/lifecycle: pageerror/console/API guard; exact old-chat403/404 allowance; безопасный failure method/path/status trace | Backend logs при длительной нагрузке отдельно |
 

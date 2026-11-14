@@ -9,7 +9,7 @@ Existing RealBrowserHttpTest: отдельная UUID H2/test profile, случ�
 - выход через Settings удаляет user/token и переводит на /login;
 - вход B в том же browser context не показывает историю A; выход B и повторный вход A возвращают A историю.
 
-Переход к Settings использует прямую навигацию с reload, затем реальную кнопку выхода. Это проверяет storage/session и actual HTTP/UI account switching, но не сохранение всех смонтированных компонентов через logout без reload. Запрет прямого доступа к чужому chatId здесь не проверяется повторно; JWT ACL покрыты отдельными backend сценариями.
+Первоначальный прогон использовал прямую навигацию к Settings с reload. Текущая усиленная версия переходит кнопкой «Настройки» без reload: document marker сохраняется через всю последовательность A→logout→B→logout→A. Перед каждым выходом исходный DOM-редактор остаётся connected и сохраняет введённый черновик; после logout он disconnected, приватного текста в DOM нет. У следующего аккаунта и повторно A редактор пуст. Это подтверждение same-document storage/UI isolation, не анализ всех heap references. Запрет прямого доступа к чужому chatId здесь не проверяется повторно; JWT ACL покрыты отдельными backend сценариями.
 
 Unexpected page/console/API errors проваливают сценарий. Исключён только login400; проверено, что такой ответ ровно один. Пароли/JWT/ответы не печатаются. Child/browser/server закрываются в finally; удаляются только собственные fixtures.
 
