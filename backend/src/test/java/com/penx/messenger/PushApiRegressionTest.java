@@ -43,6 +43,32 @@ class PushApiRegressionTest {
         verify(push, never()).sendTest(anyLong());
     }
 
+    @Test void invalidSubscriptionsReturn400WithoutChangingStoredSubscription() throws Exception {
+        var user = user("push_api_invalid"); String bearer = "Bearer " + tokens.create(user);
+        String endpoint = "https://push.test.invalid/preserved";
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var valid = java.util.Map.of("endpoint", endpoint, "keys", java.util.Map.of("p256dh", "synthetic-key", "auth", "synthetic-auth"));
+        subscribe(bearer, json.writeValueAsString(valid));
+        var bodies = new java.util.ArrayList<String>();
+        bodies.add("{}");
+        bodies.add("{\"keys\":{\"p256dh\":\"key\",\"auth\":\"auth\"}}");
+        bodies.add(json.writeValueAsString(java.util.Map.of("endpoint", endpoint, "keys", java.util.Map.of("auth", "auth"))));
+        bodies.add(json.writeValueAsString(java.util.Map.of("endpoint", endpoint, "keys", java.util.Map.of("p256dh", "key"))));
+        bodies.add(json.writeValueAsString(java.util.Map.of("endpoint", "http://push.test.invalid/x", "keys", valid.get("keys"))));
+        bodies.add(json.writeValueAsString(java.util.Map.of("endpoint", "https://push.test.invalid/" + "x".repeat(2048), "keys", valid.get("keys"))));
+        bodies.add(json.writeValueAsString(java.util.Map.of("endpoint", endpoint, "keys", java.util.Map.of("p256dh", "x".repeat(513), "auth", "auth"))));
+        bodies.add(json.writeValueAsString(java.util.Map.of("endpoint", endpoint, "keys", java.util.Map.of("p256dh", "key", "auth", "x".repeat(257)))));
+        for (String body : bodies) {
+            mvc.perform(post("/api/push/subscribe").header("Authorization", bearer).contentType("application/json").content(body))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("status").value(400));
+        }
+        em.flush(); em.clear();
+        var stored = subscriptions.findByEndpoint(endpoint).orElseThrow();
+        assertEquals("synthetic-key", stored.p256dh); assertEquals("synthetic-auth", stored.auth);
+        assertEquals(user.getId(), stored.userId); counts(bearer, 1);
+        verify(push, never()).sendTest(anyLong());
+    }
+
     @Test void subscriptionTransferAndUnsubscribeRespectCurrentAccount() throws Exception {
         var a = user("push_api_a"); var b = user("push_api_b");
         String authA = "Bearer " + tokens.create(a), authB = "Bearer " + tokens.create(b);

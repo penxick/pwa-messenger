@@ -67,7 +67,7 @@ public class PushNotificationService {
         if (!configured()) throw new IllegalStateException("Web Push не настроен на сервере");
         if (endpoint == null || endpoint.length() > 2048 || !(endpoint.startsWith("https://")) ||
             p256dh == null || p256dh.length() > 512 || auth == null || auth.length() > 256) {
-            throw new IllegalArgumentException("Некорректная push-подписка");
+            throw new com.penx.messenger.exception.BadRequestException("Некорректная push-подписка");
         }
         PushSubscriptionEntity sub = subscriptions.findByEndpoint(endpoint).orElseGet(PushSubscriptionEntity::new);
         sub.userId = userId;

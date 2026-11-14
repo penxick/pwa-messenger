@@ -97,3 +97,5 @@ npx.cmd playwright test --config playwright.production.config.mjs
 PG runner требует уже доступный локальный image/Engine, сам их не устанавливает. Это не разрешение изменять working containers или применять schema в рабочей БД. Для historical RED нужен источник до исправления из checkpoint; не откатывать для этого текущее грязное рабочее дерево.
 
 Последующее уточнение15.11.2026: PUSH_API.md добавляет request-level проверки всех5Push routes/auth и sequential subscription ownership/counts на H2; прежний пробел dedicated coverage частично закрыт. Полная матрица ошибок, PG/concurrent transfer и реальная доставка остаются открыты.
+
+Последующее исправление15.11.2026 — PUSH_VALIDATION.md: invalid subscription/missing keys теперь400 вместо прежнего500; unconfigured subscribe остаётся серверной ошибкой. Предыдущая таблица ошибок описывает состояние до этого узкого исправления.

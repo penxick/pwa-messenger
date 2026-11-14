@@ -25,7 +25,7 @@ public class PushController {
     }
     @PostMapping("/subscribe")
     public Map<String, Boolean> subscribe(@RequestBody Subscription sub) {
-        if (sub == null || sub.keys() == null) throw new IllegalArgumentException("Пустая подписка");
+        if (sub == null || sub.keys() == null) throw new com.penx.messenger.exception.BadRequestException("Пустая подписка");
         push.subscribe(currentUser.id(), sub.endpoint(), sub.keys().p256dh(), sub.keys().auth());
         return Map.of("ok", true);
     }
