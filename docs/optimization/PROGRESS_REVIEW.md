@@ -40,3 +40,5 @@
 После guarded PostgreSQL-backed3min workload ориентир около86% (экспертно,не точный процент). Это проверка реального драйвера/DB под ограниченным paced HTTP иJava resource samples,не измерение CPU/RAMвсегоPostgreSQL+Java стека или production capacity. Счётчик тестов не используется как процент этапов.
 
 После отдельного owned DBcontainer metrics sampler ориентир около87% (экспертный). Появились67Docker snapshots иразделениеJVM/DBmemory; это не точный stackRSS,phase CPUintegral,production capacity илиpaired acceleration. Count тестов не преобразуется в процент.
+
+После actual frequent SQL audit илокального latest-query исправления ориентир около88% экспертно. Это не рост за число тестов: устранена воспроизведённая5s sparse-case проблема безсхемы/DDL,пройденыRED/GREEN/семантика/всярегрессия.0.248ms — singlewarm SQLplan,неHTTP/production скорость;большиеowned histories/полныйbefore-after/longload/device/Pushостаются.

@@ -43,6 +43,7 @@ class HistoryPlanTest {
     @Autowired com.penx.messenger.repository.ChatMemberRepository memberships;
     @Autowired com.penx.messenger.repository.MessageRepository messages;
     @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
+    @Autowired jakarta.persistence.EntityManager em;
     private User user(String name) {
         var user = new User(); user.setUsername(name); user.setPublicId(name);
         user.setEmail(name + "@test.invalid"); user.setPassword("synthetic");
@@ -58,6 +59,7 @@ class HistoryPlanTest {
         assertEquals(query.bindings().size(),query.sql().chars().filter(c->c=='?').count());
         return jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<java.util.Map<String,Object>>)connection->{
             var savepoint=connection.setSavepoint();
+            long pipelineStart=System.nanoTime(),stageStart=pipelineStart;String stage="explain";
             try {
                 try(var setting=connection.createStatement()){setting.execute("set local statement_timeout='5000ms'");}
                 String plan;
@@ -65,6 +67,7 @@ class HistoryPlanTest {
                     for(int i=0;i<query.bindings().size();i++)statement.setObject(i+1,query.bindings().get(i));
                     try(var result=statement.executeQuery()){assertTrue(result.next());plan=result.getString(1);}
                 }
+                stage="results";stageStart=System.nanoTime();
                 var signatures=new java.util.ArrayList<String>();var firstColumns=new java.util.ArrayList<Long>();long countTotal=0;
                 try(var statement=connection.prepareStatement(query.sql())) {
                     for(int i=0;i<query.bindings().size();i++)statement.setObject(i+1,query.bindings().get(i));
@@ -78,7 +81,7 @@ class HistoryPlanTest {
                 var record=new java.util.LinkedHashMap<String,Object>();record.put("timedOut",false);record.put("plan",json.readTree(plan));record.put("rows",signatures.size());record.put("rowDigest",digest);record.put("firstColumns",firstColumns);if(query.sql().contains("count("))record.put("countTotal",countTotal);return record;
             } catch(java.sql.SQLException error) {
                 if(!"57014".equals(error.getSQLState()))throw error;
-                connection.rollback(savepoint);return java.util.Map.of("timedOut",true,"timeoutMs",5000,"sqlState","57014");
+                connection.rollback(savepoint);return java.util.Map.of("timedOut",true,"timeoutMs",5000,"sqlState","57014","cancelledStage",stage,"stageElapsedMs",(System.nanoTime()-stageStart)/1_000_000.0,"pipelineElapsedMs",(System.nanoTime()-pipelineStart)/1_000_000.0);
             } catch(java.io.IOException|java.security.NoSuchAlgorithmException error){throw new IllegalStateException(error);}
             finally {connection.rollback(savepoint);connection.releaseSavepoint(savepoint);}
         });
@@ -90,6 +93,8 @@ class HistoryPlanTest {
         for(int i=0;i<12;i++){var peer=user("frequentpeer"+i);peers.add(peer);long id=chats.openPrivateChat(new OpenPrivateChatRequest(owner.getId(),peer.getPublicId())).getId();ids.add(id);jdbc.update("insert into messages(chat_id,sender_id,type,text,created_at) values (?,?,'TEXT','synthetic',now())",id,peer.getId());}
         String memberSql=capture(()->memberships.findByUserId(owner.getId()));
         String latestSql=capture(()->messages.findLatestForChats(ids));
+        // Historical correlated query is retained only as an explicit test control.
+        String correlatedSql=capture(()->em.createQuery("select m from Message m join fetch m.sender join fetch m.chat where m.chat.id in :ids and m.id = (select max(last.id) from Message last where last.chat.id = m.chat.id)",com.penx.messenger.entity.Message.class).setParameter("ids",ids).getResultList());
         String unreadSql=capture(()->messages.countUnread(owner.getId()));
         String exactSql=capture(()->users.findByPublicId(peers.getFirst().getPublicId()));
         String prefixSql=capture(()->users.searchByPublicIdPrefix("rareplan",owner.getId(),org.springframework.data.domain.PageRequest.of(0,20)));
@@ -108,6 +113,7 @@ class HistoryPlanTest {
         for(String table:java.util.List.of("messages","chat_members","users"))jdbc.execute("analyze "+table);
         var queries=new java.util.LinkedHashMap<String,Query>();
         queries.put("memberships",new Query(memberSql,java.util.List.of(owner.getId()),12));
+        queries.put("latest-correlated-control",new Query(correlatedSql,new java.util.ArrayList<Object>(ids),12));
         queries.put("latest",new Query(latestSql,new java.util.ArrayList<Object>(ids),12));
         queries.put("unread",new Query(unreadSql,java.util.List.of(owner.getId(),owner.getId()),11));
         queries.put("public-id-exact",new Query(exactSql,java.util.List.of(peers.getFirst().getPublicId()),1));
@@ -122,11 +128,14 @@ class HistoryPlanTest {
         assertEquals(java.util.List.of(peers.getFirst().getId()),after.get("public-id-exact").get("firstColumns"));
         assertEquals(525L,after.get("unread").get("countTotal"));
         assertEquals(jdbc.queryForList("select id from users where public_id like 'rareplan%' order by lower(public_id)",Long.class),after.get("public-id-prefix").get("firstColumns"));
+        assertEquals(after.get("latest-correlated-control").get("rowDigest"),after.get("latest").get("rowDigest"),"New latest selection preserves complete fetched rows");
+        em.clear();var list=chats.getUserChats(owner.getId());assertEquals(11,list.size());assertEquals(525,list.stream().mapToLong(com.penx.messenger.dto.UserChatResponse::getUnreadCount).sum());
         var report=new java.util.LinkedHashMap<String,Object>();report.put("scope","Actual Hibernate repository SQL; synthetic prepared bindings;600owned/100000foreign messages,20000extra users,5000extra private pairs;5s timeout/savepoints;candidate index set only inside rollback;single warm fixture,not HTTP/production or write-cost proof");
         report.put("queries",queries);report.put("candidateDdl",indexes);report.put("before",before);report.put("after",after);report.put("measuredAtUtc",java.time.Instant.now().toString());report.put("javaVersion",System.getProperty("java.runtime.version"));
         try(var c=jdbc.getDataSource().getConnection()){report.put("databaseVersion",c.getMetaData().getDatabaseProductVersion());}
         report.put("testSourceSha256",java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(java.nio.file.Files.readAllBytes(java.nio.file.Path.of("src/test/java/com/penx/messenger/HistoryPlanTest.java")))));
         json.writerWithDefaultPrettyPrinter().writeValue(java.nio.file.Path.of("target/frequent-sql-plans.json").toFile(),report);
+        assertEquals(false,before.get("latest").get("timedOut"),"Latest list query must complete on sparse fixture without candidate indexes");
     }
     @Test void compareHistoryIndexOnSyntheticPostgresData() throws Exception {
         String product = jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<String>) c -> c.getMetaData().getDatabaseProductName());

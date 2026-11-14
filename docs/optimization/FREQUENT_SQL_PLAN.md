@@ -1,8 +1,8 @@
 # Frequent repository SQL plan Implementation Plan
 
-Goal: extend PostgreSQL plan evidence beyond history to memberships/latest/unread/Public ID exact/prefix lookup.
-Architecture: existing transactional HistoryPlanTest StatementInspector captures actual ORM SQL on small fixtures before scaling; prepared synthetic bindings, bounded5s EXPLAIN/results using savepoints. Scale to600owner messages/100000foreign,20000extra users/5000extra private pairs. Candidate indexes only inside rollback transaction on disposable runner; no application/working DB changes.
+Goal: inspect frequent SQL and eliminate confirmed correlated latest selection without requiring schema changes.
+Architecture: transactional HistoryPlanTest captures actual ORM SQL and historical control, prepared bindings and bounded5s EXPLAIN/results with savepoints. Sparse fixture600owned/100000foreign messages,20000extra users/5000extra pairs. One repository JPQL changes to grouped max; candidate indexes exist only in rollback tests. No working DB/Docker changes.
 
-- [ ] Capture five actual repository SELECTs and validate binding shapes/expected results.
-- [ ] Record bounded JSON plans before/after candidate indexes; compare result hashes where baseline completes and assert expected IDs/counts after. Timeout is evidence, not a hidden pass.
-- [ ] Disposable PG regression/restore, independent review and full checks; report fixture limits/no production DDL and checkpoint.
+- [x] Capture five repository SELECTs and historical control; validate bindings, IDs/digests/unread/read-clear semantics.
+- [x] Preserve baseline, reproduce RED sparse latest assertion, minimally rewrite repository JPQL and confirm GREEN without candidate indexes. Record stage/elapsed for cancellation.
+- [x] PG30/restore, full backend/Node/lint/build/dev/prod checks and independent review; document warm-fixture/index-cost/production limits and scoped checkpoints.

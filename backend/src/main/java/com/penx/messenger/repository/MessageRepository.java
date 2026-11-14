@@ -12,7 +12,7 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"sender", "chat"})
     List<Message> findByChatIdAndIdGreaterThanOrderByIdAsc(long chatId, long cleared);
 
-    @org.springframework.data.jpa.repository.Query("select m from Message m join fetch m.sender join fetch m.chat where m.chat.id in :ids and m.id = (select max(last.id) from Message last where last.chat.id = m.chat.id)")
+    @org.springframework.data.jpa.repository.Query("select m from Message m join fetch m.sender join fetch m.chat where m.id in (select max(last.id) from Message last where last.chat.id in :ids group by last.chat.id)")
     List<Message> findLatestForChats(@org.springframework.data.repository.query.Param("ids") java.util.Collection<Long> ids);
 
     interface UnreadCount { Long getChatId(); Long getTotal(); }

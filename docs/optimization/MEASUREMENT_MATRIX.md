@@ -37,3 +37,7 @@ POSTGRES_CHAT_LOAD.md: тот же4worker/48chats workload на own disposablePG
 ## PostgreSQL component resource snapshots — 15.11.2026
 
 POSTGRES_CONTAINER_METRICS.md:67Docker stats rows одного own immutable ID,54commands строго внутри measured180s; reportedCPU0.13–10.27%,CLI cache-adjusted memory191.5–196.3MiB. НеRSS/неCPUинтеграл/необщаяпамятьстека. JVM/DBметрики разделены; production capacity/длительнаяутечка/before-after не закрыты.
+
+## Confirmed latest-query correction / frequent SQL plans — 15.11.2026
+
+FREQUENT_SQL.md: actual ORM control/new SQL on same600owned/100000foreign fixture; correlated control cancelled during EXPLAIN at≈5005ms,grouped latest0.248ms SQL Execution Time without candidate indexes. Результат fetch rows совпадает,unread/read-clear assertions сохранены. Неcompleted baseline ratio/HTTP speedup/production SLA. Prefix candidate4.986→0.110ms,exact uniqueindex ужеэффективен;membership/unreadбездоказанноговыигрыша. Ранее опубликованные resource/HTTP load серии сняты до этой repository-правки и не являются новым CPU/RAM/HTTP before-after.
