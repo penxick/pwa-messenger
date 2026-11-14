@@ -34,10 +34,36 @@ class RealBrowserHttpTest {
     @Autowired UserRepository users;
     @Autowired ChatService chats;
     @Autowired com.penx.messenger.repository.MessageRepository messages;
+    @Autowired com.penx.messenger.repository.ChatRepository chatRows;
     @Autowired TokenService tokens;
     @Autowired ObjectMapper json;
     User user(String name) { var u=new User();u.setUsername(name);u.setPublicId(name);u.setEmail(name+"@test.invalid");u.setPassword("synthetic");return users.saveAndFlush(u); }
     String account(User u) throws Exception { return json.writeValueAsString(Map.of("user",Map.of("id",u.getId(),"username",u.getUsername(),"publicId",u.getPublicId()),"token",tokens.create(u))); }
+    @Test void realClientsPreserveChatLifecycleAndControls() throws Exception {
+        assertTrue(Files.exists(Path.of("../frontend/dist/index.html")), "Build frontend first");
+        User a=user("lifecyclea"), b=user("lifecycleb");
+        Process child=null;
+        try {
+            var builder=new ProcessBuilder("node", "src/test/browser/chat-lifecycle.mjs");
+            builder.environment().put("PENX_UI_URL", "http://127.0.0.1:"+port);
+            builder.environment().put("PENX_UI_A_JSON", account(a));
+            builder.environment().put("PENX_UI_B_JSON", account(b));
+            Path log=Path.of("target/real-chat-lifecycle.log");
+            child=builder.redirectErrorStream(true).redirectOutput(log.toFile()).start();
+            assertTrue(child.waitFor(150,TimeUnit.SECONDS), "Lifecycle timeout; see target/real-chat-lifecycle.log");
+            assertEquals(0,child.exitValue(), "Lifecycle failed; see target/real-chat-lifecycle.log");
+            var match=java.util.regex.Pattern.compile("REAL_LIFECYCLE_OK initial=(\\d+) recreated=(\\d+)").matcher(Files.readString(log));
+            assertTrue(match.find(), "Missing lifecycle completion marker");
+            long initial=Long.parseLong(match.group(1)), recreated=Long.parseLong(match.group(2));
+            assertNotEquals(initial,recreated); assertFalse(chatRows.existsById(initial)); assertTrue(chatRows.existsById(recreated));
+            var saved=messages.findByChatIdOrderByCreatedAtAsc(recreated);
+            assertEquals(1,saved.size()); assertEquals("Lifecycle recreated message",saved.getFirst().getText());
+        } finally {
+            if(child!=null&&child.isAlive()){child.descendants().forEach(ProcessHandle::destroyForcibly);child.destroyForcibly();}
+            long remaining=chats.openPrivateChat(new OpenPrivateChatRequest(a.getId(),b.getPublicId())).getId();
+            chats.deleteChat(remaining,a.getId(),true);
+        }
+    }
     @Test void browserUsesRealAuthenticatedApiAndEncryptedFiles() throws Exception {
         assertTrue(Files.exists(Path.of("../frontend/dist/index.html")),"Build frontend first");
         User a=user("browsera"),b=user("browserb");

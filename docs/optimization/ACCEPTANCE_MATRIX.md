@@ -8,15 +8,15 @@
 | 2 | Повторное открытие | shell: дисковая история при503, reload темы/фона | Установленная PWA/relaunch на устройстве |
 | 3 | Чаты ↔ настройки | shell: общий DOM, draft, активный чат | Устройства |
 | 4 | Большая переписка | ChatRegressionTest: pagination/SQL counts; shell: старые страницы/scroll/poll races | Реальные объёмы, RAM/CPU, устройства |
-| 5 | Новый пустой диалог | chat-search: поиск/open/header/empty; ChatRegressionTest: пустой чат скрыт от B | Цельный browser/API сценарий создания |
-| 6 | Первое сообщение | ChatRegressionTest: empty/read/mute/pin/clear/resume; shell: send/history race | Новый диалог → первый send в real browser |
+| 5 | Новый пустой диалог | RealBrowserHttpTest lifecycle: Public ID → empty UI; fresh recipient GET excludes empty id | Локальная базовая последовательность пройдена; общие границы стенда ниже |
+| 6 | Первое сообщение | Real lifecycle: первый send → список обоих, preview/unread; новый диалог после everyone-delete | Локально пройден; полноценное сравнение delivery до/после остаётся в измерениях |
 | 7 | Получение у B | TwoClientHttpTest и RealBrowserHttpTest: два JWT и браузера, настоящий API | Сеть/устройства, delivery→paint baseline |
-| 8 | Непрочитанные | ChatRegressionTest: unread count | Полный UI цикл badge |
-| 9 | Прочтение | Сервис, TwoClientHttpTest, real-api.mjs: receipt у отправителя | Устройства и расширенные гонки |
-| 10 | Pin/unpin | chat-controls: payload, успешные переключения, rollback; сервисные тесты | Real browser/API persistence, overlapping UI mutations |
-| 11 | Mute | chat-controls: payload/rollback; Push recipient projection | Реальная Push-доставка |
-| 12 | Удаление | chat-controls: отмена и оба режима; сервис; shell: clear/denied; Query purge head/older403/404 и clear, disk-warm resetState, late-loader/logout guards | API500/retry и duplicate-confirm1DELETE проверены; real UI/API delete race и устройства остаются |
-| 13 | Общение после удаления | ChatRegressionTest: clear/resume | Два real browser клиента |
+| 8 | Непрочитанные | Real lifecycle: unread1, фиолетовый/серый badge после mute+reload, server unread0 и исчезновение после чтения/возврата | Большие счётчики и конкурентные обновления отдельно |
+| 9 | Прочтение | Сервис/TwoClientHttpTest/real-api + lifecycle: server unread0 и read receipt у A после открытия B | Расширенные гонки и общий device уровень |
+| 10 | Pin/unpin | Real lifecycle: pin/unpin/mute persistence API+UI после reload и reconciliation другой вкладки | Порядок нескольких pins/лимит10 в real UI, concurrent mutations |
+| 11 | Mute | Real lifecycle: mute/unmute API+UI/reload/вторая вкладка; badge color; Push recipient projection | Настоящая Push-доставка — отдельный внешний уровень |
+| 12 | Удаление | Real lifecycle: оба режима delete, другой участник сохраняет допустимую историю; Java old chat row deleted; прежние rollback/duplicate-confirm/cache guards | Одновременная delete/send race, а не только последовательный flow |
+| 13 | Общение после удаления | Real A/B lifecycle: ответ B возвращает чат A после clear без старой истории; everyone-delete/recreate с новым id | Локальный двухклиентный сценарий пройден |
 | 14 | Вложения/голос | Настоящий multipart/encryption/PNG у A/B: preview320 и явный original1600; PNG/JPEG byte identity/ACL/fallback/budgets; desktop/mobile geometry/decode/retry; voice: synthetic MediaRecorder/playback | Реальные микрофоны, кодеки, большие файлы и устройства; CPU/active RAM и остальные форматы |
 | 15 | Профиль собеседника | shell: компактный JWT avatar; AccountHttpRegressionTest: public email не раскрывается | Полный профиль на устройствах |
 | 16 | Материалы | shell: каталог, clear/denied; cursor/category queries; настоящий HTTP media-каталог с previewUrl, повторным использованием Blob чата и явным original | Остальные категории и пагинация в real browser/API, устройства |
@@ -27,7 +27,7 @@
 | 21 | Интернет/reconnect | shell:503/network abort, две отдельные ошибки истории, восстановление без focus | RealBrowserReconnectTest: actual offline→online/foreground, same URL/draft/UUID; физическая сеть/PWA остаётся |
 | 22 | Дубли запросов | Shared avatar, presence batch/no restart, one-shot page dedup | Повторное подтверждение DELETE проверено; полная нагрузка и несколько вкладок |
 | 23 | Два аккаунта | Два JWT/browser context, HTTP ACL; session tests | Устройства и расширенный Push lifecycle |
-| 24 | Несколько вкладок | Cross-tab logout и отмена старой сессии | Обычная совместная работа, read/pin/mute |
-| 25 | Консоль/логи | real-api: pageerror, console.error, неожиданные API4xx/5xx; безопасные pathname/status | Точные intentional transport faults исключены; полный аудит backend logs под нагрузкой остаётся |
+| 24 | Несколько вкладок | Cross-tab logout; real lifecycle двух вкладок A: pin/mute reconciliation через focus/poll | Расширенный concurrent read/pin/mute; мгновенный cross-tab sync не заявлен |
+| 25 | Консоль/логи | Real-api/lifecycle: pageerror/console/API guard; exact old-chat403/404 allowance; безопасный failure method/path/status trace | Backend logs при длительной нагрузке отдельно |
 
 Основные доказательства находятся в backend/src/test/java/com/penx/messenger, frontend/tests/browser и frontend/tests/*.test.mjs. Точные результаты общего прогона — RESULTS.md. Физические PWA, настоящая SMTP/Push-доставка и production-нагрузка не объявляются подтверждёнными.

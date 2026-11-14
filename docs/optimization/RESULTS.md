@@ -1,5 +1,15 @@
 # Промежуточные результаты реализации
 
+## Последний блок: реальная приёмка диалога и аудит процентов — 14.11.2026
+
+Проверен цельный UI/API/H2 flow: Public ID/empty hidden у B по fresh GET → первое сообщение/unread color/mute/read → pin/mute/reload/вторая вкладка → unpin/unmute/reload → clear у A с сохранением B → ответ B возвращает A без старых текстов → everyone-delete → новый chatId/первое сообщение. Мутации через UI; real API GET проверяют persisted flags/unread; Java подтверждает old row gone/new row/single new message. Mock API нет. Новый код только в тестах и отчётах; исправления приложения не потребовались.
+
+Первые падения были дефектами новых проверок скрытого mobile DOM/неоднозначной кнопки поиска; они устранены. Ревью выявило false positive empty-list без свежего GET, исправлено reload+await list response после обоих empty open. Безопасная диагностика толькоmethod/path/status, expected403/404 scope точный old chat. Финальное read-only ревью без блокеров.
+
+Targeted1passed; общая регрессия80tests78passed/2expected skips (PG-only/opt-in load),0failures/errors,BUILD SUCCESS;45Node/lint/build passed. В полном прогоне search→open988.7ms, send-action→recipient-list6099.0ms; единичные наблюдения с настоящим polling, не p50/p95/ускорение/baseline. Прежние70dev/63production browser и28PG не повторялись: app/frontend specs/server SQL не менялись; старые результаты не выдаются за текущие запуски. Полные media/lost-response/offline/reconnect проходят в общем backend прогоне. Нужны отдельные реальные PWA/device/Push/SMTP проверки, sustained load/полная таблица измерений; concurrent mutations и pin-order/limit10 UI этим flow не покрыты.
+
+78% были средним субъективных частичных оценок, а не измеренным остатком. Удалено утверждение о точных22%остатка; optional shared polling/durable queue/attachment idempotency не удерживают обязательную приёмку. SSE_EVALUATION.md уже выполненная оценка, отсутствие реализации не барьер. См.PROGRESS_REVIEW.md и обновлённую ACCEPTANCE_MATRIX.md; новые строки отражают конкретные доказательства, не искусственную прибавку процента. Checkpoint codex/acceptance-chat-lifecycle, main/staging сохраняются. Данные/Docker/ключи/Push не менялись, SSE не внедрялся.
+
 ## Последний блок: общие observers и fallback — 14.11.2026
 
 Два browser RED воспроизвели DeferredMedia TypeError без IntersectionObserver и100native observers одногоroot/margin для100аватаров. Общий visibilityPool теперь даёт1observer на эту группу100targets, сохраняет150px load/1000px eviction, независимые subscriptions/one-shot и прежний Blob/session lifecycle. No-IO eager fallback восстановил вложения и материалы. Это уменьшение native instances, не доказанный выигрыш полной heap/CPU; target records остаютсяO(mounted elements), no-IO может загрузить больше медиа.
