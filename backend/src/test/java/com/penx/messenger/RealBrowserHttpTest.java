@@ -39,6 +39,30 @@ class RealBrowserHttpTest {
     @Autowired ObjectMapper json;
     User user(String name) { var u=new User();u.setUsername(name);u.setPublicId(name);u.setEmail(name+"@test.invalid");u.setPassword("synthetic");return users.saveAndFlush(u); }
     String account(User u) throws Exception { return json.writeValueAsString(Map.of("user",Map.of("id",u.getId(),"username",u.getUsername(),"publicId",u.getPublicId()),"token",tokens.create(u))); }
+    @Test void realProfileEditsPersistAndPublicViewProtectsEmail() throws Exception {
+        User a=user("profilea"), b=user("profileb");
+        Process child=null;
+        try {
+            var builder=new ProcessBuilder("node","src/test/browser/profile.mjs");
+            builder.environment().put("PENX_UI_URL","http://127.0.0.1:"+port);
+            builder.environment().put("PENX_UI_A_JSON",account(a));
+            builder.environment().put("PENX_UI_B_JSON",account(b));
+            Path log=Path.of("target/real-profile.log");
+            child=builder.redirectErrorStream(true).redirectOutput(log.toFile()).start();
+            assertTrue(child.waitFor(120,TimeUnit.SECONDS),"Profile timeout; see target/real-profile.log");
+            assertEquals(0,child.exitValue(),"Profile failed; see target/real-profile.log");
+            assertTrue(Files.readString(log).contains("REAL_PROFILE_OK"));
+            var saved=users.findById(a.getId()).orElseThrow();
+            assertEquals("Profile updated",saved.getUsername());
+            assertEquals("profile_updated",saved.getPublicId());
+            assertEquals("Synthetic profile biography",saved.getBio());
+            assertEquals(java.time.LocalDate.of(1999,2,3),saved.getBirthDate());
+            assertEquals("profilea@test.invalid",saved.getEmail());
+        } finally {
+            if(child!=null&&child.isAlive()){child.descendants().forEach(ProcessHandle::destroyForcibly);child.destroyForcibly();}
+            users.deleteById(a.getId()); users.deleteById(b.getId());
+        }
+    }
     @Test void realMaterialsCategoriesPaginateAndRespectClear() throws Exception {
         assertTrue(Files.exists(Path.of("../frontend/dist/index.html")), "Build frontend first");
         User a=user("materialsa"), b=user("materialsb");

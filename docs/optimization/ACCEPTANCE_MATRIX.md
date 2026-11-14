@@ -18,7 +18,7 @@
 | 12 | Удаление | Real lifecycle: оба режима delete, другой участник сохраняет допустимую историю; Java old chat row deleted; прежние rollback/duplicate-confirm/cache guards | Одновременная delete/send race, а не только последовательный flow |
 | 13 | Общение после удаления | Real A/B lifecycle: ответ B возвращает чат A после clear без старой истории; everyone-delete/recreate с новым id | Локальный двухклиентный сценарий пройден |
 | 14 | Вложения/голос | Настоящий multipart/encryption/PNG у A/B: preview320 и явный original1600; PNG/JPEG byte identity/ACL/fallback/budgets; desktop/mobile geometry/decode/retry; voice: synthetic MediaRecorder/playback | Реальные микрофоны, кодеки, большие файлы и устройства; CPU/active RAM и остальные форматы |
-| 15 | Профиль собеседника | shell: компактный JWT avatar; AccountHttpRegressionTest: public email не раскрывается | Полный профиль на устройствах |
+| 15 | Профиль собеседника | Real UI/API/H2: собственный edit/save/reload, публичные обновлённые имя/ID/bio/date у B, email не раскрывается; private GET/PATCH чужого403, Java persisted assertions; прежние compact avatar checks | UI переходы из чата, avatar upload/edit validation, устройства; PROFILE_ACCEPTANCE.md |
 | 16 | Материалы | Real UI/API/H2: четыре категории; files/links50+1 с51unique ID; явный protected download/bytes; PNG decode/WAV metadata; clear A отзывает Blob/ACL, B сохраняет1/51/51/1; прежние preview/shared Blob checks | Управляемые late HTTP responses через clear, все file DOM rows, видео/кодеки и устройства; детали MATERIALS_ACCEPTANCE.md |
 | 17 | Тема | shell: live применение и reload | Устройства |
 | 18 | Фон | shell: пользовательский фон и reload | Устройства |
