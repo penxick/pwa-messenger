@@ -36,11 +36,11 @@
 | POST `/api/presence/heartbeat` | JWT ID; 204; timestamp/cleanup | PresenceTest (direct controller) |
 | GET `/api/presence/{userId}` | JWT; любой ID → `{userId,online}` | PresenceTest (direct/mock MVC) |
 | GET `/api/presence/batch` | JWT; 1–100 positive ids; ID→boolean, private/no-store | PresenceTest valid/invalid/auth (direct/mock MVC) |
-| GET `/api/push/public-key` | JWT; `{publicKey}` / 503 `{message}` если не настроен | Backend request test не найден |
-| POST `/api/push/subscribe` | JWT ID; endpoint/keys; save или transfer endpoint owner; `{ok:true}` | Backend request test не найден |
-| POST `/api/push/unsubscribe` | JWT ID; удаляет только свой endpoint; `{ok:true}` | Backend request test не найден |
-| GET `/api/push/status` | JWT ID; `{configured,subscriptions}` своего аккаунта | Backend request test не найден |
-| POST `/api/push/test` | JWT ID; `{queued:true}`; возможен no-op | Backend request test не найден; не подтверждение доставки |
+| GET `/api/push/public-key` | JWT; `{publicKey}` / 503 `{message}` если не настроен | PushApiRegressionTest (подробности PUSH_API.md) |
+| POST `/api/push/subscribe` | JWT ID; endpoint/keys; save или transfer endpoint owner; `{ok:true}` | PushApiRegressionTest (подробности PUSH_API.md) |
+| POST `/api/push/unsubscribe` | JWT ID; удаляет только свой endpoint; `{ok:true}` | PushApiRegressionTest (подробности PUSH_API.md) |
+| GET `/api/push/status` | JWT ID; `{configured,subscriptions}` своего аккаунта | PushApiRegressionTest (подробности PUSH_API.md) |
+| POST `/api/push/test` | JWT ID; `{queued:true}`; возможен no-op | PushApiRegressionTest (подробности PUSH_API.md); не подтверждение доставки |
 | GET `/api/test` | JWT; plain `Backend works` | Отдельный request test не найден |
 
 ## Формы данных и ошибок
@@ -95,3 +95,5 @@ npx.cmd playwright test --config playwright.production.config.mjs
 ```
 
 PG runner требует уже доступный локальный image/Engine, сам их не устанавливает. Это не разрешение изменять working containers или применять schema в рабочей БД. Для historical RED нужен источник до исправления из checkpoint; не откатывать для этого текущее грязное рабочее дерево.
+
+Последующее уточнение15.11.2026: PUSH_API.md добавляет request-level проверки всех5Push routes/auth и sequential subscription ownership/counts на H2; прежний пробел dedicated coverage частично закрыт. Полная матрица ошибок, PG/concurrent transfer и реальная доставка остаются открыты.
