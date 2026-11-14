@@ -1,0 +1,642 @@
+{
+  "scope": "Current-only loopback HTTP/H2,2JWT contexts,1text chat,no avatars;sender fetch from A (not UI click),B foreground once;natural existing polling,no focus/refetch per sample;2warmup+30samples with deterministic0..4499ms phase delays;DOM message excluding sidebar+double rAF/viewport check,not physical paint;cross-page epoch timestamps;no historical baseline/Push/device",
+  "measuredAtUtc": "2026-11-14T16:54:18.168Z",
+  "browser": "157.0.8103.78",
+  "javaVersion": "21.0.9+7-LTS-338",
+  "nodeVersion": "v26.13.0",
+  "database": "H2",
+  "databaseVersion": "2.3.232 (2024-08-11)",
+  "entry": "/assets/index-C5fKdjSk.js",
+  "entrySha256": "bbaee44e79dd728048b687686141651df430603552c80083ee3f4b641e225cb9",
+  "scriptSha256": "fef3ba9acd25afebd537d40ab046b08d7373a3874bae449104521ca236bd6faf",
+  "javaFixtureSha256": "a8d9503ffc454a7dc8883c7dcd02181198149429baab9fab2a48873c90f15dcb",
+  "proxySha256": "f1872e93fba8210dfe9757d4574ec3f63968a4b0c670d7a38eba070bc3e9e6f3",
+  "pollPolicySha256": "35be37995e7a70ee2a6514e7e3ef3c2456bb566f6d1ca877130ff7a26f21e2f9",
+  "count": 30,
+  "summary": {
+    "sendAckMs": {
+      "p50": 15.199951171875,
+      "p95": 18.5
+    },
+    "sendToDomRafMs": {
+      "p50": 2596.899658203125,
+      "p95": 4688.69970703125
+    },
+    "ackToDomRafMs": {
+      "p50": 2580.899658203125,
+      "p95": 4673.099853515625
+    }
+  },
+  "samples": [
+    {
+      "phaseDelayMs": 2758,
+      "sendAckMs": 17.89990234375,
+      "sendToDomRafMs": 2217.39990234375,
+      "ackToDomRafMs": 2199.5
+    },
+    {
+      "phaseDelayMs": 4137,
+      "sendAckMs": 16.89990234375,
+      "sendToDomRafMs": 841.19970703125,
+      "ackToDomRafMs": 824.2998046875
+    },
+    {
+      "phaseDelayMs": 1016,
+      "sendAckMs": 15.300048828125,
+      "sendToDomRafMs": 3970.2998046875,
+      "ackToDomRafMs": 3954.999755859375
+    },
+    {
+      "phaseDelayMs": 2395,
+      "sendAckMs": 16,
+      "sendToDomRafMs": 2596.899658203125,
+      "ackToDomRafMs": 2580.899658203125
+    },
+    {
+      "phaseDelayMs": 3774,
+      "sendAckMs": 17.10009765625,
+      "sendToDomRafMs": 1215.39990234375,
+      "ackToDomRafMs": 1198.2998046875
+    },
+    {
+      "phaseDelayMs": 653,
+      "sendAckMs": 17.10009765625,
+      "sendToDomRafMs": 4331.099853515625,
+      "ackToDomRafMs": 4313.999755859375
+    },
+    {
+      "phaseDelayMs": 2032,
+      "sendAckMs": 13,
+      "sendToDomRafMs": 2958.399658203125,
+      "ackToDomRafMs": 2945.399658203125
+    },
+    {
+      "phaseDelayMs": 3411,
+      "sendAckMs": 17,
+      "sendToDomRafMs": 1587.199951171875,
+      "ackToDomRafMs": 1570.199951171875
+    },
+    {
+      "phaseDelayMs": 290,
+      "sendAckMs": 15.599853515625,
+      "sendToDomRafMs": 4688.69970703125,
+      "ackToDomRafMs": 4673.099853515625
+    },
+    {
+      "phaseDelayMs": 1669,
+      "sendAckMs": 15.199951171875,
+      "sendToDomRafMs": 3317.199951171875,
+      "ackToDomRafMs": 3302
+    },
+    {
+      "phaseDelayMs": 3048,
+      "sendAckMs": 15.89990234375,
+      "sendToDomRafMs": 1937.2998046875,
+      "ackToDomRafMs": 1921.39990234375
+    },
+    {
+      "phaseDelayMs": 4427,
+      "sendAckMs": 15.39990234375,
+      "sendToDomRafMs": 562.999755859375,
+      "ackToDomRafMs": 547.599853515625
+    },
+    {
+      "phaseDelayMs": 1306,
+      "sendAckMs": 14.5,
+      "sendToDomRafMs": 3674.499755859375,
+      "ackToDomRafMs": 3659.999755859375
+    },
+    {
+      "phaseDelayMs": 2685,
+      "sendAckMs": 18.5,
+      "sendToDomRafMs": 2302.39990234375,
+      "ackToDomRafMs": 2283.89990234375
+    },
+    {
+      "phaseDelayMs": 4064,
+      "sendAckMs": 11.699951171875,
+      "sendToDomRafMs": 915.599853515625,
+      "ackToDomRafMs": 903.89990234375
+    },
+    {
+      "phaseDelayMs": 943,
+      "sendAckMs": 13.099853515625,
+      "sendToDomRafMs": 4049.599853515625,
+      "ackToDomRafMs": 4036.5
+    },
+    {
+      "phaseDelayMs": 2322,
+      "sendAckMs": 15.300048828125,
+      "sendToDomRafMs": 2659.999755859375,
+      "ackToDomRafMs": 2644.69970703125
+    },
+    {
+      "phaseDelayMs": 3701,
+      "sendAckMs": 25.5,
+      "sendToDomRafMs": 1279.7998046875,
+      "ackToDomRafMs": 1254.2998046875
+    },
+    {
+      "phaseDelayMs": 580,
+      "sendAckMs": 12,
+      "sendToDomRafMs": 4410.39990234375,
+      "ackToDomRafMs": 4398.39990234375
+    },
+    {
+      "phaseDelayMs": 1959,
+      "sendAckMs": 14.699951171875,
+      "sendToDomRafMs": 3027.7998046875,
+      "ackToDomRafMs": 3013.099853515625
+    },
+    {
+      "phaseDelayMs": 3338,
+      "sendAckMs": 15.199951171875,
+      "sendToDomRafMs": 1655.89990234375,
+      "ackToDomRafMs": 1640.699951171875
+    },
+    {
+      "phaseDelayMs": 217,
+      "sendAckMs": 14.10009765625,
+      "sendToDomRafMs": 4768.099853515625,
+      "ackToDomRafMs": 4753.999755859375
+    },
+    {
+      "phaseDelayMs": 1596,
+      "sendAckMs": 12.5,
+      "sendToDomRafMs": 3390.89990234375,
+      "ackToDomRafMs": 3378.39990234375
+    },
+    {
+      "phaseDelayMs": 2975,
+      "sendAckMs": 12.5,
+      "sendToDomRafMs": 2019,
+      "ackToDomRafMs": 2006.5
+    },
+    {
+      "phaseDelayMs": 4354,
+      "sendAckMs": 14.400146484375,
+      "sendToDomRafMs": 636.800048828125,
+      "ackToDomRafMs": 622.39990234375
+    },
+    {
+      "phaseDelayMs": 1233,
+      "sendAckMs": 13.2998046875,
+      "sendToDomRafMs": 3751.2998046875,
+      "ackToDomRafMs": 3738
+    },
+    {
+      "phaseDelayMs": 2612,
+      "sendAckMs": 11.199951171875,
+      "sendToDomRafMs": 2366.499755859375,
+      "ackToDomRafMs": 2355.2998046875
+    },
+    {
+      "phaseDelayMs": 3991,
+      "sendAckMs": 13.199951171875,
+      "sendToDomRafMs": 999.2998046875,
+      "ackToDomRafMs": 986.099853515625
+    },
+    {
+      "phaseDelayMs": 870,
+      "sendAckMs": 12.800048828125,
+      "sendToDomRafMs": 4113.2998046875,
+      "ackToDomRafMs": 4100.499755859375
+    },
+    {
+      "phaseDelayMs": 2249,
+      "sendAckMs": 16.10009765625,
+      "sendToDomRafMs": 2732.800048828125,
+      "ackToDomRafMs": 2716.699951171875
+    }
+  ],
+  "requestWindow": {
+    "durationMs": 60000,
+    "observedMs": 150469.64030000003,
+    "visibility": [
+      {
+        "state": "visible",
+        "focused": true
+      },
+      {
+        "state": "visible",
+        "focused": true
+      }
+    ],
+    "counts": {
+      "A": {
+        "list": 10,
+        "send": 12,
+        "presence": 7,
+        "history": 12
+      },
+      "B": {
+        "list": 10,
+        "presence": 7,
+        "history": 11,
+        "read": 11
+      }
+    },
+    "events": [
+      {
+        "role": "A",
+        "category": "list",
+        "offsetMs": 1636.7412000000004
+      },
+      {
+        "role": "B",
+        "category": "list",
+        "offsetMs": 1980.8714999999993
+      },
+      {
+        "role": "A",
+        "category": "send",
+        "offsetMs": 2779.495999999999
+      },
+      {
+        "role": "A",
+        "category": "presence",
+        "offsetMs": 4598.3999
+      },
+      {
+        "role": "A",
+        "category": "history",
+        "offsetMs": 4628.5077
+      },
+      {
+        "role": "B",
+        "category": "presence",
+        "offsetMs": 4946.6558
+      },
+      {
+        "role": "B",
+        "category": "history",
+        "offsetMs": 4950.307499999999
+      },
+      {
+        "role": "B",
+        "category": "read",
+        "offsetMs": 4971.9699
+      },
+      {
+        "role": "A",
+        "category": "list",
+        "offsetMs": 7669.515800000001
+      },
+      {
+        "role": "B",
+        "category": "list",
+        "offsetMs": 8013.5409
+      },
+      {
+        "role": "A",
+        "category": "send",
+        "offsetMs": 9169.557400000002
+      },
+      {
+        "role": "A",
+        "category": "presence",
+        "offsetMs": 9323.9719
+      },
+      {
+        "role": "A",
+        "category": "history",
+        "offsetMs": 9649.129
+      },
+      {
+        "role": "B",
+        "category": "presence",
+        "offsetMs": 9858.7627
+      },
+      {
+        "role": "B",
+        "category": "history",
+        "offsetMs": 9974.458999999999
+      },
+      {
+        "role": "B",
+        "category": "read",
+        "offsetMs": 9989.038100000002
+      },
+      {
+        "role": "A",
+        "category": "send",
+        "offsetMs": 11055.658599999999
+      },
+      {
+        "role": "A",
+        "category": "list",
+        "offsetMs": 13693.024000000001
+      },
+      {
+        "role": "B",
+        "category": "list",
+        "offsetMs": 14034.3924
+      },
+      {
+        "role": "A",
+        "category": "history",
+        "offsetMs": 14679.3963
+      },
+      {
+        "role": "B",
+        "category": "history",
+        "offsetMs": 14993.930499999999
+      },
+      {
+        "role": "B",
+        "category": "read",
+        "offsetMs": 15010.6653
+      },
+      {
+        "role": "A",
+        "category": "send",
+        "offsetMs": 17443.5351
+      },
+      {
+        "role": "A",
+        "category": "presence",
+        "offsetMs": 19618.2807
+      },
+      {
+        "role": "A",
+        "category": "history",
+        "offsetMs": 19694.6561
+      },
+      {
+        "role": "A",
+        "category": "list",
+        "offsetMs": 19710.6144
+      },
+      {
+        "role": "B",
+        "category": "presence",
+        "offsetMs": 19958.7057
+      },
+      {
+        "role": "B",
+        "category": "history",
+        "offsetMs": 20009.7028
+      },
+      {
+        "role": "B",
+        "category": "read",
+        "offsetMs": 20025.4219
+      },
+      {
+        "role": "B",
+        "category": "list",
+        "offsetMs": 20053.2761
+      },
+      {
+        "role": "A",
+        "category": "send",
+        "offsetMs": 23839.7978
+      },
+      {
+        "role": "A",
+        "category": "history",
+        "offsetMs": 24722.437899999997
+      },
+      {
+        "role": "B",
+        "category": "history",
+        "offsetMs": 25024.329599999997
+      },
+      {
+        "role": "B",
+        "category": "read",
+        "offsetMs": 25040.742899999997
+      },
+      {
+        "role": "A",
+        "category": "list",
+        "offsetMs": 25734.563000000002
+      },
+      {
+        "role": "A",
+        "category": "send",
+        "offsetMs": 25738.1414
+      },
+      {
+        "role": "B",
+        "category": "list",
+        "offsetMs": 26073.305
+      },
+      {
+        "role": "A",
+        "category": "presence",
+        "offsetMs": 29316.4508
+      },
+      {
+        "role": "A",
+        "category": "history",
+        "offsetMs": 29738.299400000004
+      },
+      {
+        "role": "B",
+        "category": "presence",
+        "offsetMs": 29862.662300000004
+      },
+      {
+        "role": "B",
+        "category": "history",
+        "offsetMs": 30036.8986
+      },
+      {
+        "role": "B",
+        "category": "read",
+        "offsetMs": 30052.619599999998
+      },
+      {
+        "role": "A",
+        "category": "list",
+        "offsetMs": 31763.4761
+      },
+      {
+        "role": "B",
+        "category": "list",
+        "offsetMs": 32105.8865
+      },
+      {
+        "role": "A",
+        "category": "send",
+        "offsetMs": 32125.410300000003
+      },
+      {
+        "role": "A",
+        "category": "presence",
+        "offsetMs": 34641.7757
+      },
+      {
+        "role": "A",
+        "category": "history",
+        "offsetMs": 34752.07
+      },
+      {
+        "role": "B",
+        "category": "presence",
+        "offsetMs": 34968.0187
+      },
+      {
+        "role": "B",
+        "category": "history",
+        "offsetMs": 35052.595
+      },
+      {
+        "role": "B",
+        "category": "read",
+        "offsetMs": 35069.906
+      },
+      {
+        "role": "A",
+        "category": "list",
+        "offsetMs": 37788.382
+      },
+      {
+        "role": "B",
+        "category": "list",
+        "offsetMs": 38133.2471
+      },
+      {
+        "role": "A",
+        "category": "send",
+        "offsetMs": 38528.5368
+      },
+      {
+        "role": "A",
+        "category": "history",
+        "offsetMs": 39770.3202
+      },
+      {
+        "role": "B",
+        "category": "history",
+        "offsetMs": 40081.9253
+      },
+      {
+        "role": "B",
+        "category": "read",
+        "offsetMs": 40097.7818
+      },
+      {
+        "role": "A",
+        "category": "send",
+        "offsetMs": 40440.3515
+      },
+      {
+        "role": "A",
+        "category": "list",
+        "offsetMs": 43811.0643
+      },
+      {
+        "role": "B",
+        "category": "list",
+        "offsetMs": 44147.8506
+      },
+      {
+        "role": "A",
+        "category": "history",
+        "offsetMs": 44793.0846
+      },
+      {
+        "role": "B",
+        "category": "history",
+        "offsetMs": 45097.6348
+      },
+      {
+        "role": "B",
+        "category": "read",
+        "offsetMs": 45111.8536
+      },
+      {
+        "role": "A",
+        "category": "send",
+        "offsetMs": 46826.4256
+      },
+      {
+        "role": "A",
+        "category": "presence",
+        "offsetMs": 49325.1944
+      },
+      {
+        "role": "A",
+        "category": "presence",
+        "offsetMs": 49649.9677
+      },
+      {
+        "role": "A",
+        "category": "history",
+        "offsetMs": 49808.2666
+      },
+      {
+        "role": "A",
+        "category": "list",
+        "offsetMs": 49837.5008
+      },
+      {
+        "role": "B",
+        "category": "presence",
+        "offsetMs": 49861.4128
+      },
+      {
+        "role": "B",
+        "category": "presence",
+        "offsetMs": 49976.9362
+      },
+      {
+        "role": "B",
+        "category": "history",
+        "offsetMs": 50112.1432
+      },
+      {
+        "role": "B",
+        "category": "read",
+        "offsetMs": 50126.4281
+      },
+      {
+        "role": "B",
+        "category": "list",
+        "offsetMs": 50164.6239
+      },
+      {
+        "role": "A",
+        "category": "send",
+        "offsetMs": 53221.3395
+      },
+      {
+        "role": "A",
+        "category": "history",
+        "offsetMs": 54823.0049
+      },
+      {
+        "role": "B",
+        "category": "history",
+        "offsetMs": 55126.04150000001
+      },
+      {
+        "role": "B",
+        "category": "read",
+        "offsetMs": 55140.5787
+      },
+      {
+        "role": "A",
+        "category": "list",
+        "offsetMs": 55868.307100000005
+      },
+      {
+        "role": "B",
+        "category": "list",
+        "offsetMs": 56192.909
+      },
+      {
+        "role": "A",
+        "category": "send",
+        "offsetMs": 59610.4449
+      },
+      {
+        "role": "A",
+        "category": "history",
+        "offsetMs": 59837.903399999996
+      }
+    ]
+  }
+}

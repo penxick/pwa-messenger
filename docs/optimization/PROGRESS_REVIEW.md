@@ -32,3 +32,5 @@
 Новый ориентир по запросу пользователя — около82% после real UI сценариев и HTTP списка/split ack на H2/PG. Это субъективная оценка без точности до единиц процентов. Измерительные пробелы API списка/ack частично заполнены current-only/mode сериями; paired UI baseline,minute traffic,нагрузка,RSS,устройства/реальная доставка остаются. Нельзя считать тесты или raw samples процентом закрытого ТЗ.
 
 Ориентир после cold/warm HTTP/H2 браузерной серии — около83%, субъективно. Для списка появились30пар current-only readiness/body timings с actual disk/new-document proof. Это не полное историческое before/after и не основание закрыть весь этап9; разница включает прогрев JS/HTTP/profile/backend.
+
+После current natural-poll delivery/полного60s active trace ориентир около84% (экспертно,не точный процент). Появились30samples send/ack→DOM и80events/minute вместо прежних единичных наблюдений. Нет исторического before/after,server commit→paint,реальной доставки Push,device или steady-state приёмки. SSE_EVALUATION.md дополнен данными,реализация не включалась.

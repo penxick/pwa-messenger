@@ -4,7 +4,7 @@
 
 ## Основание в текущем коде
 
-- frontend/src/api/history.js: delta history каждые 5000 ms; после ошибки/accessDenied интервал выключается.
+- frontend/src/api/history.js и polling.js: normal delta history5000ms; accessDenied и большинство4xx выключают polling, а transient errors/408/429 используют backoff до30000ms. Общий список имеет normal interval6000ms.
 - frontend/src/api/queries.js: список чатов каждые 6000 ms.
 - frontend/src/api/presence.js: presence batch каждые 15000 ms; App.jsx heartbeat 20000 ms. SSE первого пилота не должен автоматически заменять presence.
 - api.js: Authorization Bearer, sessionSignal, очистка сессии при 401. Общая request-функция имеет timeout 25 секунд и читает полный JSON, для долгого потока непригодна.
@@ -36,3 +36,13 @@
 Предлагаемый критерий пилота: p95 commit→render менее 1 секунды в локальной сети и заметно ниже baseline; снижение пустых history/list GET минимум на 80% в простое при включённом редком reconciliation. Это целевые значения, не достигнутый результат. Нулевые пропуски после reconciliation, отсутствие чужих событий и сохранение Web Push обязательны. Откат feature flag возвращает текущий polling без миграции пользовательских данных.
 
 Решение: направление обосновано для foreground-доставки; автоматическое внедрение не выполняется. Сначала изолированный PostgreSQL/двухклиентный baseline, затем отдельное согласование пилота. Оценка не закрывает требование измеренного ускорения.
+
+## Новый current polling baseline — 14.11.2026
+
+DELIVERY_MEASUREMENT.md и DELIVERY_CURRENT_30.json: настоящий HTTP/H2/Chrome,2JWT contexts,2warmup+30samples, детерминированные задержки отправки без focus/refetch per sample. Sender fetch→полный ack p50/p95 15.2/18.5ms; sender fetch→receiver DOM/viewport+двойной rAF 2596.9/4688.7ms. Это согласуется с существенным ожиданием polling, но не server commit→physical paint и не историческая before/after серия. Кросс-страничные epoch часы не калибровались отдельно.
+
+В активном60s workload12отправок:80API requests у двух contexts, включая23history GET,20list GET,14presence,12send и11read. Presence, send/read и reconnect reconciliation не исчезают от SSE автоматически. Эти counts не idle load и не число лишних запросов. Sanitized80events в raw позволяют пересчитать агрегаты.
+
+Уменьшение normal history interval5000→1000ms теоретически меняет здоровую непрерывную частоту одной активной history Query с12до60GET/min, без учёта background/backoff/read/refetch. Это расчёт частоты, не benchmark latency/CPU; интервал не менялся. SSE может убрать ожидание следующего опроса, но его latency, соединения, очереди, SQL/CPU и поведение экспирации/Push ещё не измерены. Численное обещание ускорения не делается.
+
+Для будущего paired пилота нужны тот же backend/прокси/PG и одинаковое заранее составленное расписание отправок, независимое от предыдущей доставки. Текущий phase-delay workload относительно предыдущей доставки не заменяет такой baseline. Сохранены требования100отправок/commit→render/нагрузка/безопасность/device уровня из раздела выше. Никаких SSE endpoints, flags, Docker/proxy правок или миграций этим блоком не добавлено; разрешения на включение SSE он не даёт.

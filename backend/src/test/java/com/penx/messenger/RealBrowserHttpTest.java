@@ -40,6 +40,34 @@ class RealBrowserHttpTest {
     @Autowired javax.sql.DataSource datasource;
     User user(String name) { var u=new User();u.setUsername(name);u.setPublicId(name);u.setEmail(name+"@test.invalid");u.setPassword("synthetic");return users.saveAndFlush(u); }
     String account(User u) throws Exception { return json.writeValueAsString(Map.of("user",Map.of("id",u.getId(),"username",u.getUsername(),"publicId",u.getPublicId()),"token",tokens.create(u))); }
+    @Test @EnabledIfSystemProperty(named="penx.delivery.measure",matches="true")
+    void measureNaturalPollingDelivery() throws Exception {
+        User a=user("deliverya"),b=user("deliveryb");
+        long chat=chats.openPrivateChat(new OpenPrivateChatRequest(a.getId(),b.getPublicId())).getId();
+        chats.sendMessage(new SendMessageRequest(chat,a.getId(),"Delivery seed"));
+        Process child=null;
+        try {
+            var builder=new ProcessBuilder("node","src/test/browser/delivery-measurement.mjs");
+            builder.environment().put("PENX_UI_URL","http://127.0.0.1:"+port);
+            builder.environment().put("PENX_UI_A_JSON",account(a));builder.environment().put("PENX_UI_B_JSON",account(b));
+            builder.environment().put("PENX_UI_CHAT_ID",Long.toString(chat));
+            builder.environment().put("PENX_MEASURE_JAVA",System.getProperty("java.runtime.version"));
+            try(var connection=datasource.getConnection()) {
+                builder.environment().put("PENX_MEASURE_DATABASE",connection.getMetaData().getDatabaseProductName());
+                builder.environment().put("PENX_MEASURE_DATABASE_VERSION",connection.getMetaData().getDatabaseProductVersion());
+            }
+            Path log=Path.of("target/delivery-measurement.log");
+            child=builder.redirectErrorStream(true).redirectOutput(log.toFile()).start();
+            assertTrue(child.waitFor(300,TimeUnit.SECONDS),"Delivery measurement timeout; see target/delivery-measurement.log");
+            assertEquals(0,child.exitValue(),"Delivery measurement failed; see target/delivery-measurement.log");
+            assertTrue(Files.readString(log).contains("DELIVERY_MEASUREMENT_OK"));
+            var saved=messages.findByChatIdOrderByCreatedAtAsc(chat);
+            assertEquals(33,saved.size());assertEquals(33,saved.stream().map(message->message.getText()).distinct().count());
+        } finally {
+            if(child!=null&&child.isAlive()){child.descendants().forEach(ProcessHandle::destroyForcibly);child.destroyForcibly();}
+            chats.deleteChat(chat,a.getId(),true);users.deleteById(a.getId());users.deleteById(b.getId());
+        }
+    }
     @Test @EnabledIfSystemProperty(named="penx.list.measure",matches="true")
     void measureRealBrowserColdAndWarmList() throws Exception {
         User owner=user("timingowner");
