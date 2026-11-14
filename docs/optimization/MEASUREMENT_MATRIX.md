@@ -33,3 +33,7 @@ Backend CPU/RAM/request time дополнены SUSTAINED_CHAT_LOAD.md:4external
 ## Bounded PostgreSQL-backed chat workload — 15.11.2026
 
 POSTGRES_CHAT_LOAD.md: тот же4worker/48chats workload на own disposablePG18.6; measured180578ms/716HTTP/0errors/3.9650RPS,Java process CPU7.683%одного ядра,heap65.8–126.0MiB,Windows Working Set387.2–432.4MiB/private425.2–472.1MiB. PostgreSQL CPU/RAM не включены; tmpfs/WSL2/Windows JVM не production capacity. H2/PG серии не являются paired DB speed/before-after comparison. Полный stack RSS/CPU и длительная репрезентативная нагрузка остаются открыты.
+
+## PostgreSQL component resource snapshots — 15.11.2026
+
+POSTGRES_CONTAINER_METRICS.md:67Docker stats rows одного own immutable ID,54commands строго внутри measured180s; reportedCPU0.13–10.27%,CLI cache-adjusted memory191.5–196.3MiB. НеRSS/неCPUинтеграл/необщаяпамятьстека. JVM/DBметрики разделены; production capacity/длительнаяутечка/before-after не закрыты.

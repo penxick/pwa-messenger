@@ -71,6 +71,10 @@ class SustainedChatHttpLoadTest {
             builder.environment().put("PENX_LOAD_URL","http://127.0.0.1:"+port);
             builder.environment().put("PENX_LOAD_USERS",json.writeValueAsString(clients));
             builder.environment().put("PENX_LOAD_PID",Long.toString(ProcessHandle.current().pid()));
+            if(Boolean.getBoolean("penx.chat.load.postgres")) {
+                builder.environment().put("PENX_LOAD_CONTAINER",System.getProperty("penx.load.container"));
+                builder.environment().put("PENX_LOAD_INVOCATION",System.getProperty("penx.load.invocation"));
+            }
             Path log=Path.of("target/sustained-chat-load.log");
             var samples=new ArrayList<Jvm>();samples.add(sample());
             long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(300);

@@ -1,6 +1,6 @@
 # Статус исходного ТЗ — 15.11.2026
 
-Текущая ориентировочная оценка Codex — **около86%** после цельных lifecycle/materials/profile/login проверок. Это субъективный ориентир, не измеренный процент приёмки; точность до единиц процентов не подтверждена. Исторические78% не были объективным счётчиком. Пересмотр методики и реальный остаток — [PROGRESS_REVIEW.md](PROGRESS_REVIEW.md). Новые результаты ниже учитываются по исходным критериям, а не числу локальных исправлений.
+Текущая ориентировочная оценка Codex — **около87%** после цельных lifecycle/materials/profile/login проверок. Это субъективный ориентир, не измеренный процент приёмки; точность до единиц процентов не подтверждена. Исторические78% не были объективным счётчиком. Пересмотр методики и реальный остаток — [PROGRESS_REVIEW.md](PROGRESS_REVIEW.md). Новые результаты ниже учитываются по исходным критериям, а не числу локальных исправлений.
 
 Это актуальная сверка, а не новый набор этапов. В исходном ТЗ 10 предметных этапов и раздел 11 о порядке выполнения. Полная приёмка всех разделов ещё не завершена; подтверждённые локальные критерии и внешние проверки учитываются отдельно. Контрольные Git-точки не равны этапам ТЗ.
 
@@ -50,3 +50,5 @@
 Первый bounded sustained chat load — [SUSTAINED_CHAT_LOAD.md](SUSTAINED_CHAT_LOAD.md):180s target/716HTTP/0errors,4workers,CPU/heap и sampled Windows Working Set/private commit,20s idle+4recovery. Dedicated1passed; полный89backend/84passed/5expected skips,45Node/lint/build/Compose passed. Ориентир около85% экспертно после заполнения части CPU/RAM при фиксированной нагрузке;3минутный H2 тест не закрывает production/PG capacity,утечки,все объёмы/устройства/Push и полный before/after.
 
 Bounded PG-backed load — [POSTGRES_CHAT_LOAD.md](POSTGRES_CHAT_LOAD.md): guarded own container доJPA,29PG/restore+load1passed,716measuredHTTP/0errors,Java-only CPU/RSS metrics. Первый отказDocker Go-quoting был доDDL,воспроизведён probe/исправлен JSONформатом безослабления ownership;5guard tests passed. Полный94backend/89passed/5skips,45Node/lint/build/Compose прошли. Own container удалён,3рабочих ID/StartedAt/running сохранены. Общий ориентир около86% экспертно;3минутный PG load не закрывает production capacity/stack memory/leaks/device/Push/before-after.
+
+РесурсыDBcomponent — [POSTGRES_CONTAINER_METRICS.md](POSTGRES_CONTAINER_METRICS.md):own immutableIDonly,67DockerreportedCPU/memory rows/54measured;DBCPU0.13–10.27%,CLImemory191.5–196.3MiB,неRSSстека.29PG+load1passed,94backend/89passed/5expectedskips,45Node/lint/build/Compose passed. Working snapshots unchanged,temporarycontainer/filesremoved,priorPGrawpreserved. Ориентироколо87% экспертно после заполнения DBresourceнаблюдений;3minboundedнеproductioncapacity/длительнаяутечка/device/Push/before-after.

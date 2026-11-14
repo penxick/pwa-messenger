@@ -38,3 +38,5 @@
 После bounded3min HTTP/H2 нагрузки с отдельным Node и Windows memory sampler ориентир около85% (экспертная оценка,не точный процент). Появились actual JVM CPU/heap и WorkingSet/private-byte samples, recovery и raw verification; это не длительная production/PG/всефункциональная нагрузка и не leak proof.
 
 После guarded PostgreSQL-backed3min workload ориентир около86% (экспертно,не точный процент). Это проверка реального драйвера/DB под ограниченным paced HTTP иJava resource samples,не измерение CPU/RAMвсегоPostgreSQL+Java стека или production capacity. Счётчик тестов не используется как процент этапов.
+
+После отдельного owned DBcontainer metrics sampler ориентир около87% (экспертный). Появились67Docker snapshots иразделениеJVM/DBmemory; это не точный stackRSS,phase CPUintegral,production capacity илиpaired acceleration. Count тестов не преобразуется в процент.
