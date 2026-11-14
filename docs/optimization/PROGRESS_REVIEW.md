@@ -42,3 +42,5 @@
 После отдельного owned DBcontainer metrics sampler ориентир около87% (экспертный). Появились67Docker snapshots иразделениеJVM/DBmemory; это не точный stackRSS,phase CPUintegral,production capacity илиpaired acceleration. Count тестов не преобразуется в процент.
 
 После actual frequent SQL audit илокального latest-query исправления ориентир около88% экспертно. Это не рост за число тестов: устранена воспроизведённая5s sparse-case проблема безсхемы/DDL,пройденыRED/GREEN/семантика/всярегрессия.0.248ms — singlewarm SQLplan,неHTTP/production скорость;большиеowned histories/полныйbefore-after/longload/device/Pushостаются.
+
+Dense-owned проверка DENSE_LATEST.md не повышает ориентир около88%: она расширяет доказательства для ранее исправленного latest query. Три распределения включают 100550 собственных и 100000 чужих сообщений, но один warm SQL run не закрывает HTTP before/after, миллионы сообщений, длительную нагрузку, устройства или реальный Push. Новые тесты не переводятся в проценты ТЗ.

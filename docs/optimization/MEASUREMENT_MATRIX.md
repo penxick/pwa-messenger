@@ -41,3 +41,7 @@ POSTGRES_CONTAINER_METRICS.md:67Docker stats rows одного own immutable ID,
 ## Confirmed latest-query correction / frequent SQL plans — 15.11.2026
 
 FREQUENT_SQL.md: actual ORM control/new SQL on same600owned/100000foreign fixture; correlated control cancelled during EXPLAIN at≈5005ms,grouped latest0.248ms SQL Execution Time without candidate indexes. Результат fetch rows совпадает,unread/read-clear assertions сохранены. Неcompleted baseline ratio/HTTP speedup/production SLA. Prefix candidate4.986→0.110ms,exact uniqueindex ужеэффективен;membership/unreadбездоказанноговыигрыша. Ранее опубликованные resource/HTTP load серии сняты до этой repository-правки и не являются новым CPU/RAM/HTTP before-after.
+
+## Dense owned histories — 15.11.2026
+
+DENSE_LATEST.md: grouped latest SQL на 12 chat IDs, собственные сообщения 600 → 100550 → плюс 100000 чужих; executor 0.253 / 21.425 / 29.635 ms. Historical control 17.113 ms в первом случае, в двух больших отменён на EXPLAIN ≈5 s. После rollback-only candidate index последний grouped 27.722 ms, control 249.130 ms; полные строки совпали. Single warm fixed-order synthetic run, не HTTP/p95, не новый app speedup. Новый production query/DDL в этом блоке не менялся. Миллионы собственных сообщений и длительная нагрузка остаются открыты.

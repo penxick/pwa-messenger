@@ -86,6 +86,37 @@ class HistoryPlanTest {
             finally {connection.rollback(savepoint);connection.releaseSavepoint(savepoint);}
         });
     }
+    @Test void groupedLatestHandlesDenseOwnedHistory() throws Exception {
+        String product=jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<String>)c->c.getMetaData().getDatabaseProductName());
+        org.junit.jupiter.api.Assumptions.assumeTrue("PostgreSQL".equals(product));
+        var owner=user("denseowner");var peers=new java.util.ArrayList<User>();var ids=new java.util.ArrayList<Long>();
+        for(int i=0;i<12;i++){var peer=user("densepeer"+i);peers.add(peer);long chat=chats.openPrivateChat(new OpenPrivateChatRequest(owner.getId(),peer.getPublicId())).getId();ids.add(chat);jdbc.update("insert into messages(chat_id,sender_id,type,text,created_at) values (?,?,'TEXT','synthetic',now())",chat,peer.getId());}
+        var bindings=new java.util.ArrayList<Object>(ids);
+        var grouped=new Query(capture(()->messages.findLatestForChats(ids)),bindings,12);
+        var control=new Query(capture(()->em.createQuery("select m from Message m join fetch m.sender join fetch m.chat where m.chat.id in :ids and m.id = (select max(last.id) from Message last where last.chat.id = m.chat.id)",com.penx.messenger.entity.Message.class).setParameter("ids",ids).getResultList()),bindings,12);
+        var expected=new java.util.ArrayList<Long>();
+        for(int i=0;i<12;i++){jdbc.update("insert into messages(chat_id,sender_id,type,text,created_at) select ?,?,'TEXT','synthetic',now() from generate_series(1,49)",ids.get(i),peers.get(i).getId());expected.add(jdbc.queryForObject("select max(id) from messages where chat_id=?",Long.class,ids.get(i)));}
+        var cases=new java.util.LinkedHashMap<String,Object>();
+        for(int phase=0;phase<3;phase++) {
+            if(phase==1){jdbc.update("insert into messages(chat_id,sender_id,type,text,created_at) select ?,?,'TEXT','synthetic',now() from generate_series(1,99950)",ids.getFirst(),peers.getFirst().getId());expected.set(0,jdbc.queryForObject("select max(id) from messages where chat_id=?",Long.class,ids.getFirst()));}
+            if(phase==2){var a=user("denseforeigna");var b=user("denseforeignb");long foreign=chats.openPrivateChat(new OpenPrivateChatRequest(a.getId(),b.getPublicId())).getId();jdbc.update("insert into messages(chat_id,sender_id,type,text,created_at) select ?,?,'TEXT','synthetic',now() from generate_series(1,100000)",foreign,a.getId());}
+            jdbc.execute("analyze messages");
+            var current=explain(grouped);assertEquals(false,current.get("timedOut"),"Grouped query completes within fixture bound");
+            assertEquals(new java.util.HashSet<>(expected),new java.util.HashSet<>((java.util.List<?>)current.get("firstColumns")));
+            var historical=explain(control);if(!Boolean.TRUE.equals(historical.get("timedOut")))assertEquals(current.get("rowDigest"),historical.get("rowDigest"));
+            cases.put(new String[]{"small-owned","dense-owned","dense-owned-plus-foreign"}[phase],java.util.Map.of("ownedMessages",phase==0?600:100550,"foreignMessages",phase==2?100000:0,"expectedLatestIds",new java.util.ArrayList<>(expected),"grouped",current,"historicalControl",historical));
+        }
+        String ddl="create index fixture_dense_latest on messages(chat_id,id)";jdbc.execute(ddl);jdbc.execute("analyze messages");
+        var indexed=explain(grouped);assertEquals(false,indexed.get("timedOut"));
+        var finalCase=(java.util.Map<?,?>)cases.get("dense-owned-plus-foreign");
+        assertEquals(((java.util.Map<?,?>)finalCase.get("grouped")).get("rowDigest"),indexed.get("rowDigest"));
+        var indexedControl=explain(control);if(!Boolean.TRUE.equals(indexedControl.get("timedOut")))assertEquals(indexed.get("rowDigest"),indexedControl.get("rowDigest"));
+        var report=new java.util.LinkedHashMap<String,Object>();report.put("scope","Current grouped and historical ORM control,3incremental synthetic distributions,12owned chats;prepared bindings/5s per-statement bound/savepoints;single warm fixed-order series,not HTTP/production/before-after capacity;candidate index only after all cases,transaction rollback");
+        report.put("queries",java.util.Map.of("grouped",grouped,"historicalControl",control));report.put("cases",cases);report.put("candidateDdl",ddl);report.put("indexedFinal",indexed);report.put("indexedHistoricalControl",indexedControl);report.put("measuredAtUtc",java.time.Instant.now().toString());report.put("javaVersion",System.getProperty("java.runtime.version"));
+        try(var c=jdbc.getDataSource().getConnection()){report.put("databaseVersion",c.getMetaData().getDatabaseProductVersion());}
+        for(var entry:java.util.Map.of("testSourceSha256","src/test/java/com/penx/messenger/HistoryPlanTest.java","repositorySourceSha256","src/main/java/com/penx/messenger/repository/MessageRepository.java").entrySet())report.put(entry.getKey(),java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(java.nio.file.Files.readAllBytes(java.nio.file.Path.of(entry.getValue())))));
+        json.writerWithDefaultPrettyPrinter().writeValue(java.nio.file.Path.of("target/dense-latest-plans.json").toFile(),report);
+    }
     @Test void inspectFrequentRepositoryPlansOnSyntheticPostgres() throws Exception {
         String product=jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<String>)c->c.getMetaData().getDatabaseProductName());
         org.junit.jupiter.api.Assumptions.assumeTrue("PostgreSQL".equals(product));
