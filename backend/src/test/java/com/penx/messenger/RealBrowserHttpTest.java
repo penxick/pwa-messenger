@@ -39,6 +39,44 @@ class RealBrowserHttpTest {
     @Autowired ObjectMapper json;
     User user(String name) { var u=new User();u.setUsername(name);u.setPublicId(name);u.setEmail(name+"@test.invalid");u.setPassword("synthetic");return users.saveAndFlush(u); }
     String account(User u) throws Exception { return json.writeValueAsString(Map.of("user",Map.of("id",u.getId(),"username",u.getUsername(),"publicId",u.getPublicId()),"token",tokens.create(u))); }
+    @Test void realMaterialsCategoriesPaginateAndRespectClear() throws Exception {
+        assertTrue(Files.exists(Path.of("../frontend/dist/index.html")), "Build frontend first");
+        User a=user("materialsa"), b=user("materialsb");
+        long chat=chats.openPrivateChat(new OpenPrivateChatRequest(a.getId(),b.getPublicId())).getId();
+        Process child=null;
+        try {
+            byte[] png=Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7WQAAAAASUVORK5CYII=");
+            var image=chats.uploadAttachment(chat,a.getId(),new org.springframework.mock.web.MockMultipartFile("file","catalog-image.png","image/png",png)).getAttachments().getFirst();
+            var format=new javax.sound.sampled.AudioFormat(8000,16,1,true,false);
+            byte[] pcm=new byte[16000];
+            var wave=new java.io.ByteArrayOutputStream();
+            try(var audio=new javax.sound.sampled.AudioInputStream(new java.io.ByteArrayInputStream(pcm),format,pcm.length/2)) {
+                javax.sound.sampled.AudioSystem.write(audio,javax.sound.sampled.AudioFileFormat.Type.WAVE,wave);
+            }
+            var voice=chats.uploadAttachment(chat,a.getId(),new org.springframework.mock.web.MockMultipartFile("file","catalog-voice.wav","audio/wav",wave.toByteArray())).getAttachments().getFirst();
+            String firstFile=null;
+            for(int i=0;i<51;i++) {
+                var file=chats.uploadAttachment(chat,a.getId(),new org.springframework.mock.web.MockMultipartFile("file",String.format(java.util.Locale.ROOT,"catalog-file-%02d.txt",i),"text/plain",("file fixture "+i).getBytes(java.nio.charset.StandardCharsets.UTF_8))).getAttachments().getFirst();
+                if(i==0) firstFile=file.getUrl();
+            }
+            for(int i=0;i<51;i++) chats.sendMessage(new SendMessageRequest(chat,a.getId(),String.format(java.util.Locale.ROOT,"https://example.invalid/material/%02d",i)));
+            var builder=new ProcessBuilder("node","src/test/browser/materials.mjs");
+            builder.environment().put("PENX_UI_URL","http://127.0.0.1:"+port);
+            builder.environment().put("PENX_UI_CHAT_ID",Long.toString(chat));
+            builder.environment().put("PENX_UI_A_JSON",account(a)); builder.environment().put("PENX_UI_B_JSON",account(b));
+            builder.environment().put("PENX_MATERIALS_JSON",json.writeValueAsString(Map.of("imageUrl",image.getUrl(),"voiceUrl",voice.getUrl(),"fileUrl",firstFile)));
+            Path log=Path.of("target/real-materials.log");
+            child=builder.redirectErrorStream(true).redirectOutput(log.toFile()).start();
+            assertTrue(child.waitFor(150,TimeUnit.SECONDS),"Materials timeout; see target/real-materials.log");
+            assertEquals(0,child.exitValue(),"Materials failed; see target/real-materials.log");
+            assertTrue(Files.readString(log).contains("REAL_MATERIALS_OK"));
+            assertEquals(0,chats.getMessagePage(chat,a.getId(),null,null,100,"files").items().size());
+            assertEquals(51,chats.getMessagePage(chat,b.getId(),null,null,100,"files").items().size());
+        } finally {
+            if(child!=null&&child.isAlive()){child.descendants().forEach(ProcessHandle::destroyForcibly);child.destroyForcibly();}
+            chats.deleteChat(chat,a.getId(),true);
+        }
+    }
     @Test void realClientsPreserveChatLifecycleAndControls() throws Exception {
         assertTrue(Files.exists(Path.of("../frontend/dist/index.html")), "Build frontend first");
         User a=user("lifecyclea"), b=user("lifecycleb");

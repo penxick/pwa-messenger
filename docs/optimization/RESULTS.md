@@ -1,5 +1,12 @@
 # Промежуточные результаты реализации
 
+## Последний блок: четыре категории материалов и изоляция очистки — 14.11.2026
+
+Настоящий UI/API/H2 с двумя JWT context: PNG decode, файлы и ссылки по50+1 без повторных API ID, явный download старейшего файла с проверкой bytes, WAV metadata1с. После clear только у A все четыре категории пусты, download403/без JWT401, ранее живой Blob отозван; B сохраняет decode/download200 и категории1/51/51/1. Неожиданные browser/API errors отсутствуют. Код приложения не менялся. Полные доказательства и ограничения — MATERIALS_ACCEPTANCE.md.
+
+Targeted1passed; финальный общий backend81tests/79passed/2expected skips/0errors, BUILD SUCCESS;45Node,lint/build passed. Независимое ревью без блокеров. Предыдущие70dev/63production+7skips/28PG в этом блоке не повторялись. Не проверены физические устройства, реальный микрофон/слышимый playback, видео и управляемые late HTTP responses после clear. Docker/рабочие БД/сервисы не затрагивались; нового измеренного ускорения или точного процента не заявляется.
+
+
 ## Последний блок: реальная приёмка диалога и аудит процентов — 14.11.2026
 
 Проверен цельный UI/API/H2 flow: Public ID/empty hidden у B по fresh GET → первое сообщение/unread color/mute/read → pin/mute/reload/вторая вкладка → unpin/unmute/reload → clear у A с сохранением B → ответ B возвращает A без старых текстов → everyone-delete → новый chatId/первое сообщение. Мутации через UI; real API GET проверяют persisted flags/unread; Java подтверждает old row gone/new row/single new message. Mock API нет. Новый код только в тестах и отчётах; исправления приложения не потребовались.
