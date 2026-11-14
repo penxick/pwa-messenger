@@ -6,10 +6,10 @@
 |---|---|---|
 | Первое открытие: рабочий интерфейс | Отдельно не измерено | Browser comparison измеряет готовую переписку, не полный login/cold-start readiness. Нужны одинаковые критерии рабочего shell и cold context |
 | Повторное открытие: список чатов | Сопоставимой серии нет | Disk seed/503/reload покрыты функционально. Нужен warm reload до видимого account-scoped списка, отдельно от HTTP background |
-| Загрузка чатов: API и отображение | Время отдельно не измерено; current H2:12диалогов/5SQL | SQL count не latency списка. Нужна парная API+visible-list серия на одинаковых fixtures |
+| Загрузка чатов: API и отображение | Current PG12chats: legacy/compact p50 21.6968/20.3894ms, p95 27.8378/25.1552; JSON530113→6739bytes (−98.73%) |30alternating pairs, полные HTTP bodies, same current backend/12avatars32KiB; не исторический baseline. Avatar GET/browser rendering исключены; visible-list baseline/current остаётся. CHAT_HTTP_MEASUREMENT.md |
 | Открытие переписки: история | p50/p95:608.2/836.8→248.1/324.9ms; p50−59.2% | BROWSER_COMPARISON_CURRENT_30.json: desktop production Chrome, intercepted synthetic API,1000messages,2warmup+30pairs, alternating; readiness после двойного rAF. Это fixture render/network orchestration, не реальный backend |
 | Новый диалог: от клика | Сопоставимой серии нет | Lifecycle search-input→empty1409.5ms targeted/988.7ms предыдущий full — единичные наблюдения, включают debounce/поиск. Не click-only/p50 и не before/after |
-| Отправка: server ack | Отдельная парная серия отсутствует | TWO_CLIENT_HTTP объединяет send+немедленный GET B; нельзя приписать всё время POST |
+| Отправка: server ack | Current PG p50/p95:11.7051/13.1006ms |30samples после2warmup; request JSON prep→полное POST body. Historical paired baseline отсутствует. Отдельный последующий GET7.5204/8.7733ms; aggregate19.5472/21.2661 включает parse/assert. CHAT_HTTP_MEASUREMENT.md |
 | Получение: появление у B | PG send+immediate GET p50/p95:57.5826/65.9665ms, current-only | TWO_CLIENT_HTTP.json:2warmup+30samples, loopback, без polling/render/Push. Lifecycle send-action→recipient-list6162.5ms targeted/6099.0ms предыдущий full — single observations с polling, не распределение/ускорение |
 | Настройки: отображение | p50/p95:441.3/573.1→55.1/73.6ms; p50−87.5% | BROWSER_COMPARISON_CURRENT.md: те же browser conditions; программный одинаковый route transition, не физический click на устройстве |
 | Профиль: информация | Парной серии нет | Public profile privacy/API проверены; нужен отдельный readiness timer UI/profile route |
@@ -23,3 +23,5 @@
 Источники: BROWSER_COMPARISON.md и raw JSON с hash/Chrome/count; HISTORY_HTTP_COMPARISON.json; TWO_CLIENT_HTTP.json; MEDIA_LOAD.md; PREVIEW_FLIGHTS.md; INDEX_WRITE_COST.md; AVATAR_MEMORY.md; CHAT_LIFECYCLE.md; RESULTS.md. Они относятся к разным fixtures/версиям и не объединяются в один процент ускорения приложения.
 
 Приоритет следующей серии: раздельные cold/warm list, chat/profile readiness и send-ack→recipient-paint на одинаковых baseline/current HTTP fixtures; затем fixed minute workload и sustained CPU/RSS. Для нового UI timer нужны фиксированные начало/конец и исключение auth/setup. Установка PWA, настоящая Push-доставка и физическая сеть остаются отдельным уровнем. Рабочий деплой ради этих замеров не разрешён.
+
+Новые mode/current-only HTTP серии подтверждают часть показателей API списка и server ack, но не закрывают полные пары before/after UI/paint. Версии/UTC/test-source hash и30samples сохранены отдельно для PG/H2; методы и ограничения — CHAT_HTTP_MEASUREMENT.md.

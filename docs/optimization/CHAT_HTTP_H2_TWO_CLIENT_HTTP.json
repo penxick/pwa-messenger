@@ -1,0 +1,23 @@
+{
+  "scope" : "Synthetic localhost send response + immediate second-client GET; 2 warmups, 30 samples; excludes polling wait, browser rendering and Push",
+  "database" : "H2",
+  "milliseconds" : [ 10.5144, 9.7195, 12.1483, 11.8572, 11.7123, 9.066, 10.6615, 10.9971, 11.6089, 11.7157, 14.6626, 13.6988, 14.6505, 10.2302, 10.3596, 13.7879, 12.838, 14.2653, 13.3626, 14.3262, 12.8859, 13.6827, 11.5293, 14.5723, 15.1301, 14.2643, 14.7962, 11.8301, 12.4463, 15.5349 ],
+  "p50Ms" : 12.4463,
+  "p95Ms" : 15.1301,
+  "historyResponseBytes" : [ 895, 895, 895, 895, 895, 895, 895, 895, 896, 896, 896, 896, 896, 896, 896, 896, 896, 896, 896, 896, 896, 896, 896, 896, 895, 896, 896, 896, 896, 896 ],
+  "sendAckMilliseconds" : [ 5.9827, 5.2716, 6.2373, 7.0998, 6.3248, 5.0586, 6.5528, 5.8958, 6.6459, 6.5181, 8.5557, 7.7206, 7.5285, 5.7695, 6.2353, 7.777, 7.245, 8.8683, 8.3031, 8.4299, 7.2548, 7.2981, 6.0097, 8.3489, 9.0505, 7.3371, 8.5265, 6.6525, 6.9959, 8.6646 ],
+  "receiverGetMilliseconds" : [ 4.3959, 4.2326, 5.7137, 4.5802, 5.2356, 3.8461, 3.9629, 4.9281, 4.7251, 5.0064, 5.8387, 5.7603, 6.9418, 4.3196, 3.9694, 5.7509, 5.3746, 5.211, 4.8955, 5.7162, 5.4548, 6.2052, 5.3498, 6.0194, 5.8855, 6.7458, 6.0494, 5.0214, 5.119, 6.6442 ],
+  "sendAckPercentiles" : {
+    "p50Ms" : 7.0998,
+    "p95Ms" : 8.8683
+  },
+  "receiverGetPercentiles" : {
+    "p50Ms" : 5.2356,
+    "p95Ms" : 6.7458
+  },
+  "splitScope" : "sendAck includes request JSON preparation and complete POST body; receiverGet is subsequent complete GET body; aggregate also includes parsing/assertions; no polling/browser paint",
+  "measuredAtUtc" : "2026-11-14T16:12:43.665798100Z",
+  "javaVersion" : "21.0.9+7-LTS-338",
+  "databaseVersion" : "2.3.232 (2024-08-11)",
+  "testSourceSha256" : "3a23b206e29c0a4602825b7d278e0863dde8ada61487d219b7b6e77e9c3d5f43"
+}
