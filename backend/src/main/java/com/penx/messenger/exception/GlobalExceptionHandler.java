@@ -60,6 +60,21 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST, "Некорректное тело запроса");
     }
 
+    @ExceptionHandler({org.springframework.web.HttpRequestMethodNotSupportedException.class,
+            org.springframework.web.HttpMediaTypeNotSupportedException.class,
+            org.springframework.web.servlet.resource.NoResourceFoundException.class})
+    public ResponseEntity<Map<String, Object>> handleRequestProtocolError(Exception ex) {
+        var error = (org.springframework.web.ErrorResponse) ex;
+        var status = HttpStatus.valueOf(error.getStatusCode().value());
+        String message = switch (status) {
+            case METHOD_NOT_ALLOWED -> "Метод запроса не поддерживается";
+            case UNSUPPORTED_MEDIA_TYPE -> "Тип содержимого запроса не поддерживается";
+            default -> "Ресурс не найден";
+        };
+        return ResponseEntity.status(status).headers(error.getHeaders())
+                .body(buildResponse(status, message).getBody());
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleOther(
             Exception ex) {

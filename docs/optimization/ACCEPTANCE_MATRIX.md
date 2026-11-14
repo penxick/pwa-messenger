@@ -1,10 +1,10 @@
-# Исходные 25 сценариев — проверенная область, 14.11.2026
+# Исходные 25 сценариев — проверенная область, 15.11.2026
 
 Нумерация соответствует исходному ТЗ. «Локально» ниже означает указанный стенд, а не production/device приёмку. Browser mocks не подтверждают серверную персистентность, SMTP или Push. Количество тестов не равно количеству закрытых строк.
 
 | № | Сценарий | Подтверждение | Остаток |
 |---|---|---|---|
-| 1 | Первый вход | Real UI/API/H2 register→wrong code400→verify200→first login200; persisted verification/BCrypt и mock mail invocation; прежние H2/PG account regression и login checks | Реальная SMTP, resend/expiry/reuse code, UI login до verify и device уровень; REGISTRATION_ACCEPTANCE.md |
+| 1 | Первый вход | Real UI/API/H2 register→wrong code400→verify200→first login200; persisted verification/BCrypt и mock mail; sequential MockMvc/H2/PG expiry/resend/old-code rejection/replay/verified resend и state-on-rejection checks | Реальная SMTP, concurrent verify/resend, UI expiry/resend/login до verify и device уровень; REGISTRATION_ACCEPTANCE.md, API_CONTRACT.md |
 | 2 | Повторное открытие | shell: disk history503/theme/background reload; real HTTP/H2 list30cold/warm pairs, verified account disk cache/new document,12DOM rows/order and separate responseEnd | Установленная PWA/relaunch на устройстве, исторический UI baseline; BROWSER_LIST_MEASUREMENT.md |
 | 3 | Чаты ↔ настройки | shell: общий DOM, draft, активный чат | Устройства |
 | 4 | Большая переписка | ChatRegressionTest: pagination/SQL counts; shell: старые страницы/scroll/poll races | Реальные объёмы, RAM/CPU, устройства |

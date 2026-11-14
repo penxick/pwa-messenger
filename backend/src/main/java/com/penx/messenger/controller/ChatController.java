@@ -38,6 +38,8 @@ public class ChatController {
 
     @PostMapping("/messages")
     public MessageResponse sendMessage(@RequestBody SendMessageRequest request) {
+        if (request.getSenderId() == null)
+            throw new com.penx.messenger.exception.BadRequestException("senderId обязателен");
         currentUser.require(request.getSenderId());
         var outcome = chatService.sendMessageOutcome(request);
         MessageResponse result = outcome.message();
