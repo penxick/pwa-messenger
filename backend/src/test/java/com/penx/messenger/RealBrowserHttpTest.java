@@ -39,6 +39,30 @@ class RealBrowserHttpTest {
     @Autowired ObjectMapper json;
     User user(String name) { var u=new User();u.setUsername(name);u.setPublicId(name);u.setEmail(name+"@test.invalid");u.setPassword("synthetic");return users.saveAndFlush(u); }
     String account(User u) throws Exception { return json.writeValueAsString(Map.of("user",Map.of("id",u.getId(),"username",u.getUsername(),"publicId",u.getPublicId()),"token",tokens.create(u))); }
+    @Test void realLoginLogoutAndAccountSwitchKeepHistoryIsolated() throws Exception {
+        User a=user("logina"), b=user("loginb"), peer=user("loginpeer");
+        var encoder=new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder();
+        for(var u:List.of(a,b)){u.setPassword(encoder.encode("SyntheticLogin123"));u.setEmailVerified(true);users.saveAndFlush(u);}
+        long first=chats.openPrivateChat(new OpenPrivateChatRequest(a.getId(),peer.getPublicId())).getId();
+        long second=chats.openPrivateChat(new OpenPrivateChatRequest(b.getId(),peer.getPublicId())).getId();
+        chats.sendMessage(new SendMessageRequest(first,a.getId(),"Private login A history"));
+        chats.sendMessage(new SendMessageRequest(second,b.getId(),"Private login B history"));
+        Process child=null;
+        try {
+            var builder=new ProcessBuilder("node","src/test/browser/login.mjs");
+            builder.environment().put("PENX_UI_URL","http://127.0.0.1:"+port);
+            builder.environment().put("PENX_LOGIN_JSON",json.writeValueAsString(Map.of("a",a.getId(),"b",b.getId(),"first",first,"second",second,"password","SyntheticLogin123")));
+            Path log=Path.of("target/real-login.log");
+            child=builder.redirectErrorStream(true).redirectOutput(log.toFile()).start();
+            assertTrue(child.waitFor(120,TimeUnit.SECONDS),"Login timeout; see target/real-login.log");
+            assertEquals(0,child.exitValue(),"Login failed; see target/real-login.log");
+            assertTrue(Files.readString(log).contains("REAL_LOGIN_OK"));
+        } finally {
+            if(child!=null&&child.isAlive()){child.descendants().forEach(ProcessHandle::destroyForcibly);child.destroyForcibly();}
+            chats.deleteChat(first,a.getId(),true); chats.deleteChat(second,b.getId(),true);
+            users.deleteById(a.getId());users.deleteById(b.getId());users.deleteById(peer.getId());
+        }
+    }
     @Test void realProfileEditsPersistAndPublicViewProtectsEmail() throws Exception {
         User a=user("profilea"), b=user("profileb");
         Process child=null;

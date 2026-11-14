@@ -1,6 +1,6 @@
 # Статус исходного ТЗ — 14.11.2026
 
-Последняя условная оценка Codex — **около78%**, не измеренный процент приёмки. Пересмотр методики и реальный остаток — [PROGRESS_REVIEW.md](PROGRESS_REVIEW.md). Новые результаты ниже учитываются по исходным критериям, а не числу локальных исправлений.
+Текущая ориентировочная оценка Codex — **около80%** после цельных lifecycle/materials/profile/login проверок. Это субъективный ориентир, не измеренный процент приёмки; точность до единиц процентов не подтверждена. Исторические78% не были объективным счётчиком. Пересмотр методики и реальный остаток — [PROGRESS_REVIEW.md](PROGRESS_REVIEW.md). Новые результаты ниже учитываются по исходным критериям, а не числу локальных исправлений.
 
 Это актуальная сверка, а не новый набор этапов. В исходном ТЗ 10 предметных этапов и раздел 11 о порядке выполнения. Полная приёмка всех разделов ещё не завершена; подтверждённые локальные критерии и внешние проверки учитываются отдельно. Контрольные Git-точки не равны этапам ТЗ.
 
@@ -15,7 +15,7 @@
 | 7 | Сохранение функций | Инвентаризация, account lifecycle H2/PG, UI pin/mute/delete/search; real A/B empty/first/unread/read/control persistence/clear/resume/everyone-delete/recreate lifecycle | Подтвердить весь перечень функций, а не только затронутые сценарии |
 | 8 | Безопасность и надёжность | Изоляция сессий, отмена, JWT ACL вложений, публичный email, Push logout при 503 и фактический статус подписки; Query purge при head/older403/404/clear, безопасный disk seed без resetState payload и защита older commit после logout | Реальные HTTP offline/reconnect/lost-body retry подтверждены на H2/Chrome; расширенные device-сценарии, реальная Push-доставка/logout/relogin, расширенная конкурентность |
 | 9 | Измерения результатов | SQL counts, настоящий HTTP; 30 пар browser baseline/current: chat/settings, JSON, requests, JS heap; размер bundle; PNG/JPEG preview bytes до/после;2серии×30пар HTTP/CPU/heap/GC и8-request bursts | Полная таблица приёмки, реальные устройства/сеть и steady-state CPU/RAM; ограничения в BROWSER_COMPARISON.md и ATTACHMENT_PREVIEWS.md |
-| 10 | Тестирование | H2: 80 успешных тестов с opt-in real browser,2skip (PG-only/отдельный opt-in load); 45 Node, 70 dev browser, lint/build; синтетический MediaRecorder/play/pause/seek, темы/фон; PostgreSQL 18.6: 28 тестов без ошибок/пропусков | Все 25 сценариев, реальные устройства и Web Push; production browser63passed/7source-inspection skips; real API browser: два JWT context, lost-body retry/real offline/reconnect, сообщения/read/шифрованный PNG preview320→original1600 и четыре категории материалов с пагинацией/clear isolation passed |
+| 10 | Тестирование | H2: 81 успешных тестов с opt-in real browser,2skip (PG-only/отдельный opt-in load); 45 Node, 70 dev browser, lint/build; синтетический MediaRecorder/play/pause/seek, темы/фон; PostgreSQL 18.6: 28 тестов без ошибок/пропусков | Все 25 сценариев, реальные устройства и Web Push; production browser63passed/7source-inspection skips; real API browser: два JWT context, lost-body retry/real offline/reconnect, сообщения/read/шифрованный PNG preview320→original1600 и четыре категории материалов с пагинацией/clear isolation passed |
 
 ## Порядок оставшейся работы
 
@@ -34,3 +34,5 @@
 Единая таблица всех13показателей этапа9 — [MEASUREMENT_MATRIX.md](MEASUREMENT_MATRIX.md). Свежие30пар baseline/current: history p50 608.2→248.1ms, settings441.3→55.1ms на intercepted API; raw/hash проверены. Детали [BROWSER_COMPARISON_CURRENT.md](BROWSER_COMPARISON_CURRENT.md). Полная реальная HTTP/device/steady-state приёмка измерений остаётся открытой.
 
 Приёмка профиля — [PROFILE_ACCEPTANCE.md](PROFILE_ACCEPTANCE.md): edit/save/reload/public privacy и запрет чужих private GET/PATCH; backend82tests/80passed/2expected skips,45Node/lint/build прошли. UI входа/SMTP и устройства остаются открыты.
+
+Настоящий вход/выход/смена аккаунта — [LOGIN_ACCEPTANCE.md](LOGIN_ACCEPTANCE.md).83backend/81passed/2expected skips,45Node/lint/build,Compose config прошли; UI регистрации/SMTP и no-reload shell logout остаются открыты.
