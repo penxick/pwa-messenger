@@ -1,0 +1,25 @@
+# Измерения по всем13 показателям этапа9 — 14.11.2026
+
+Это реестр доказательств и пробелов, а не заявление о полной приёмке производительности. Исторические серии сохраняют дату и сборку. «Нет» означает отсутствие сопоставимого измерения, а не нулевую задержку. Functional E2E pass не заменяет benchmark.
+
+| Показатель исходного ТЗ | До → после / текущее значение | Условия, метод и остаток |
+|---|---|---|
+| Первое открытие: рабочий интерфейс | Отдельно не измерено | Browser comparison измеряет готовую переписку, не полный login/cold-start readiness. Нужны одинаковые критерии рабочего shell и cold context |
+| Повторное открытие: список чатов | Сопоставимой серии нет | Disk seed/503/reload покрыты функционально. Нужен warm reload до видимого account-scoped списка, отдельно от HTTP background |
+| Загрузка чатов: API и отображение | Время отдельно не измерено; current H2:12диалогов/5SQL | SQL count не latency списка. Нужна парная API+visible-list серия на одинаковых fixtures |
+| Открытие переписки: история | p50/p95:608.2/836.8→248.1/324.9ms; p50−59.2% | BROWSER_COMPARISON_CURRENT_30.json: desktop production Chrome, intercepted synthetic API,1000messages,2warmup+30pairs, alternating; readiness после двойного rAF. Это fixture render/network orchestration, не реальный backend |
+| Новый диалог: от клика | Сопоставимой серии нет | Lifecycle search-input→empty1409.5ms targeted/988.7ms предыдущий full — единичные наблюдения, включают debounce/поиск. Не click-only/p50 и не before/after |
+| Отправка: server ack | Отдельная парная серия отсутствует | TWO_CLIENT_HTTP объединяет send+немедленный GET B; нельзя приписать всё время POST |
+| Получение: появление у B | PG send+immediate GET p50/p95:57.5826/65.9665ms, current-only | TWO_CLIENT_HTTP.json:2warmup+30samples, loopback, без polling/render/Push. Lifecycle send-action→recipient-list6162.5ms targeted/6099.0ms предыдущий full — single observations с polling, не распределение/ускорение |
+| Настройки: отображение | p50/p95:441.3/573.1→55.1/73.6ms; p50−87.5% | BROWSER_COMPARISON_CURRENT.md: те же browser conditions; программный одинаковый route transition, не физический click на устройстве |
+| Профиль: информация | Парной серии нет | Public profile privacy/API проверены; нужен отдельный readiness timer UI/profile route |
+| Сетевые запросы в минуту | Реального minute-window измерения нет | Comparison считает startup/transition calls. Не умножать их на60: нужен фиксированный idle/active workload с foreground/background/tabs |
+| Backend CPU/RAM/request time | PNG original p50:424–482→84–89ms, JPEG373–443→33–35ms; CPU30GET PNG18047–20500→5906–6422ms | MEDIA_LOAD.md: две серии до/после provider reuse,30pairs/format. JVM CPU включает HttpClient/GC. Sampled heap249–254→192–200MiB не RSS/steady-state/RAM cap. PREVIEW_FLIGHTS.md содержит более поздние серии, эффект latency не изолирован |
+| PostgreSQL: SQL time/count | History full/page/idleDelta p50:73.9686/25.956/16.6316ms; bytes795784/39897/99. Sparse SELECT p50:12.09→0.03ms | HISTORY_HTTP_COMPARISON.json сравнивает режимы одного текущего backend, не исторические версии. INDEX_WRITE_COST.md:30logged SQLpairs; INSERT5001.40→2.33ms, WAL+10.9%, index5.19MiB. Нет commit/HTTP/production durability. H2 SQLcounts120messages/3SQL и12chats/5SQL current-only |
+| Frontend bundle/render/memory | Entry321.24→373.55kB, gzip95.17→111.19kB: рост, не улучшение | Browser series даёт ready-after-rAF и forced-GC JS heap, не React profiler commit time или total RAM. AVATAR_MEMORY.md:10pairs, backingStorage13498061→384921bytes, usedSize5198900→4820532;1×1PNG padding, Blob/GPU не полностью учтены |
+
+## Происхождение и следующий измеримый остаток
+
+Источники: BROWSER_COMPARISON.md и raw JSON с hash/Chrome/count; HISTORY_HTTP_COMPARISON.json; TWO_CLIENT_HTTP.json; MEDIA_LOAD.md; PREVIEW_FLIGHTS.md; INDEX_WRITE_COST.md; AVATAR_MEMORY.md; CHAT_LIFECYCLE.md; RESULTS.md. Они относятся к разным fixtures/версиям и не объединяются в один процент ускорения приложения.
+
+Приоритет следующей серии: раздельные cold/warm list, chat/profile readiness и send-ack→recipient-paint на одинаковых baseline/current HTTP fixtures; затем fixed minute workload и sustained CPU/RSS. Для нового UI timer нужны фиксированные начало/конец и исключение auth/setup. Установка PWA, настоящая Push-доставка и физическая сеть остаются отдельным уровнем. Рабочий деплой ради этих замеров не разрешён.
