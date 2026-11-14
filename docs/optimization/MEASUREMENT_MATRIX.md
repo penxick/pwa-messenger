@@ -25,3 +25,7 @@
 Приоритет следующей серии: раздельные cold/warm list, chat/profile readiness и send-ack→recipient-paint на одинаковых baseline/current HTTP fixtures; затем fixed minute workload и sustained CPU/RSS. Для нового UI timer нужны фиксированные начало/конец и исключение auth/setup. Установка PWA, настоящая Push-доставка и физическая сеть остаются отдельным уровнем. Рабочий деплой ради этих замеров не разрешён.
 
 Новые mode/current-only HTTP серии подтверждают часть показателей API списка и server ack, но не закрывают полные пары before/after UI/paint. Версии/UTC/test-source hash и30samples сохранены отдельно для PG/H2; методы и ограничения — CHAT_HTTP_MEASUREMENT.md.
+
+## Bounded sustained chat workload — 15.11.2026
+
+Backend CPU/RAM/request time дополнены SUSTAINED_CHAT_LOAD.md:4external Node workers,180676ms,716requests/3.9629RPS,0errors; JVM18.21875CPU s/179.884sample s =10.128%одного ядра,heap58.3–100.4MiB,Windows Working Set363.0–424.1MiB/private401.1–462.2MiB.1s samples,20s warmup/20s idle,4recovery200; не production/PG capacity,leak proof или historical baseline. Длительная репрезентативная нагрузка всего приложения остаётся открытой.
