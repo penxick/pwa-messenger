@@ -103,3 +103,5 @@ PG runner требует уже доступный локальный image/Engi
 Dedicated PATCH public-id coverage добавлено PUBLIC_ID.md: нормализация, login/JWT/history continuity, denial/conflict/state preservation наH2/PG. Прежняя строка об отсутствии dedicated request test историческая; приложение/контракт не менялись.
 
 Multipart follow-up MULTIPART_ERRORS.md: missing required upload part теперь400, не generic500. Другие MultipartException/oversize/wire parser failures этим не объявляются исправленными.
+
+AUTH_MATRIX.md добавляет полный current explicit route bearer baseline:30protected×3invalid/absent states401;4public anonymous parsing400/invalid token401. Полная foreign-ID/role/business matrix по-прежнему не закрыта.

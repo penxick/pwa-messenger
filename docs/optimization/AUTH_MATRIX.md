@@ -1,0 +1,15 @@
+# Application API bearer matrix — 15.11.2026
+
+Test-only ApiBearerMatrixTest фиксирует34явных method/path application mappings и сравнивает их с runtime Spring /api mappings. Новые/удалённые/изменённые маршруты требуют обновления acceptance manifest. Framework actuator/error и неявные HEAD/OPTIONS не входят.
+
+30protected routes ×3состояния: отсутствующий bearer, malformed bearer, JWT подписанный настоящим test encoder, но истёкший час назад →401. Decoder отдельно подтверждает JwtValidationException для expired token; expiration далеко за clock skew. Four public POST register/login/verify/resend с anonymous malformed JSON получают400 (parsing доступен), с malformed/expired bearer401. Всего102запроса, но это **не102закрытых сценария ТЗ**.
+
+Настоящий security filter chain/decoder, test profile/H2, синтетический subject. Protected requests не проходят JWT-фильтр, public anonymous requests останавливаются на parsing, valid bearer в business handlers не отправляется. Данные/уведомления/SMTP не создаются. MockMvc printing отключён, сообщения assertions содержат method/path/status без bearer. Это servlet integration, не network/browser/device.
+
+Два focused tests прошли без ошибок. Это полная negative bearer матрица текущих явных /api routes, **не полная ACL/ownership/roles/valid-token/business/error матрица**. Wrong-signature/nbf/clock boundary/CORS/HEAD/OPTIONS здесь не проверены. Никаких application/config/schema/dependency изменений. Общие результаты и scoped checkpoint — RESULTS.md.
+
+Повтор: Java21 из backend `.\mvnw.cmd -B -ntp '-Dtest=ApiBearerMatrixTest' '-DargLine=-Xmx256m' test`. PG не требуется для JWT-фильтра; запросы не достигают DB handlers. Рабочие Docker/БД/data/keys/uploads/Push не изменяются, SSE/deployment отсутствуют. Нового speedup measurement нет.
+
+Independent read-only review без блокеров текущей34-route области. Ограничение future coverage: methodless RequestMapping без явного HTTP method не входит в сбор manifest; новые такие маршруты требуют отдельной проверки. JwtValidationException assertion не проверяет текст/единственность причины rejection; fixture точно создаёт expired claim, но результат не объявляется исчерпывающей диагностикой token validators.
+
+API bearer matrix15.11.2026 — AUTH_MATRIX.md: runtime manifest34explicit mappings совпал;30protected×missing/malformed/signed-expired401 и4public anonymous malformed400/invalid+expired401,102requests в2tests. Это не102сценарияТЗ и не полнаяownership/business acceptance. Focused2passed; full114backend/107passed/7expected skips,45Node/lint/build/Compose,70dev/63production+7source-inspection skips passed. Review без блокеров; methodless future RequestMapping/точнаяdecoder reason диагностика остаются ограничениям. PG не повторялся, приложения/SQL/config/workingDocker/DB/data/Push не менялись,SSE/deployment отсутствуют. Scoped checkpoint codex/test-api-bearer-matrix. Экспертный общий ориентир около90% после полного current explicit API bearer барьера и ранее закрытых API ошибок; не математический счётчик. Device/PWA/реальнаяPush/SMTP/longload/pairedHTTP/полнаяACLматрица остаются.
