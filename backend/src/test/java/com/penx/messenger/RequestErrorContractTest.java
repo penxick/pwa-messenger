@@ -20,6 +20,28 @@ class RequestErrorContractTest {
     @Autowired MockMvc mvc;
     @Autowired TokenService tokens;
 
+    @Test void missingUploadFileIs400AfterAuthentication() throws Exception {
+        String endpoint = "/api/chats/1/attachments";
+        mvc.perform(multipart(endpoint).param("senderId", "777777"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(multipart(endpoint).param("senderId", "777777").header("Authorization", "Bearer malformed"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(multipart(endpoint).param("senderId", "777777").header("Authorization", bearer()))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("status").value(400));
+        var wrongPart = new org.springframework.mock.web.MockMultipartFile("other", "synthetic.txt", "text/plain", new byte[]{1});
+        mvc.perform(multipart(endpoint).file(wrongPart).param("senderId", "777777").header("Authorization", bearer()))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("status").value(400));
+    }
+
+    @Test void uploadParameterAndContentTypeErrorsKeepExistingClientStatuses() throws Exception {
+        String endpoint = "/api/chats/1/attachments";
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "synthetic.txt", "text/plain", new byte[]{1});
+        mvc.perform(multipart(endpoint).file(file).header("Authorization", bearer()))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("status").value(400));
+        mvc.perform(post(endpoint).header("Authorization", bearer()).contentType("application/json").content("{}"))
+            .andExpect(status().isUnsupportedMediaType()).andExpect(jsonPath("status").value(415));
+    }
+
     @Test void unsupportedMethodPreservesAllowBehindAuthentication() throws Exception {
         mvc.perform(get("/api/users/login")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/users/login").header("Authorization", bearer()))

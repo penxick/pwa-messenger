@@ -49,6 +49,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler({org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.web.multipart.support.MissingServletRequestPartException.class,
             org.springframework.web.bind.MissingServletRequestParameterException.class})
     public ResponseEntity<Map<String, Object>> handleInvalidParameter(Exception ex) {
         return buildResponse(HttpStatus.BAD_REQUEST, "Некорректные параметры запроса");
