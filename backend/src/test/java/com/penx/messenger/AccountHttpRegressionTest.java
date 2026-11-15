@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest @AutoConfigureMockMvc @ActiveProfiles("test") @Transactional
+@SpringBootTest @AutoConfigureMockMvc(print = org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint.NONE) @ActiveProfiles("test") @Transactional
 class AccountHttpRegressionTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -25,6 +25,61 @@ class AccountHttpRegressionTest {
     @Autowired com.penx.messenger.repository.EmailVerificationCodeRepository codes;
     @Autowired jakarta.persistence.EntityManager entityManager;
     @MockitoBean EmailService mail;
+    @Autowired com.penx.messenger.service.TokenService tokens;
+    @Autowired com.penx.messenger.service.ChatService chats;
+    @Autowired org.springframework.security.crypto.password.PasswordEncoder passwords;
+
+    @Test void publicIdRenamePreservesLoginJwtAndExistingConversation() throws Exception {
+        var a = verificationUser("rename_owner"); var b = verificationUser("rename_peer");
+        a.setPassword(passwords.encode("synthetic123")); a.setEmailVerified(true); users.saveAndFlush(a);
+        String bearer = "Bearer " + tokens.create(a), peer = "Bearer " + tokens.create(b);
+        long chat = chats.openPrivateChat(new com.penx.messenger.dto.OpenPrivateChatRequest(a.getId(), b.getPublicId())).getId();
+        long message = chats.sendMessage(new com.penx.messenger.dto.SendMessageRequest(chat, a.getId(), "synthetic continuity")).getId();
+        mvc.perform(patch("/api/users/" + a.getId() + "/public-id").header("Authorization", bearer)
+                .contentType("application/json").content("{\"publicId\":\" Renamed_Owner \"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("publicId").value("renamed_owner"))
+            .andExpect(jsonPath("password").doesNotExist());
+        entityManager.flush(); entityManager.clear();
+        assertEquals("renamed_owner", users.findById(a.getId()).orElseThrow().getPublicId());
+        mvc.perform(post("/api/users/login").contentType("application/json")
+            .content("{\"publicId\":\"rename_owner\",\"password\":\"synthetic123\"}"))
+            .andExpect(status().isNotFound());
+        mvc.perform(post("/api/users/login").contentType("application/json")
+            .content("{\"publicId\":\"renamed_owner\",\"password\":\"synthetic123\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("user.id").value(a.getId()));
+        mvc.perform(get("/api/users/" + a.getId() + "/profile").header("Authorization", bearer))
+            .andExpect(status().isOk()).andExpect(jsonPath("publicId").value("renamed_owner"));
+        mvc.perform(get("/api/users/public/renamed_owner").header("Authorization", peer))
+            .andExpect(status().isOk()).andExpect(jsonPath("email").isEmpty()).andExpect(jsonPath("password").doesNotExist());
+        mvc.perform(get("/api/users/search").header("Authorization", peer).param("requesterId", b.getId().toString()).param("query", "renamed_"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(a.getId())).andExpect(jsonPath("$[0].email").doesNotExist());
+        mvc.perform(get("/api/chats/" + chat + "/messages/page").header("Authorization", peer))
+            .andExpect(status().isOk()).andExpect(jsonPath("items[0].id").value(message))
+            .andExpect(jsonPath("items[0].sender.publicId").value("renamed_owner"));
+        assertEquals(chat, chats.openPrivateChat(new com.penx.messenger.dto.OpenPrivateChatRequest(b.getId(), "renamed_owner")).getId());
+    }
+
+    @Test void publicIdRejectedUpdatesPreserveBothAccounts() throws Exception {
+        var a = verificationUser("guard_owner"); var b = verificationUser("guard_peer");
+        String path = "/api/users/" + a.getId() + "/public-id", bearer = "Bearer " + tokens.create(a);
+        mvc.perform(patch(path).contentType("application/json").content("{\"publicId\":\"attempt\"}"))
+            .andExpect(status().isUnauthorized());
+        mvc.perform(patch(path).header("Authorization", "Bearer " + tokens.create(b)).contentType("application/json")
+            .content("{\"publicId\":\"attempt\"}")).andExpect(status().isForbidden());
+        for (String body : java.util.List.of("{}", "{\"publicId\":null}", "{\"publicId\":\" \"}", "{\"publicId\":\"!!!\"}")) {
+            mvc.perform(patch(path).header("Authorization", bearer).contentType("application/json").content(body))
+                .andExpect(status().isBadRequest());
+        }
+        for (String id : java.util.List.of("guard_peer", "guard_owner")) {
+            mvc.perform(patch(path).header("Authorization", bearer).contentType("application/json")
+                .content(json.writeValueAsString(java.util.Map.of("publicId", id))))
+                .andExpect(status().isConflict());
+        }
+        entityManager.flush(); entityManager.clear();
+        assertEquals("guard_owner", users.findById(a.getId()).orElseThrow().getPublicId());
+        assertEquals("guard_peer", users.findById(b.getId()).orElseThrow().getPublicId());
+        verifyNoInteractions(mail);
+    }
 
     @Test void expiredCodeRequiresResendAndReplacementCanOnlyBeConsumedOnce() throws Exception {
         var user = verificationUser("expired_boundary");
