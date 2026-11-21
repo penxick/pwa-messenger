@@ -5,9 +5,12 @@ import { useSavedTheme } from '../api/theme';
 import { cacheChats, purgeDeletedChat } from "../api/sessionCache";
 import { useChats, useProfile } from "../api/queries";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { getUserChats, openPrivateChat, searchUsersByPublicId, setChatPinned, deleteChat, setChatNotificationsMuted } from "../api/api";
 import BottomNav from "../components/ui/BottomNav";
+import "../components/PenxRedesign.css";
+
+const attachmentLabels = { AUDIO: 'Голосовое сообщение', IMAGE: 'Фотография', VIDEO: 'Видео', FILE: 'Файл' };
 
 function getSavedThemeSettings() {
   try {
@@ -89,6 +92,7 @@ function menuButton(palette) {
 const EMPTY_CHATS = [];
 function ChatsPage({ isActive = true }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   const themeSettings = useSavedTheme(getSavedThemeSettings);
   const palette = useMemo(
@@ -328,7 +332,7 @@ function ChatsPage({ isActive = true }) {
           flexDirection: "column",
         }}
       >
-        <div
+        <div className="penx-chat-list-header"
           style={{
             padding: "18px 16px 14px",
             borderBottom: `1px solid ${palette.border}`,
@@ -466,6 +470,8 @@ function ChatsPage({ isActive = true }) {
                 return (
                   <div
                     key={chat.chatId}
+                    className="penx-chat-list-row"
+                    aria-current={pathname === `/chats/${chat.chatId}` ? 'page' : undefined}
                     onClick={() => {
                       if (suppressClickRef.current) { suppressClickRef.current = false; return; }
                       navigate(`/chats/${chat.chatId}`);
@@ -490,6 +496,8 @@ function ChatsPage({ isActive = true }) {
                       color: palette.text,
                       cursor: "pointer",
                       textAlign: "left",
+                      '--penx-list-card': palette.cardBg,
+                      '--penx-list-accent': palette.accent,
                     }}
                   >
                     {otherUser?.avatarUrl ? (
@@ -555,7 +563,7 @@ function ChatsPage({ isActive = true }) {
                         {chat.lastMessageId ? (
                           <span style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis" }}>
                             {String(chat.lastMessageSenderId) === String(user.id) ? "Вы: " : ""}
-                            {chat.lastMessageType === "ATTACHMENT" ? "📎 Вложение" : (chat.lastMessageText || "Сообщение")}
+                            {chat.lastMessageType === "ATTACHMENT" ? (attachmentLabels[chat.lastAttachmentType] || "Вложение") : (chat.lastMessageText || "Сообщение")}
                           </span>
                         ) : (otherUser.publicId ? `@${otherUser.publicId}` : "")}
                       </div>

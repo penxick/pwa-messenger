@@ -228,6 +228,7 @@ function PublicUserProfile({ userId }) {
               <Field palette={palette} label="ID" value={profile?.publicId && (
                 <PrivateChatIdentity currentUserId={currentUserId} targetUserId={Number(userId)}>@{profile.publicId}</PrivateChatIdentity>
               )} />
+              {profile?.email && <Field palette={palette} label="Почта" value={profile.email} />}
               <Field palette={palette} label="О себе" value={profile?.bio || "Не указано"} multiline />
               <Field
                 palette={palette}

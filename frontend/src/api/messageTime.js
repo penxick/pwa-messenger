@@ -9,5 +9,5 @@ export function parseServerTime(value) {
 
 export function formatMessageTime(value) {
   const date = parseServerTime(value);
-  return date ? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "";
+  return date ? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "";
 }

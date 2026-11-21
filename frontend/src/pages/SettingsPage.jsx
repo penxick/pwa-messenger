@@ -7,6 +7,7 @@ import ChatThemePage from "./ChatThemePage";
 import ChatPage from "./ChatPage";
 import BottomNav from "../components/ui/BottomNav";
 import PushSettings from "../components/ui/PushSettings";
+import PrivacySettings from "../components/PrivacySettings";
 import { endSession } from '../api/session';
 import { disablePush } from '../api/push';
 
@@ -220,13 +221,14 @@ function SettingsPage({ isActive = true, shell = false }) {
         overflow: "hidden",
       }}
     >
-      {settingsSection !== "menu" && desktop ? (
-        <div style={{ width: 420, height: "100dvh", flexShrink: 0, minWidth: 0, overflow: "hidden", borderRight: `1px solid ${palette.border}` }}>
+      {settingsSection !== "menu" && (desktop || settingsSection === "privacy") ? (
+        <div key="settings-detail" style={{ width: desktop ? 420 : "100%", height: "100dvh", flexShrink: 0, minWidth: 0, overflow: "hidden", borderRight: desktop ? `1px solid ${palette.border}` : undefined }}>
           {settingsSection === "profile" && <ProfilePage embedded onBack={() => setSettingsSection("menu")} />}
           {settingsSection === "theme" && <ThemePage embedded onBack={() => setSettingsSection("menu")} />}
           {settingsSection === "chat-theme" && <ChatThemePage embedded onBack={() => setSettingsSection("menu")} />}
+          {settingsSection === "privacy" && <PrivacySettings userId={userId} palette={palette} onBack={() => setSettingsSection("menu")} />}
         </div>
-      ) : <div
+      ) : <div key="settings-menu"
         style={{
           width: desktop ? 420 : "100%",
           minWidth: 0,
@@ -326,6 +328,10 @@ function SettingsPage({ isActive = true, shell = false }) {
 
           <MenuButton palette={palette} onClick={() => desktop ? setSettingsSection("profile") : navigate("/profile")}>
             Профиль
+          </MenuButton>
+
+          <MenuButton palette={palette} onClick={() => setSettingsSection("privacy")}>
+            Конфиденциальность
           </MenuButton>
 
           <MenuButton palette={palette} onClick={() => desktop ? setSettingsSection("theme") : navigate("/theme")}>

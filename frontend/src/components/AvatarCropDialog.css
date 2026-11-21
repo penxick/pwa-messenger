@@ -1,0 +1,14 @@
+.avatar-crop { width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); box-sizing: border-box; overflow: auto; padding: 20px; border: 1px solid; border-radius: 22px; }
+.avatar-crop::backdrop { background: #0009; }
+.avatar-crop h2 { margin: 0 0 10px; font-size: 22px; }
+.avatar-crop p { font-size: 14px; line-height: 1.5; }
+.avatar-crop canvas { display: block; width: 100%; aspect-ratio: 1; border-radius: 50%; background: #0003; touch-action: none; cursor: grab; }
+.avatar-crop canvas:active { cursor: grabbing; }
+.avatar-crop :focus-visible { outline: 3px solid #c82cff; outline-offset: 3px; }
+.avatar-crop-zoom { display: flex; align-items: center; gap: 12px; margin: 18px 0; }
+.avatar-crop input { min-width: 0; width: 100%; accent-color: #a100ff; }
+.avatar-crop button { min-height: 44px; padding: 10px 14px; border: 1px solid currentColor; border-radius: 12px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.avatar-crop button:disabled { opacity: .5; cursor: default; }
+.avatar-crop-actions { display: flex; gap: 12px; margin-top: 20px; }
+.avatar-crop-actions button { flex: 1; }
+.avatar-crop .avatar-crop-apply { background: linear-gradient(90deg,#a100ff,#c82cff); color: white; border-color: transparent; }

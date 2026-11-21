@@ -1,3 +1,4 @@
+import AvatarCropDialog from "../components/AvatarCropDialog";
 import { authFetch } from "../api/api";
 import { queryClient } from '../api/queryClient';
 import { profileOptions } from '../api/queries';
@@ -97,6 +98,7 @@ function ProfilePage({ embedded = false, onBack }) {
   );
 
   const [isEditing, setIsEditing] = useState(false);
+  const [cropSource, setCropSource] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -191,13 +193,13 @@ function ProfilePage({ embedded = false, onBack }) {
     const file = event.target.files?.[0];
     if (!file) return;
 
+    event.target.value = "";
+    if (!file.type.startsWith("image/")) { setError("Выберите изображение"); return; }
     const reader = new FileReader();
     reader.onload = () => {
-      setForm((prev) => ({
-        ...prev,
-        avatarUrl: String(reader.result),
-      }));
+      setCropSource(String(reader.result));
     };
+    reader.onerror = () => setError("Не удалось прочитать фото");
     reader.readAsDataURL(file);
   }
 
@@ -271,6 +273,7 @@ function ProfilePage({ embedded = false, onBack }) {
         justifyContent: "center",
       }}
     >
+      {cropSource && <AvatarCropDialog source={cropSource} palette={palette} onCancel={() => setCropSource(null)} onApply={avatarUrl => { setForm(previous => ({ ...previous, avatarUrl })); setCropSource(null); }} />}
       <div
         style={{
           width: "100%",

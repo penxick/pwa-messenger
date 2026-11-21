@@ -1,4 +1,3 @@
-import { usePresence } from "../api/presence";
 import { createRequestId } from '../api/requestId';
 import { sessionSignal } from '../api/session';
 import { canAutoLoadAttachment } from '../api/mediaPolicy';
@@ -9,13 +8,14 @@ import ProtectedImage, { DeferredMedia } from "../components/ProtectedImage";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, accountKey } from "../api/queryClient";
 import { useChatHistory } from "../api/history";
-import { formatMessageTime } from "../api/messageTime";
+import { formatMessageTime, parseServerTime } from "../api/messageTime";
 import PrivateChatIdentity from "../components/PrivateChatIdentity";
+import './ChatConversation.css';
 import ContactInfoPanel from "../components/ContactInfoPanel";
 import { useSavedTheme } from '../api/theme';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { getChatInfo, sendMessage, uploadAttachment, markChatRead } from "../api/api";
+import { authFetch, getChatInfo, sendMessage, uploadAttachment, markChatRead } from "../api/api";
 import { ActionDialog, ForwardRecipients, MessageRow, QuoteBar } from '../components/ChatMessageActions';
 import { deleteMessages, editMessage, forwardMessages, pinMessage } from '../api/messageActions';
 import { getCachedChats } from "../api/sessionCache";
@@ -210,11 +210,12 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
 function ChatConversation({ chatId, embedded, isActive }) {
   const navigate = useNavigate();
   const composerRef = useRef(null);
+  const chatViewportRef = useRef(null);
+  const contactPanelRef = useRef(null);
   const fileInputRef = useRef(null);
 
   const mediaRecorderRef = useRef(null);
   const mediaStreamRef = useRef(null);
-  const audioChunksRef = useRef([]);
   const recordingScopeRef = useRef(null);
   const recordingPendingRef = useRef(false);
   useLayoutEffect(() => {
@@ -250,6 +251,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
   const loadingMessages = history.isPending;
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [text, setText] = useState("");
+  const textRevisionRef = useRef(0);
   const [error, setError] = useState("");
   const [menuId, setMenuId] = useState(null);
   const [selectedIds, setSelectedIds] = useState(null);
@@ -294,8 +296,32 @@ function ChatConversation({ chatId, embedded, isActive }) {
     mql.addEventListener("change", update);
     return () => mql.removeEventListener("change", update);
   }, []);
+  useEffect(() => {
+    if (embedded || !isActive || !window.visualViewport) return;
+    const viewport = window.visualViewport;
+    const container = chatViewportRef.current;
+    const resize = () => {
+      if (viewport.scale === 1 && container) container.style.setProperty('--penx-mobile-chat-height', viewport.height + 'px');
+    };
+    resize();
+    viewport.addEventListener('resize', resize);
+    return () => {
+      viewport.removeEventListener('resize', resize);
+      container?.style.removeProperty('--penx-mobile-chat-height');
+    };
+  }, [embedded, isActive]);
+
+  useLayoutEffect(() => {
+    if (!desktop && infoOpen) contactPanelRef.current?.querySelector('button')?.focus();
+  }, [desktop, infoOpen]);
+
   const [uploading, setUploading] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
+  const [recording, setRecording] = useState(null);
+  const [mediaDraft, setMediaDraft] = useState(null);
+  const draftUrl = mediaDraft?.url;
+  useEffect(() => () => {
+    if (draftUrl) URL.revokeObjectURL(draftUrl);
+  }, [draftUrl]);
 
   const sendingRef = useRef(false);
   const pendingSendRef = useRef(null);
@@ -357,10 +383,9 @@ function ChatConversation({ chatId, embedded, isActive }) {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-        mediaRecorderRef.current.onstop = null;
-        mediaRecorderRef.current.stop();
-      }
+      const recorder = mediaRecorderRef.current;
+      mediaRecorderRef.current = null;
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
       stopMediaTracks();
     };
   }, [stopMediaTracks]);
@@ -368,16 +393,14 @@ function ChatConversation({ chatId, embedded, isActive }) {
   useEffect(() => {
     if (isActive) return;
     const recorder = mediaRecorderRef.current;
-    if (recorder && recorder.state !== 'inactive') {
-      // A hidden mobile panel must release the microphone, like the former
-      // unmounted screen. Cancelling navigation must never submit the recording.
-      recorder.ondataavailable = null;
-      recorder.onstop = () => {
-        if (mountedRef.current && mediaRecorderRef.current === recorder) setIsRecording(false);
-      };
-      recorder.stop();
-    }
-    audioChunksRef.current = [];
+    if (!recorder) return;
+    recorder.onstop = () => {
+      if (mediaRecorderRef.current === recorder) {
+        mediaRecorderRef.current = null;
+        if (mountedRef.current) setRecording(null);
+      }
+    };
+    if (recorder.state !== 'inactive') recorder.stop();
     stopMediaTracks();
   }, [isActive, stopMediaTracks]);
 
@@ -503,6 +526,26 @@ function ChatConversation({ chatId, embedded, isActive }) {
   }
 
   async function handleSend() {
+    if (recording || uploading || sendingRef.current || actionPending.current) return;
+    if (mediaDraft) {
+      sendingRef.current = true;
+      try {
+        setError('');
+        setUploading(true);
+        const observedRevision = queryClient.getQueryData(accountKey(userId, 'history', chatId))?.historyRevision;
+        const sent = await uploadAttachment(Number(chatId), user.id, mediaDraft.file, reply?.id);
+        history.addSent(sent, observedRevision);
+        shouldForceScrollRef.current = true;
+        setMediaDraft(null);
+        setReply(current => current?.id === reply?.id ? null : current);
+      } catch (err) {
+        setError(err.message || 'Не удалось отправить запись');
+      } finally {
+        setUploading(false);
+        sendingRef.current = false;
+      }
+      return;
+    }
     if (forwardDraft) {
       const { ids, recipient, requestId, hideAuthor } = forwardDraft;
       await runAction(
@@ -521,6 +564,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
       return;
     }
     sendingRef.current = true;
+    const sentRevision = textRevisionRef.current;
+    setText('');
     setError("");
     try {
       const scope = `${user.id}:${chatId}`;
@@ -543,10 +588,11 @@ function ChatConversation({ chatId, embedded, isActive }) {
         shouldForceScrollRef.current = true;
         requestAnimationFrame(() => scrollToBottom("auto"));
       }
-      setText(previous => previous.trim() === messageText ? "" : previous);
+
       setReply(current => current?.id === attempt.replyId ? null : current);
       // Следующий обычный polling синхронизирует историю.
     } catch (err) {
+      if (textRevisionRef.current === sentRevision) setText(previous => previous || text);
       setError(err.message || "Не удалось отправить сообщение");
     } finally {
       sendingRef.current = false;
@@ -576,97 +622,76 @@ function ChatConversation({ chatId, embedded, isActive }) {
     }
   }
 
-  async function handleStartRecording() {
-    if (recordingPendingRef.current || (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive')) return;
+  async function handleStartRecording(kind = 'audio') {
+    if (mediaDraft || recordingPendingRef.current || mediaRecorderRef.current) return;
     recordingPendingRef.current = true;
     const recordingSession = sessionSignal();
     const recordingScope = recordingScopeRef.current?.signal;
+    const isVideo = kind === 'video';
     try {
-      setError("");
-
-      if (!navigator.mediaDevices || !window.MediaRecorder) {
-        throw new Error("Браузер не поддерживает запись голоса");
-      }
-
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      setError('');
+      if (!navigator.mediaDevices || !window.MediaRecorder) throw new Error('Браузер не поддерживает запись');
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        ...(isVideo ? { video: { facingMode: { ideal: 'user' }, width: { ideal: 480 }, height: { ideal: 480 } } } : {}),
+      });
       if (!mountedRef.current || recordingSession.aborted || recordingScope?.aborted) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
       mediaStreamRef.current = stream;
-
-      let mimeType = "";
-
-      if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) {
-        mimeType = "audio/webm;codecs=opus";
-      } else if (MediaRecorder.isTypeSupported("audio/webm")) {
-        mimeType = "audio/webm";
-      } else if (MediaRecorder.isTypeSupported("audio/ogg;codecs=opus")) {
-        mimeType = "audio/ogg;codecs=opus";
-      } else if (MediaRecorder.isTypeSupported("audio/mp4")) {
-        mimeType = "audio/mp4";
-      }
-
-      const mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-      mediaRecorderRef.current = mediaRecorder;
-      audioChunksRef.current = [];
-
-      mediaRecorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
-        }
+      const candidates = isVideo
+        ? ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+        : ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg', 'audio/mp4'];
+      const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const chunks = [];
+      mediaRecorderRef.current = recorder;
+      recorder.ondataavailable = event => {
+        if (event.data?.size) chunks.push(event.data);
       };
-
-      mediaRecorder.onstop = async () => {
-        try {
-          const actualMime = mediaRecorder.mimeType || mimeType || "audio/webm";
-          const blob = new Blob(audioChunksRef.current, { type: actualMime });
-          const extension = actualMime.includes("ogg") ? "ogg" : actualMime.includes("mp4") ? "m4a" : "webm";
-          const file = new File([blob], `voice-message.${extension}`, {
-            type: actualMime,
-          });
-
-          setUploading(true);
-          shouldForceScrollRef.current = true;
-
-          const observedRevision = queryClient.getQueryData(accountKey(userId, 'history', chatId))?.historyRevision;
-          const sent = await uploadAttachment(Number(chatId), user.id, file, reply?.id);
-          history.addSent(sent, observedRevision);
-          setReply(current => current?.id === reply?.id ? null : current);
-        } catch (err) {
-          setError(err.message || "Не удалось отправить голосовое сообщение");
-        } finally {
-          setUploading(false);
-          audioChunksRef.current = [];
+      const startedAt = Date.now();
+      recorder.onstop = () => {
+        if (mediaRecorderRef.current !== recorder) return;
+        mediaRecorderRef.current = null;
+        stopMediaTracks();
+        if (!mountedRef.current || recordingSession.aborted || recordingScope?.aborted) return;
+        setRecording(null);
+        if (!chunks.length) {
+          setError('Запись не получилась. Попробуйте ещё раз.');
+          return;
         }
+        const type = recorder.mimeType || mimeType || kind + '/webm';
+        const extension = type.includes('ogg') ? 'ogg' : type.includes('mp4') ? (isVideo ? 'mp4' : 'm4a') : 'webm';
+        const file = new File(chunks, (isVideo ? 'round-video.' : 'voice-message.') + extension, { type });
+        setMediaDraft({ kind, file, url: URL.createObjectURL(file), duration: Math.max(1, Math.floor((Date.now() - startedAt) / 1000)) });
       };
-
-      mediaRecorder.start();
-      setIsRecording(true);
+      recorder.onerror = () => {
+        mediaRecorderRef.current = null;
+        stopMediaTracks();
+        setRecording(null);
+        setError('Не удалось записать сообщение');
+      };
+      recorder.start();
+      setRecording({ kind, startedAt, stream });
     } catch (err) {
-      setError(err.message || "Не удалось начать запись");
+      mediaRecorderRef.current = null;
       stopMediaTracks();
+      if (!recordingScope?.aborted && !recordingSession.aborted) setError(err.message || 'Не удалось начать запись');
     } finally {
       recordingPendingRef.current = false;
     }
   }
 
   function handleStopRecording() {
-    try {
-      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-        mediaRecorderRef.current.stop();
-      }
-    } finally {
-      stopMediaTracks();
-      setIsRecording(false);
-    }
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') recorder.stop();
   }
 
-  function handleKeyDown(e) {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      handleSend();
-    }
+  function handleKeyDown(event) {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!event.repeat) void handleSend();
   }
 
   // Mark read only when the conversation is actually visible on this device.
@@ -692,22 +717,44 @@ function ChatConversation({ chatId, embedded, isActive }) {
   }, [messages, chatId, userId, isActive]);
 
   const otherUserId = chatInfo?.otherUser?.id;
-  const otherOnline = usePresence(userId, [otherUserId], isActive)[otherUserId] ?? false;
+  const presenceQuery = useQuery({
+    queryKey: accountKey(userId, 'presence-detail', otherUserId),
+    enabled: Boolean(isActive && userId && otherUserId),
+    queryFn: async ({ signal }) => {
+      const response = await authFetch('/api/presence/' + encodeURIComponent(otherUserId), { signal });
+      if (!response.ok) throw new Error('Не удалось обновить статус');
+      return response.json();
+    },
+    staleTime: 15000,
+    refetchInterval: 15000,
+    refetchIntervalInBackground: false,
+  });
+  const presence = presenceQuery.data;
+  const otherOnline = Boolean(presence?.online && !presence.restricted);
+  const lastSeen = parseServerTime(presence?.lastSeenAt);
+  const statusLabel = presence?.restricted ? 'был(а) недавно' : otherOnline ? '● В сети'
+    : lastSeen ? 'был(а) ' + lastSeen.toLocaleDateString('ru') + ' в ' + formatTime(presence.lastSeenAt)
+    : 'Не в сети';
 
   const otherUser = chatInfo?.otherUser || null;
   const avatarLetter = otherUser?.username?.charAt(0)?.toUpperCase() || "U";
 
   return (
     <div
+      ref={chatViewportRef}
       style={{
+        position: 'relative',
         '--penx-action-panel': palette.panelBg,
         '--penx-action-surface': themeSettings.mode === 'custom' ? '#252039' : palette.headerBg,
         '--penx-action-text': palette.text,
         '--penx-action-accent': palette.accent,
         '--penx-action-border': palette.border,
         '--penx-action-input': palette.inputBg,
+        '--penx-info-background': themeSettings.mode === 'custom' ? 'color-mix(in srgb, ' + palette.pageBg + ' 25%, #121426)' : palette.headerBg,
+        '--penx-info-item': palette.cardBg,
+        '--penx-info-muted': palette.muted,
         '--penx-action-danger': themeSettings.mode === 'white' ? '#b42335' : '#ff8995',
-        height: embedded ? "100%" : "100dvh",
+        height: embedded ? '100%' : 'var(--penx-mobile-chat-height, 100dvh)',
         minHeight: 0,
         background: palette.pageBg,
         display: "flex",
@@ -715,12 +762,13 @@ function ChatConversation({ chatId, embedded, isActive }) {
       }}
     >
       <div
+        inert={!desktop && infoOpen ? true : undefined}
         style={{
           flex: 1,
           width: "100%",
           minWidth: 0,
           maxWidth: "100%",
-          height: embedded ? "100%" : "100dvh",
+          height: embedded ? '100%' : 'var(--penx-mobile-chat-height, 100dvh)',
           minHeight: 0,
           background: palette.pageBg,
           color: palette.text,
@@ -759,8 +807,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
           <div className="penx-chat-contact">
             <button type="button" className="penx-chat-contact-profile" onClick={() => {
               if (!otherUser?.id) return;
-              if (desktop) setInfoOpen(true);
-              else navigate('/users/' + otherUser.id);
+              setInfoOpen(true);
             }}>
               <span className="penx-chat-contact-avatar">
                 {otherUser?.avatarUrl ? (
@@ -802,7 +849,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
                 {otherUser?.publicId && <PrivateChatIdentity currentUserId={userId} targetUserId={otherUser.id}>@{otherUser.publicId}</PrivateChatIdentity>}
                 {otherUserId && (
                   <span style={{ marginLeft: 10, color: otherOnline ? "#22c55e" : palette.muted }}>
-                    {otherOnline ? "● В сети" : "Не в сети"}
+                    {statusLabel}
                   </span>
                 )}
               </div>
@@ -874,19 +921,24 @@ function ChatConversation({ chatId, embedded, isActive }) {
                 {loadingMessages ? "Загрузка сообщений…" : error ? "Не удалось загрузить переписку" : "Сообщений пока нет"}
               </div>
             ) : (
-              messages.map((message) => {
+              messages.map((message, index) => {
+                const day = chatDay(message.createdAt);
+                const previousDay = chatDay(messages[index - 1]?.createdAt);
                 const isMine = String(message.sender?.id) === String(user.id);
 
                 return (
-                  <MessageRow key={message.id} id={message.id} mine={isMine}
+                  <Fragment key={message.id}>
+                    {day && day !== previousDay && <div className="penx-chat-day"><time>{day}</time></div>}
+                  <MessageRow id={message.id} mine={isMine}
                     selecting={selecting} selected={selectedIds?.includes(message.id)}
                     highlighted={jumpTarget?.id === message.id}
                     onSelect={() => toggleSelected(message.id)} onMenu={() => setMenuId(message.id)}>
                     <div
+                      className="penx-chat-message"
                       style={{
                         maxWidth: "78%",
                         padding: "10px 12px 8px",
-                        borderRadius: 16,
+                        borderRadius: isMine ? '18px 18px 5px 18px' : '18px 18px 18px 5px',
                         background: isMine
                           ? palette.myMessageBg
                           : palette.otherMessageBg,
@@ -929,7 +981,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
                         <div
                           style={{
                             fontSize: 15,
-                            lineHeight: 1.35,
+                            lineHeight: 1.45,
+                            whiteSpace: 'pre-wrap',
                             marginBottom: message.attachments?.length ? 8 : 0,
                           }}
                         >
@@ -963,6 +1016,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
                       </div>
                     </div>
                   </MessageRow>
+                  </Fragment>
                 );
               })
             )}
@@ -989,119 +1043,45 @@ function ChatConversation({ chatId, embedded, isActive }) {
           preview={messagePreview(editing || reply)}
           onClose={actionBusy ? null : editing ? cancelEdit : () => setReply(null)}
           closeLabel={editing ? 'Отменить редактирование' : 'Отменить ответ'} />}
-        <div
-          style={{
-            padding: "10px max(8px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left))",
-            minWidth: 0,
-            width: "100%",
-            boxSizing: "border-box",
-            borderTop: `1px solid ${palette.border}`,
-            background: palette.panelBg,
-            display: "flex",
-            gap: 6,
-            alignItems: "center",
-            flexShrink: 0,
-          }}
-        >
-          <input
-            ref={fileInputRef}
-            type="file"
-            onChange={handleFileChange}
-            style={{ display: "none" }}
-          />
-
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading || isRecording || actionBusy || Boolean(editing)}
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: "50%",
-              border: "none",
-              background: palette.inputBg,
-              color: palette.text,
-              fontSize: 20,
-              cursor: uploading || isRecording ? "default" : "pointer",
-              flexShrink: 0,
-              opacity: uploading || isRecording ? 0.6 : 1,
-            }}
-            title="Прикрепить файл"
-          >
-            📎
-          </button>
-
-          <input
-            ref={composerRef}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              isRecording
-                ? "Идёт запись голосового..."
-                : uploading
-                ? "Загрузка файла..."
-                : "Сообщение"
-            }
-            disabled={uploading || isRecording || actionBusy}
-            style={{
-              flex: "1 1 0%",
-              minWidth: 0,
-              width: 0,
-              boxSizing: "border-box",
-              padding: "12px 10px",
-              borderRadius: 24,
-              border: "none",
-              outline: "none",
-              background: palette.inputBg,
-              color: palette.text,
-              fontSize: 16,
-              opacity: uploading || isRecording ? 0.7 : 1,
-            }}
-          />
-
-          <button
-            onClick={isRecording ? handleStopRecording : handleStartRecording}
-            disabled={uploading || Boolean(editing)}
-            style={{
-              width: 42,
-              height: 42,
-              borderRadius: "50%",
-              border: "none",
-              background: isRecording ? "#ef4444" : palette.inputBg,
-              color: "#fff",
-              cursor: uploading ? "default" : "pointer",
-              flexShrink: 0,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: uploading ? 0.7 : 1,
-            }}
-            title={isRecording ? "Остановить запись" : "Записать голосовое"}
-          >
-            {isRecording ? <StopIcon /> : <MicIcon />}
-          </button>
-
-          <button
-            onClick={handleSend}
-            disabled={uploading || isRecording || actionBusy}
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: "50%",
-              border: "none",
-              background: "linear-gradient(90deg, #a100ff 0%, #c82cff 100%)",
-              color: "#fff",
-              fontSize: 18,
-              fontWeight: 700,
-              cursor: uploading || isRecording ? "default" : "pointer",
-              flexShrink: 0,
-              opacity: uploading || isRecording ? 0.7 : 1,
-            }}
-            aria-label={forwardDraft ? 'Отправить пересылку' : editing ? 'Сохранить' : 'Отправить'}
-            title={forwardDraft ? 'Отправить пересылку' : editing ? 'Сохранить' : 'Отправить'}
-          >
+        <div className="penx-chat-composer">
+          <input ref={fileInputRef} type="file" onChange={handleFileChange} hidden />
+          {recording ? <LiveRecording recording={recording} />
+            : mediaDraft ? <div className="penx-recording penx-recording-draft">
+              <button type="button" className="penx-compose-button" disabled={uploading}
+                onClick={() => setMediaDraft(null)} aria-label="Удалить запись">×</button>
+              {mediaDraft.kind === 'video'
+                ? <video className="penx-round-video" src={draftUrl} playsInline controls />
+                : <CompactAudioPlayer src={draftUrl} initialDuration={mediaDraft.duration} />}
+            </div> : <>
+              <button type="button" className="penx-compose-button" onClick={() => fileInputRef.current?.click()}
+                disabled={uploading || actionBusy || Boolean(editing)} title="Прикрепить файл" aria-label="Прикрепить файл">＋</button>
+              <textarea ref={composerRef} value={text} rows={1} enterKeyHint="send"
+                onChange={event => {
+                  textRevisionRef.current += 1;
+                  setText(event.target.value);
+                }}
+                onKeyDown={handleKeyDown} placeholder={uploading ? 'Загрузка файла...' : 'Сообщение'}
+                disabled={uploading || actionBusy} className="penx-chat-input" />
+            </>}
+          {recording ? <button type="button" className="penx-compose-button penx-compose-stop"
+            onClick={handleStopRecording} title="Остановить запись" aria-label="Остановить запись"><StopIcon /></button>
+            : !mediaDraft && !editing && !forwardDraft && <>
+              <button type="button" className="penx-compose-button" onClick={() => handleStartRecording('audio')}
+                disabled={uploading || actionBusy} title="Записать голосовое" aria-label="Записать голосовое"><MicIcon color="currentColor" /></button>
+              <button type="button" className="penx-compose-button" onClick={() => handleStartRecording('video')}
+                disabled={uploading || actionBusy} title="Записать видеокружок" aria-label="Записать видеокружок">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="3" y="6" width="12" height="12" rx="3" stroke="currentColor" strokeWidth="1.8" />
+                  <path d="m15 10 6-3v10l-6-3" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+                </svg>
+              </button>
+            </>}
+          {!recording && <button type="button" className="penx-compose-button penx-compose-send"
+            onClick={handleSend} disabled={uploading || actionBusy || !(mediaDraft || forwardDraft || text.trim())}
+            aria-label={mediaDraft ? 'Отправить запись' : forwardDraft ? 'Отправить пересылку' : editing ? 'Сохранить' : 'Отправить'}
+            title={mediaDraft ? 'Отправить запись' : forwardDraft ? 'Отправить пересылку' : editing ? 'Сохранить' : 'Отправить'}>
             {editing ? '✓' : '➤'}
-          </button>
+          </button>}
         </div>
         </>}
         {isActive && !history.denied && menuMessage && (
@@ -1171,7 +1151,9 @@ function ChatConversation({ chatId, embedded, isActive }) {
           </div>
         </ActionDialog>}
       </div>
-      {desktop && infoOpen && otherUser?.id && !history.denied && (
+      {infoOpen && otherUser?.id && isActive && !history.denied && (
+        <div ref={contactPanelRef} className={desktop ? 'penx-chat-info-desktop' : 'penx-chat-info-mobile'}
+          role={desktop ? undefined : 'dialog'} aria-modal={desktop ? undefined : true} aria-label={desktop ? undefined : 'Информация о чате'}>
         <ContactInfoPanel active={isActive} historyRevision={history.data?.historyRevision} clearedThrough={history.data?.clearedThroughMessageId || 0}
           key={`${chatId}-${otherUser.id}-${history.data?.clearedThroughMessageId || 0}`}
           chatId={chatId}
@@ -1179,11 +1161,51 @@ function ChatConversation({ chatId, embedded, isActive }) {
           messages={messages}
           muted={Boolean(chatInfo?.notificationsMuted)}
           onClose={() => setInfoOpen(false)}
+          onOpenProfile={() => {
+            setInfoOpen(false);
+            navigate('/users/' + otherUser.id);
+          }}
           onMutedChange={muted => setChatInfo(info => info ? { ...info, notificationsMuted: muted } : info)}
         />
+        </div>
       )}
     </div>
   );
+}
+
+const chatDayFormatter = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long' });
+
+function chatDay(value) {
+  const date = parseServerTime(value);
+  if (!date) return '';
+  const day = chatDayFormatter.format(date);
+  return date.getFullYear() === new Date().getFullYear() ? day : day + ' ' + date.getFullYear();
+}
+
+function formatRecordingDuration(seconds) {
+  const minutes = String(Math.floor(seconds / 60)).padStart(2, '0');
+  return minutes + ':' + String(seconds % 60).padStart(2, '0');
+}
+
+function LiveRecording({ recording }) {
+  const [seconds, setSeconds] = useState(0);
+  const videoRef = useRef(null);
+  useEffect(() => {
+    const interval = setInterval(() => setSeconds(Math.floor((Date.now() - recording.startedAt) / 1000)), 250);
+    return () => clearInterval(interval);
+  }, [recording.startedAt]);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.srcObject = recording.stream;
+    return () => { video.srcObject = null; };
+  }, [recording.stream]);
+  return <div className="penx-recording" role="status">
+    {recording.kind === 'video' && <video ref={videoRef} className="penx-round-video" muted autoPlay playsInline />}
+    <span className="penx-record-dot" aria-hidden="true" />
+    <span>Идёт запись</span>
+    <time aria-label="Длительность записи">{formatRecordingDuration(seconds)}</time>
+  </div>;
 }
 
 function AttachmentView({ attachment, active, chatId }) {
@@ -1226,6 +1248,8 @@ function OriginalAttachmentView({ attachment, active, chatId }) {
     return (
       <video
         src={blobUrl}
+        className={attachment.fileName?.startsWith('round-video.') ? 'penx-round-video' : undefined}
+        playsInline
         controls
         style={{
           width: "100%",
@@ -1262,10 +1286,10 @@ function OriginalAttachmentView({ attachment, active, chatId }) {
   );
 }
 
-function CompactAudioPlayer({ src }) {
+function CompactAudioPlayer({ src, initialDuration = 0 }) {
   const audioRef = useRef(null);
   const [playing, setPlaying] = useState(false);
-  const [duration, setDuration] = useState(0);
+  const [duration, setDuration] = useState(initialDuration);
   const [current, setCurrent] = useState(0);
   const clock = value => {
     if (!Number.isFinite(value)) return "0:00";
@@ -1275,7 +1299,9 @@ function CompactAudioPlayer({ src }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8, width: "min(230px, 100%)", maxWidth: "100%" }}>
       <audio ref={audioRef} src={src} preload="metadata"
-        onLoadedMetadata={e => setDuration(e.currentTarget.duration)}
+        onLoadedMetadata={event => {
+          if (Number.isFinite(event.currentTarget.duration)) setDuration(event.currentTarget.duration);
+        }}
         onTimeUpdate={e => setCurrent(e.currentTarget.currentTime)}
         onEnded={() => setPlaying(false)}
         onPause={() => setPlaying(false)} onPlay={() => setPlaying(true)} />

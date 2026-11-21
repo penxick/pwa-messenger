@@ -55,7 +55,12 @@ test.describe('synthetic Chrome voice workflow', () => {
     await page.waitForTimeout(1200);
     await page.getByRole('button', { name: 'Остановить запись', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Воспроизвести', exact: true })).toBeVisible();
-    expect(uploaded).toBe(true);
+    expect(uploaded).toBe(false);
+    await page.getByRole('button', { name: 'Воспроизвести', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Пауза', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Отправить запись', exact: true }).click();
+    await expect.poll(() => uploaded).toBe(true);
+    await expect(page.getByRole('button', { name: 'Удалить запись', exact: true })).toBeHidden();
     await expect.poll(() => page.locator('audio').evaluate(el => el.readyState)).toBeGreaterThanOrEqual(1);
     const seek = page.getByRole('slider', { name: 'Позиция аудио' });
     expect(Number.isFinite(Number(await seek.getAttribute('max')))).toBe(true);
@@ -90,4 +95,30 @@ test('leaving an active mobile recording releases microphone without sending', a
   await page.evaluate(() => { history.pushState({}, '', '/chats/7'); dispatchEvent(new PopStateEvent('popstate')); });
   await expect(page.getByRole('button', { name: 'Записать голосовое', exact: true })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Сообщение', exact: true })).toHaveValue('preserved voice draft');
+});
+
+test('camera circle draft can be discarded or sent explicitly', async ({ page, context, baseURL }) => {
+  await context.grantPermissions(['microphone', 'camera'], { origin: new URL(baseURL).origin });
+  let uploads = 0;
+  await page.route('**/api/chats/7/attachments', route => {
+    uploads++;
+    expect(route.request().postDataBuffer().toString('latin1')).toContain('filename="round-video.webm"');
+    return route.fulfill({ json: { id: 40, chatId: 7, sender: { id: 1 }, attachments: [] } });
+  });
+  await page.goto('/chats/7');
+  const record = page.getByRole('button', { name: 'Записать видеокружок', exact: true });
+  const stop = page.getByRole('button', { name: 'Остановить запись', exact: true });
+  const send = page.getByRole('button', { name: 'Отправить запись', exact: true });
+  for (const discard of [true, false]) {
+    await record.click();
+    const live = page.locator('.penx-recording video');
+    await expect.poll(() => live.evaluate(video => video.readyState)).toBeGreaterThanOrEqual(2);
+    await expect(page.getByLabel('Длительность записи')).toHaveText('00:01', { timeout: 3000 });
+    await stop.click();
+    await expect(page.locator('.penx-recording-draft video')).toBeVisible();
+    expect(uploads).toBe(0);
+    await (discard ? page.getByRole('button', { name: 'Удалить запись' }) : send).click();
+    await expect(send).toHaveCount(0);
+  }
+  expect(uploads).toBe(1);
 });

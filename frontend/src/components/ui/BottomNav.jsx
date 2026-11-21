@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
+import "../PenxRedesign.css";
 
 function BottomNav({ palette }) {
   const navigate = useNavigate();
@@ -13,11 +14,11 @@ function BottomNav({ palette }) {
   const itemStyle = (active) => ({
     flex: 1,
     minWidth: 0,
-    minHeight: 72,
+    minHeight: 52,
     border: "none",
     background: "transparent",
     color: active ? palette.accent : palette.text,
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: active ? 700 : 500,
     cursor: "pointer",
     display: "flex",
@@ -27,7 +28,8 @@ function BottomNav({ palette }) {
   });
 
   return (
-    <div
+    <nav
+      className="penx-bottom-nav" aria-label="Основные разделы"
       style={{
         width: "100%",
         flexShrink: 0,
@@ -45,18 +47,18 @@ function BottomNav({ palette }) {
           justifyContent: "stretch",
         }}
       >
-        <button onClick={() => navigate("/chats", { replace: true })} style={itemStyle(isChats)}>
+        <button type="button" aria-current={isChats ? 'page' : undefined} onClick={() => navigate("/chats", { replace: true })} style={itemStyle(isChats)}>
           Чаты
         </button>
 
         <button
-          onClick={() => navigate("/settings", { replace: true })}
+          type="button" aria-current={isSettings ? 'page' : undefined} onClick={() => navigate("/settings", { replace: true })}
           style={itemStyle(isSettings)}
         >
           Настройки
         </button>
       </div>
-    </div>
+    </nav>
   );
 }
 
