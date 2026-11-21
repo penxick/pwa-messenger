@@ -84,4 +84,9 @@ public class UserChatResponse {
     public void setOtherUser(UserResponse otherUser) {
         this.otherUser = otherUser;
     }
+
+    private long historyRevision;
+
+    public long getHistoryRevision() { return historyRevision; }
+    public void setHistoryRevision(long value) { historyRevision = value; }
 }

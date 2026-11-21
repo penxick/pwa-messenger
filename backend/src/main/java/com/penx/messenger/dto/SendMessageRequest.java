@@ -43,4 +43,9 @@ public class SendMessageRequest {
     public void setText(String text) {
         this.text = text;
     }
+
+    private Long replyToMessageId;
+
+    public Long getReplyToMessageId() { return replyToMessageId; }
+    public void setReplyToMessageId(Long value) { replyToMessageId = value; }
 }

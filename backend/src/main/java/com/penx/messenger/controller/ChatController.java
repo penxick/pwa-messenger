@@ -21,6 +21,9 @@ import java.util.List;
 public class ChatController {
     private final ChatService chatService;
     private final CurrentUser currentUser;
+
+    @org.springframework.beans.factory.annotation.Value("${app.message-actions.enabled:true}")
+    private boolean messageActionsEnabled = true;
     private final com.penx.messenger.service.PushNotificationService push;
 
     public ChatController(ChatService chatService, CurrentUser currentUser,
@@ -41,6 +44,7 @@ public class ChatController {
         if (request.getSenderId() == null)
             throw new com.penx.messenger.exception.BadRequestException("senderId обязателен");
         currentUser.require(request.getSenderId());
+        if (request.getReplyToMessageId() != null) requireMessageActions();
         var outcome = chatService.sendMessageOutcome(request);
         MessageResponse result = outcome.message();
         if (outcome.created()) notifySafely(request.getChatId(), request.getSenderId(), result.getSender().getUsername(), request.getText());
@@ -50,9 +54,11 @@ public class ChatController {
     @PostMapping(value = "/{chatId}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public MessageResponse uploadAttachment(@PathVariable Long chatId,
                                             @RequestParam("senderId") Long senderId,
-                                            @RequestParam("file") MultipartFile file) {
+                                            @RequestParam("file") MultipartFile file,
+                                            @RequestParam(required = false) Long replyToMessageId) {
         currentUser.require(senderId);
-        MessageResponse result = chatService.uploadAttachment(chatId, senderId, file);
+        if (replyToMessageId != null) requireMessageActions();
+        MessageResponse result = chatService.uploadAttachment(chatId, senderId, file, replyToMessageId);
         notifySafely(chatId, senderId, result.getSender().getUsername(), "📎 " + (file.getOriginalFilename() == null ? "Вложение" : file.getOriginalFilename()));
         return result;
     }
@@ -144,5 +150,59 @@ public class ChatController {
         var other = chat.getOtherUser();
         if (compact && other != null) other.setAvatarUrl(com.penx.messenger.service.AvatarRepresentation.compact(other.getId(), other.getAvatarUrl()));
         return chat;
+    }
+
+    public record EditMessageRequest(String text, Long version) {}
+    public record DeleteMessagesRequest(List<Long> ids, boolean forEveryone) {}
+    public record PinMessageRequest(Long messageId) {}
+    public record PinMessageResponse(MessageResponse.Quote pinnedMessage) {}
+    public record ForwardMessagesRequest(Long destinationChatId, List<Long> ids, String clientRequestId) {}
+
+    @PatchMapping("/{chatId}/messages/{id}")
+    public MessageResponse editMessage(@PathVariable long chatId, @PathVariable long id,
+            @RequestBody EditMessageRequest request) {
+        requireMessageActions();
+        return chatService.editMessage(chatId, currentUser.id(), id, request.text(), request.version());
+    }
+
+    @PostMapping("/{chatId}/messages/delete")
+    public java.util.Map<String, Boolean> deleteMessages(@PathVariable long chatId, @RequestBody DeleteMessagesRequest request) {
+        requireMessageActions();
+        chatService.deleteMessages(chatId, currentUser.id(), request.ids(), request.forEveryone());
+        return java.util.Map.of("ok", true);
+    }
+
+    @PutMapping("/{chatId}/pinned-message")
+    public PinMessageResponse pinMessage(@PathVariable long chatId, @RequestBody PinMessageRequest request) {
+        requireMessageActions();
+        return new PinMessageResponse(chatService.setPinnedMessage(chatId, currentUser.id(), request.messageId()));
+    }
+
+    @PostMapping("/{chatId}/messages/forward")
+    public List<MessageResponse> forwardMessages(@PathVariable long chatId, @RequestBody ForwardMessagesRequest request) {
+        requireMessageActions();
+        if (request.destinationChatId() == null) {
+            throw new com.penx.messenger.exception.BadRequestException("Укажите чат назначения");
+        }
+        long actor = currentUser.id();
+        var outcome = chatService.forwardMessages(chatId, request.destinationChatId(), actor, request.ids(), request.clientRequestId());
+        if (outcome.created() && !outcome.messages().isEmpty()) {
+            var first = outcome.messages().getFirst();
+            notifySafely(request.destinationChatId(), actor, first.getSender().getUsername(),
+                first.getText() == null ? "Вложение" : first.getText());
+        }
+        return outcome.messages();
+    }
+
+    @GetMapping("/{chatId}/messages/around")
+    public com.penx.messenger.dto.MessagePageResponse messagesAround(@PathVariable long chatId,
+            @RequestParam long messageId) {
+        return chatService.getMessagesAround(chatId, currentUser.id(), messageId);
+    }
+
+    private void requireMessageActions() {
+        if (!messageActionsEnabled) {
+            throw new org.springframework.security.access.AccessDeniedException("Действия с сообщениями отключены");
+        }
     }
 }

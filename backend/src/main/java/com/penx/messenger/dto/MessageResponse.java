@@ -89,4 +89,20 @@ public class MessageResponse {
     public void setAttachments(List<AttachmentResponse> attachments) {
         this.attachments = attachments;
     }
+
+    public record Quote(Long id, String text, boolean unavailable) {}
+
+    private long version;
+    private LocalDateTime editedAt;
+    private Quote reply;
+    private boolean forwarded;
+
+    public long getVersion() { return version; }
+    public void setVersion(long value) { version = value; }
+    public LocalDateTime getEditedAt() { return editedAt; }
+    public void setEditedAt(LocalDateTime value) { editedAt = value; }
+    public Quote getReply() { return reply; }
+    public void setReply(Quote value) { reply = value; }
+    public boolean isForwarded() { return forwarded; }
+    public void setForwarded(boolean value) { forwarded = value; }
 }

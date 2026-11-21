@@ -61,4 +61,9 @@ public class Chat {
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
+
+    private Long pinnedMessageId;
+
+    public Long getPinnedMessageId() { return pinnedMessageId; }
+    public void setPinnedMessageId(Long value) { pinnedMessageId = value; }
 }

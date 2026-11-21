@@ -8,6 +8,7 @@ import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(
         name = "chat_members",
         uniqueConstraints = {
@@ -116,4 +117,9 @@ public class ChatMember {
     public void setJoinedAt(LocalDateTime joinedAt) {
         this.joinedAt = joinedAt;
     }
+
+    private Long historyRevision;
+
+    public long getHistoryRevision() { return historyRevision == null ? 0 : historyRevision; }
+    public void incrementHistoryRevision() { historyRevision = getHistoryRevision() + 1; }
 }

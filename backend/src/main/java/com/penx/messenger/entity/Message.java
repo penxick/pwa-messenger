@@ -106,4 +106,25 @@ public class Message {
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
+
+    private Long replyToMessageId;
+    private LocalDateTime editedAt;
+    private LocalDateTime deletedAt;
+    private Long editVersion;
+    private Boolean forwarded;
+    @Column(length = 64)
+    private String originalRequestHash;
+
+    public Long getReplyToMessageId() { return replyToMessageId; }
+    public void setReplyToMessageId(Long value) { replyToMessageId = value; }
+    public LocalDateTime getEditedAt() { return editedAt; }
+    public void setEditedAt(LocalDateTime value) { editedAt = value; }
+    public LocalDateTime getDeletedAt() { return deletedAt; }
+    public void setDeletedAt(LocalDateTime value) { deletedAt = value; }
+    public long getEditVersion() { return editVersion == null ? 0 : editVersion; }
+    public void incrementEditVersion() { editVersion = getEditVersion() + 1; }
+    public boolean isForwarded() { return Boolean.TRUE.equals(forwarded); }
+    public void setForwarded() { forwarded = true; }
+    public String getOriginalRequestHash() { return originalRequestHash; }
+    public void setOriginalRequestHash(String value) { originalRequestHash = value; }
 }
