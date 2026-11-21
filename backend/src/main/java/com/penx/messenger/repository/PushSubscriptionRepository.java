@@ -7,5 +7,6 @@ import java.util.Optional;
 
 public interface PushSubscriptionRepository extends JpaRepository<PushSubscriptionEntity, Long> {
     List<PushSubscriptionEntity> findByUserId(Long userId);
+    long countByUserId(Long userId);
     Optional<PushSubscriptionEntity> findByEndpoint(String endpoint);
 }

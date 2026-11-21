@@ -95,6 +95,26 @@ class PushApiRegressionTest {
         verify(push, never()).sendTest(anyLong());
     }
 
+    @Test void subscriptionCapAllowsRefreshAndOwnershipTransfer() throws Exception {
+        var a = user("push_cap_a");
+        var b = user("push_cap_b");
+        String authA = "Bearer " + tokens.create(a);
+        String authB = "Bearer " + tokens.create(b);
+        String body = "{\"endpoint\":\"https://push.test.invalid/cap-%d\",\"keys\":{\"p256dh\":\"synthetic\",\"auth\":\"synthetic\"}}";
+        for (int slot = 0; slot < 12; slot++) subscribe(authA, body.formatted(slot));
+        subscribe(authA, body.formatted(0));
+        counts(authA, 12);
+
+        subscribe(authB, body.formatted(0));
+        counts(authA, 11);
+        counts(authB, 1);
+        subscribe(authA, body.formatted(12));
+        mvc.perform(post("/api/push/subscribe").header("Authorization", authA).contentType("application/json")
+            .content(body.formatted(0))).andExpect(status().isBadRequest());
+        counts(authA, 12);
+        counts(authB, 1);
+    }
+
     @Test void keyStatusAndTestRouteSeparateConfigurationFromDelivery() throws Exception {
         var user = user("push_api_status"); String bearer = "Bearer " + tokens.create(user);
         mvc.perform(get("/api/push/public-key").header("Authorization", bearer))

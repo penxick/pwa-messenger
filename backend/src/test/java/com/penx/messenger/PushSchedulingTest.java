@@ -42,6 +42,34 @@ class PushSchedulingTest {
             verify(subscriptions, times(1)).findByUserId(3L);
             verify(subscriptions, never()).findByUserId(1L);
             verify(subscriptions, never()).findByUserId(2L);
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "stopDelivery");
+        }
+    }
+
+    @Test
+    void pendingTestRequestsAreCoalescedAndQueueHasABound() throws Exception {
+        var members = mock(ChatMemberRepository.class);
+        var subscriptions = mock(PushSubscriptionRepository.class);
+        var started = new CountDownLatch(4);
+        var release = new CountDownLatch(1);
+        when(subscriptions.findByUserId(anyLong())).thenAnswer(call -> {
+            started.countDown();
+            release.await(10, TimeUnit.SECONDS);
+            return List.of();
+        });
+        var service = new PushNotificationService(subscriptions, members, new ObjectMapper(), "synthetic", "synthetic", "mailto:test@example.invalid");
+        try {
+            for (long user = 1; user <= 4; user++) service.sendTest(user);
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            for (int repeat = 0; repeat < 200; repeat++) service.sendTest(1);
+            for (long user = 5; user <= 132; user++) service.sendTest(user);
+            assertThrows(com.penx.messenger.exception.PushCapacityException.class, () -> service.sendTest(133));
+            assertThrows(com.penx.messenger.exception.PushCapacityException.class, () -> service.sendTest(133));
+            verify(subscriptions, times(1)).findByUserId(1L);
+        } finally {
+            release.countDown();
+            org.springframework.test.util.ReflectionTestUtils.invokeMethod(service, "stopDelivery");
         }
     }
 

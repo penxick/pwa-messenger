@@ -46,6 +46,13 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
+    @ExceptionHandler(PushCapacityException.class)
+    public ResponseEntity<Map<String, Object>> handlePushCapacity(PushCapacityException ex) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header("Retry-After", "2").header("Cache-Control", "no-store")
+                .body(buildResponse(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage()).getBody());
+    }
+
     @ExceptionHandler(AttachmentCapacityException.class)
     public ResponseEntity<Map<String, Object>> handleAttachmentCapacity(AttachmentCapacityException ex) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
