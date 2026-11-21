@@ -3,6 +3,21 @@ import { blobPool } from './blobPool.js';
 import { readDisk, writeDisk, removeDisk } from './diskCache.js';
 // A small, per-account disk cache: show previous conversations immediately on PWA relaunch.
 const CACHE_PREFIX = "penx_visible_cache_v2_";
+const purgedAccounts = new Set();
+
+function forgetLegacyDiskMessages(userId) {
+  const account = String(userId);
+  if (purgedAccounts.has(account)) return;
+  try {
+    const prefix = `${CACHE_PREFIX}${account}_messages_`;
+    for (const key of Object.keys(localStorage)) if (key.startsWith(prefix)) localStorage.removeItem(key);
+    purgedAccounts.add(account);
+  } catch { /* Storage disabled. */ }
+}
+
+function withoutDiskPreview(chat) {
+  return { ...chat, lastMessageText: null, lastMessageType: null };
+}
 export function getCachedMessages(userId, chatId) {
   if (!userId || !chatId) return null;
   return readDisk(userId, `messages_${chatId}`);
@@ -26,13 +41,21 @@ export function cacheMessages(userId, chatId, messages) {
 
 
 export function getCachedChats(userId) {
-  return userId ? queryClient.getQueryData(accountKey(userId, 'chats')) ?? readDisk(userId, 'chats') : null;
+  if (!userId) return null;
+  forgetLegacyDiskMessages(userId);
+  const live = queryClient.getQueryData(accountKey(userId, 'chats'));
+  if (live) return live;
+  const disk = readDisk(userId, 'chats');
+  if (!Array.isArray(disk)) return null;
+  const safe = disk.map(withoutDiskPreview);
+  if (disk.some(chat => chat.lastMessageText || chat.lastMessageType)) writeDisk(userId, 'chats', safe);
+  return safe;
 }
 export function cacheChats(userId, chats) {
   if (!userId || !Array.isArray(chats)) return;
   queryClient.setQueryData(accountKey(userId, 'chats'), chats);
   // Avoid persisting heavy base64 avatars repeatedly or leaking other account's cache.
-  const compact = chats.map(chat => ({ ...chat, otherUser: chat.otherUser ? {
+  const compact = chats.map(chat => ({ ...withoutDiskPreview(chat), otherUser: chat.otherUser ? {
     ...chat.otherUser,
     avatarUrl: (chat.otherUser.avatarUrl || "").length > 90000 ? null : chat.otherUser.avatarUrl,
   } : null }));
@@ -89,6 +112,25 @@ export async function purgeClearedMaterials(userId, chatId, clearedThrough) {
     && Number(query.queryKey[5] || 0) < clearedThrough;
   await queryClient.cancelQueries({ predicate: matches });
   queryClient.removeQueries({ predicate: matches });
+}
+
+export async function purgeMessageActions(userId, chatId) {
+  clearCachedMessages(userId, chatId);
+  removeDisk(userId, 'chats');
+  const id = String(chatId);
+  const matches = ({ queryKey }) => queryKey[0] === 'account' && queryKey[1] === String(userId)
+    && String(queryKey[3]) === id && (queryKey[2] === 'materials'
+      || (queryKey[2] === 'history' && queryKey.length > 4));
+  await queryClient.cancelQueries({ predicate: matches });
+  queryClient.removeQueries({ predicate: matches });
+  const list = accountKey(userId, 'chats');
+  const header = accountKey(userId, 'chat', chatId);
+  await Promise.all([queryClient.cancelQueries({ queryKey: list }), queryClient.cancelQueries({ queryKey: header })]);
+  queryClient.setQueryData(list, rows => rows?.map(row => String(row.chatId) === id
+    ? { ...row, lastMessageText: null, lastMessageType: null } : row));
+  queryClient.setQueryData(header, row => row && { ...row, lastMessageText: null, lastMessageType: null });
+  void queryClient.invalidateQueries({ queryKey: list });
+  void queryClient.invalidateQueries({ queryKey: header });
 }
 
 export async function denyCachedChat(userId, chatId) {

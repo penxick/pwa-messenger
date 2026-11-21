@@ -30,7 +30,7 @@ export async function authFetch(url, options = {}) {
 }
 
 // Общая функция API-запросов
-async function request(url, options = {}) {
+export async function request(url, options = {}) {
   const {
     signal: externalSignal,
     timeout = REQUEST_TIMEOUT,
@@ -190,7 +190,8 @@ export async function sendMessage(payload) {
 export async function uploadAttachment(
   chatId,
   senderId,
-  file
+  file,
+  replyToMessageId
 ) {
   // Reject oversized files before sending them to the server.
   const mib = 1024 * 1024;
@@ -216,6 +217,7 @@ export async function uploadAttachment(
 
   formData.append("senderId", String(senderId));
   formData.append("file", file);
+  if (replyToMessageId != null) formData.append("replyToMessageId", String(replyToMessageId));
 
   const uploadSession = sessionSignal();
   const response = await authFetch(

@@ -17,3 +17,9 @@ test('empty deltas still apply read and clear cursors and initialize cached hist
   assert.equal(mergeHistory({ items: [], initialized: false }, { items: [] }, 1).initialized, true);
   assert.equal(previous.items[0].readByRecipient, undefined);
 });
+
+test('late previous-revision pages cannot restore removed content or an old pin', () => {
+  const current = { initialized: true, items: [{ id: 13 }], historyRevision: 4, pinnedMessage: null };
+  const late = { items: [{ id: 12, text: 'was removed' }], historyRevision: 3, pinnedMessage: { id: 12 } };
+  assert.equal(mergeHistory(current, late, 1), current);
+});
