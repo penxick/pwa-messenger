@@ -88,6 +88,38 @@ class AuthenticatedChatTest {
             .andExpect(jsonPath("$[0].id").value(messageId));
     }
 
+    @Test void numericTargetReusesPrivateChatAndRequiresMatchingActor() throws Exception {
+        var a = user("numeric_owner");
+        var b = user("numeric_peer");
+        long chat = chats.openPrivateChat(new OpenPrivateChatRequest(a.getId(), b.getPublicId())).getId();
+        long message = chats.sendMessage(new SendMessageRequest(chat, a.getId(), "existing history")).getId();
+        String path = "/api/chats/private/open";
+        var actorAndTarget = "{\"currentUserId\":%d,\"targetUserId\":%d}";
+        var bearerA = "Bearer " + tokens.create(a);
+        var bearerB = "Bearer " + tokens.create(b);
+
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(post(path).header("Authorization", bearerA).contentType("application/json")
+                .content(actorAndTarget.formatted(a.getId(), b.getId())))
+                .andExpect(status().isOk()).andExpect(jsonPath("id").value(chat));
+        }
+        mvc.perform(post(path).header("Authorization", bearerB).contentType("application/json")
+            .content(actorAndTarget.formatted(b.getId(), a.getId())))
+            .andExpect(status().isOk()).andExpect(jsonPath("id").value(chat));
+        mvc.perform(get("/api/chats/" + chat + "/messages").header("Authorization", bearerB))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(message));
+        mvc.perform(post(path).header("Authorization", bearerA).contentType("application/json")
+            .content(actorAndTarget.formatted(a.getId(), a.getId())))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post(path).header("Authorization", bearerA).contentType("application/json")
+            .content(actorAndTarget.formatted(b.getId(), a.getId())))
+            .andExpect(status().isForbidden());
+        mvc.perform(post(path).header("Authorization", bearerA).contentType("application/json")
+            .content("{\"currentUserId\":%d,\"targetUserId\":%d,\"targetUserPublicId\":\"%s\"}"
+                .formatted(a.getId(), b.getId(), b.getPublicId())))
+            .andExpect(status().isBadRequest());
+    }
+
     @Test void realBearerAuthenticationEnforcesChatMembership() throws Exception {
         var a = user("authowner"); var b = user("authpeer"); var outsider = user("authoutsider");
         long chat = chats.openPrivateChat(new OpenPrivateChatRequest(a.getId(), b.getPublicId())).getId();

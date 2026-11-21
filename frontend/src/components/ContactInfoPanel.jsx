@@ -1,3 +1,4 @@
+import PrivateChatIdentity from './PrivateChatIdentity';
 import { canAutoLoadAttachment, getImagePreviewSource } from '../api/mediaPolicy';
 import PreviewAttachmentImage from './PreviewAttachmentImage';
 import { useProtectedFile } from '../api/useProtectedFile';
@@ -95,7 +96,9 @@ export default function ContactInfoPanel({ active = true, clearedThrough = 0, hi
     <div style={{ textAlign: "center", padding: 22 }}>
       {details.avatarUrl ? <ProtectedImage src={details.avatarUrl} alt="" style={{ width: 90, height: 90, borderRadius: "50%", objectFit: "cover" }} /> : <div style={{ width: 90, height: 90, borderRadius: "50%", background: "linear-gradient(#c35bff,#8611ed)", margin: "auto", display: "grid", placeItems: "center", fontSize: 36, fontWeight: 700 }}>{(details.username || "?").charAt(0).toUpperCase()}</div>}
       <div style={{ fontSize: 21, fontWeight: 700, marginTop: 12 }}>{details.username || "Пользователь"}</div>
-      {details.publicId && <div style={{ color: "#b7c0d4", padding: 6 }}>@{details.publicId}</div>}
+      {details.publicId && <div style={{ color: "#b7c0d4", padding: 6 }}>
+        <PrivateChatIdentity currentUserId={accountId} targetUserId={user?.id} onOpen={onClose}>@{details.publicId}</PrivateChatIdentity>
+      </div>}
     </div>
     <div style={{ padding: "0 16px 16px", display: "grid", gap: 12 }}>
       <div><small style={{ color: "#95a3b8" }}>О себе</small><div>{details.bio || details.about || "Не указано"}</div></div>

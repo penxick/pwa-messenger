@@ -126,5 +126,28 @@ button.penx-quote-body, button.penx-reply-link { cursor: pointer; }
 }
 .penx-forward-preview-body:focus-visible { outline: 2px solid var(--penx-action-accent); }
 
-.penx-forwarded a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-.penx-forwarded a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.penx-private-chat-identity { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.penx-private-chat-identity:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.penx-private-chat-identity:disabled { opacity: .65; cursor: wait; }
+.penx-private-chat-error { display: block; }
+.penx-chat-contact {
+  position: relative;
+  flex: 1;
+  display: grid;
+  align-content: center;
+  min-height: 42px;
+  min-width: 0;
+  padding-inline-start: 54px;
+}
+.penx-chat-contact-profile {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+.penx-chat-contact-avatar { position: absolute; inset-inline-start: 0; top: 50%; transform: translateY(-50%); }
+.penx-chat-contact-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 700; }
+.penx-chat-header-id { margin-top: 2px; font-size: 13px; overflow-wrap: anywhere; }

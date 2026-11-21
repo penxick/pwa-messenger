@@ -1,3 +1,4 @@
+import PrivateChatIdentity from "../components/PrivateChatIdentity";
 import { authFetch } from "../api/api";
 import ProtectedImage from "../components/ProtectedImage";
 import { useEffect, useMemo, useState } from "react";
@@ -70,6 +71,8 @@ function UserProfilePage() {
 
 function PublicUserProfile({ userId }) {
   const navigate = useNavigate();
+  let currentUserId;
+  try { currentUserId = JSON.parse(localStorage.getItem("user") || "null")?.id; } catch { /* session data unavailable */ }
 
   const [themeSettings] = useState(getSavedThemeSettings());
   const palette = useMemo(
@@ -222,7 +225,9 @@ function PublicUserProfile({ userId }) {
               </div>
 
               <Field palette={palette} label="Имя" value={profile?.username || ""} />
-              <Field palette={palette} label="ID" value={profile?.publicId || ""} />
+              <Field palette={palette} label="ID" value={profile?.publicId && (
+                <PrivateChatIdentity currentUserId={currentUserId} targetUserId={Number(userId)}>@{profile.publicId}</PrivateChatIdentity>
+              )} />
               <Field palette={palette} label="О себе" value={profile?.bio || "Не указано"} multiline />
               <Field
                 palette={palette}

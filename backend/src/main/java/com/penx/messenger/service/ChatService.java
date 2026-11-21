@@ -109,17 +109,26 @@ public class ChatService {
             throw new BadRequestException("currentUserId обязателен");
         }
 
-        if (request.getTargetUserPublicId() == null || request.getTargetUserPublicId().isBlank()) {
+        Long requestedTargetId = request.getTargetUserId();
+        String requestedPublicId = request.getTargetUserPublicId();
+        if (requestedTargetId != null && requestedPublicId != null) {
+            throw new BadRequestException("Укажите только один идентификатор собеседника");
+        }
+        if (requestedTargetId != null && requestedTargetId <= 0) {
+            throw new BadRequestException("Некорректный targetUserId");
+        }
+        if (requestedTargetId == null && (requestedPublicId == null || requestedPublicId.isBlank())) {
             throw new BadRequestException("targetUserPublicId обязателен");
         }
 
         User currentUser = userRepository.findById(request.getCurrentUserId())
                 .orElseThrow(() -> new UserNotFoundException("Текущий пользователь не найден"));
 
-        String normalizedPublicId = normalizePublicId(request.getTargetUserPublicId());
-
-        User targetUser = userRepository.findByPublicId(normalizedPublicId)
-                .orElseThrow(() -> new UserNotFoundException("Пользователь с таким publicId не найден"));
+        User targetUser = requestedTargetId == null
+                ? userRepository.findByPublicId(normalizePublicId(requestedPublicId))
+                    .orElseThrow(() -> new UserNotFoundException("Пользователь с таким publicId не найден"))
+                : userRepository.findById(requestedTargetId)
+                    .orElseThrow(() -> new UserNotFoundException("Пользователь не найден"));
 
         long currentUserId = requireUserId(currentUser);
         long targetUserId = requireUserId(targetUser);

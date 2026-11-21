@@ -10,10 +10,11 @@ import { useQuery } from "@tanstack/react-query";
 import { queryClient, accountKey } from "../api/queryClient";
 import { useChatHistory } from "../api/history";
 import { formatMessageTime } from "../api/messageTime";
+import PrivateChatIdentity from "../components/PrivateChatIdentity";
 import ContactInfoPanel from "../components/ContactInfoPanel";
 import { useSavedTheme } from '../api/theme';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { getChatInfo, sendMessage, uploadAttachment, markChatRead } from "../api/api";
 import { ActionDialog, ForwardRecipients, MessageRow, QuoteBar } from '../components/ChatMessageActions';
 import { deleteMessages, editMessage, forwardMessages, pinMessage } from '../api/messageActions';
@@ -755,91 +756,58 @@ function ChatConversation({ chatId, embedded, isActive }) {
             ←
           </button>}
 
-          <button
-            onClick={() => {
-              if (otherUser?.id) {
-                if (desktop) setInfoOpen(true);
-                else navigate(`/users/${otherUser.id}`);
-              }
-            }}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              background: "transparent",
-              border: "none",
-              color: palette.text,
-              padding: 0,
-              cursor: otherUser?.id ? "pointer" : "default",
-              textAlign: "left",
-            }}
-          >
-            {otherUser?.avatarUrl ? (
-              <ProtectedImage
-                src={otherUser.avatarUrl}
-                alt="avatar"
-                style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: "50%",
-                  objectFit: "cover",
-                  flexShrink: 0,
-                }}
-              />
-            ) : (
-              <div
-                style={{
-                  width: 42,
-                  height: 42,
-                  borderRadius: "50%",
-                  background: "linear-gradient(180deg, #c35bff 0%, #8c14ff 100%)",
-                  color: "#fff",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontWeight: 700,
-                  fontSize: 18,
-                  flexShrink: 0,
-                }}
-              >
-                {avatarLetter}
-              </div>
-            )}
-
-            <div style={{ minWidth: 0 }}>
-              <div
-                style={{
-                  fontSize: 17,
-                  fontWeight: 700,
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                }}
-              >
-                {otherUser?.username || "Загрузка собеседника…"}
-              </div>
-
-              <div
-                style={{
-                  marginTop: 2,
-                  fontSize: 13,
-                  color: palette.muted,
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                }}
-              >
-                {otherUser?.publicId ? `@${otherUser.publicId}` : ""}
+          <div className="penx-chat-contact">
+            <button type="button" className="penx-chat-contact-profile" onClick={() => {
+              if (!otherUser?.id) return;
+              if (desktop) setInfoOpen(true);
+              else navigate('/users/' + otherUser.id);
+            }}>
+              <span className="penx-chat-contact-avatar">
+                {otherUser?.avatarUrl ? (
+                  <ProtectedImage
+                    src={otherUser.avatarUrl}
+                    alt="avatar"
+                    style={{
+                      width: 42,
+                      height: 42,
+                      borderRadius: "50%",
+                      objectFit: "cover",
+                      flexShrink: 0,
+                    }}
+                  />
+                ) : (
+                  <span
+                    style={{
+                      width: 42,
+                      height: 42,
+                      borderRadius: "50%",
+                      background: "linear-gradient(180deg, #c35bff 0%, #8c14ff 100%)",
+                      color: "#fff",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontWeight: 700,
+                      fontSize: 18,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {avatarLetter}
+                  </span>
+                )}
+              </span>
+              <span className="penx-chat-contact-name">{otherUser?.username || "Загрузка собеседника…"}</span>
+            </button>
+            {(otherUser?.publicId || otherUserId) && (
+              <div className="penx-chat-header-id" style={{ color: palette.muted }}>
+                {otherUser?.publicId && <PrivateChatIdentity currentUserId={userId} targetUserId={otherUser.id}>@{otherUser.publicId}</PrivateChatIdentity>}
                 {otherUserId && (
                   <span style={{ marginLeft: 10, color: otherOnline ? "#22c55e" : palette.muted }}>
                     {otherOnline ? "● В сети" : "Не в сети"}
                   </span>
                 )}
               </div>
-            </div>
-          </button>
+            )}
+          </div>
         </div>
 
         {pinned && <QuoteBar label="Закреплённое сообщение" preview={messagePreview(pinned)}
@@ -946,9 +914,9 @@ function ChatConversation({ chatId, embedded, isActive }) {
                         <div className="penx-forwarded">
                           {message.forwardedAuthorName ? <>
                             Переслано от{' '}
-                            {Number.isSafeInteger(message.forwardedAuthorId) && message.forwardedAuthorId > 0
-                              ? <Link to={'/users/' + message.forwardedAuthorId}>{message.forwardedAuthorName}</Link>
-                              : message.forwardedAuthorName}
+                            <PrivateChatIdentity currentUserId={userId} targetUserId={message.forwardedAuthorId}>
+                              {message.forwardedAuthorName}
+                            </PrivateChatIdentity>
                           </> : 'Пересланное сообщение'}
                         </div>
                       )}

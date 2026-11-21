@@ -1,10 +1,11 @@
 package com.penx.messenger.dto;
 
-// DTO для открытия личного чата с пользователем по его publicId.
+// DTO для открытия личного чата с пользователем по его ID или publicId.
 public class OpenPrivateChatRequest {
 
     private long currentUserId;
     private String targetUserPublicId;
+    private Long targetUserId;
 
     public OpenPrivateChatRequest() {
     }
@@ -28,5 +29,13 @@ public class OpenPrivateChatRequest {
 
     public void setTargetUserPublicId(String targetUserPublicId) {
         this.targetUserPublicId = targetUserPublicId;
+    }
+
+    public Long getTargetUserId() {
+        return targetUserId;
+    }
+
+    public void setTargetUserId(Long targetUserId) {
+        this.targetUserId = targetUserId;
     }
 }
