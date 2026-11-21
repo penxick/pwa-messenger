@@ -670,6 +670,7 @@ public class ChatService {
         response.setEditedAt(message.getEditedAt());
         response.setForwarded(message.isForwarded());
         response.setForwardedAuthorName(message.getForwardedAuthorName());
+        response.setForwardedAuthorId(message.getForwardedAuthorId());
         response.setReadByRecipient(members.stream()
                 .filter(m -> requireUserId(m.getUser()) != requireUserId(message.getSender()))
                 .anyMatch(m -> m.getLastReadMessageId() != null && m.getLastReadMessageId() >= message.getId()));
@@ -1015,6 +1016,7 @@ public class ChatService {
             message.setText(null);
             message.setReplyToMessageId(null);
             message.setForwardedAuthorName(null);
+            message.setForwardedAuthorId(null);
             message.setDeletedAt(now);
         });
         members.forEach(ChatMember::incrementHistoryRevision);
@@ -1120,6 +1122,8 @@ public class ChatService {
                 // An unattributed forward stays unattributed when forwarded again.
                 copy.setForwardedAuthorName(original.isForwarded()
                     ? original.getForwardedAuthorName() : original.getSender().getUsername());
+                copy.setForwardedAuthorId(original.isForwarded()
+                    ? original.getForwardedAuthorId() : original.getSender().getId());
             }
             copies.add(messageRepository.save(copy));
             for (Attachment file : filesByMessage.getOrDefault(id, List.of())) {

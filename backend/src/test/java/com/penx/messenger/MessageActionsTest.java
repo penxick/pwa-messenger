@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class MessageActionsTest {
     @Autowired ChatService chats;
     @Autowired UserRepository users;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Test void editsQuotesAndBulkDeletionHonorPerViewerVisibility() {
         long a = user(), b = user();
@@ -62,6 +63,7 @@ class MessageActionsTest {
         var ids = List.of(original.getId());
         var copied = chats.forwardMessages(source, destination, a, ids, key).messages().getFirst();
         assertTrue(copied.isForwarded());
+        assertEquals(b, copied.getForwardedAuthorId());
         var replay = chats.forwardMessages(source, destination, a, ids, key);
         assertFalse(replay.created());
         assertEquals(copied.getId(), replay.messages().getFirst().getId());
@@ -112,6 +114,8 @@ class MessageActionsTest {
         var hidden = chats.forwardMessages(source, destination, a, ids, hiddenKey, true).messages().getFirst();
         assertEquals(original.getSender().getUsername(), visible.getForwardedAuthorName());
         assertNull(hidden.getForwardedAuthorName());
+        assertNull(hidden.getForwardedAuthorId());
+        assertEquals(b, visible.getForwardedAuthorId());
         assertEquals(visible.getId(),
             chats.forwardMessages(source, destination, a, ids, visibleKey, false).messages().getFirst().getId());
         assertEquals(hidden.getId(),
@@ -123,9 +127,19 @@ class MessageActionsTest {
             UUID.randomUUID().toString(), false).messages();
         assertEquals(original.getSender().getUsername(), forwarded.getFirst().getForwardedAuthorName());
         assertNull(forwarded.getLast().getForwardedAuthorName());
+        assertEquals(b, forwarded.getFirst().getForwardedAuthorId());
+        assertNull(forwarded.getLast().getForwardedAuthorId());
         var history = chats.getChatMessages(next, d);
         assertEquals(original.getSender().getUsername(), history.getFirst().getForwardedAuthorName());
         assertNull(history.getLast().getForwardedAuthorName());
+        assertEquals(b, history.getFirst().getForwardedAuthorId());
+        assertNull(history.getLast().getForwardedAuthorId());
+
+        jdbc.update("update messages set forwarded_author_id = null where id = ?", visible.getId());
+        var legacyCopy = chats.forwardMessages(destination, next, c, List.of(visible.getId()),
+            UUID.randomUUID().toString(), false).messages().getFirst();
+        assertEquals(original.getSender().getUsername(), legacyCopy.getForwardedAuthorName());
+        assertNull(legacyCopy.getForwardedAuthorId());
     }
 
     private long user() {

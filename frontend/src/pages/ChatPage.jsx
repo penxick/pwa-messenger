@@ -13,7 +13,7 @@ import { formatMessageTime } from "../api/messageTime";
 import ContactInfoPanel from "../components/ContactInfoPanel";
 import { useSavedTheme } from '../api/theme';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { getChatInfo, sendMessage, uploadAttachment, markChatRead } from "../api/api";
 import { ActionDialog, ForwardRecipients, MessageRow, QuoteBar } from '../components/ChatMessageActions';
 import { deleteMessages, editMessage, forwardMessages, pinMessage } from '../api/messageActions';
@@ -942,8 +942,16 @@ function ChatConversation({ chatId, embedded, isActive }) {
                         </div>
                       )}
 
-                      {message.forwarded && <div className="penx-forwarded">{message.forwardedAuthorName
-                        ? 'Переслано от ' + message.forwardedAuthorName : 'Пересланное сообщение'}</div>}
+                      {message.forwarded && (
+                        <div className="penx-forwarded">
+                          {message.forwardedAuthorName ? <>
+                            Переслано от{' '}
+                            {Number.isSafeInteger(message.forwardedAuthorId) && message.forwardedAuthorId > 0
+                              ? <Link to={'/users/' + message.forwardedAuthorId}>{message.forwardedAuthorName}</Link>
+                              : message.forwardedAuthorName}
+                          </> : 'Пересланное сообщение'}
+                        </div>
+                      )}
                       {message.reply && (message.reply.unavailable
                         ? <div className="penx-reply-link">Сообщение недоступно</div>
                         : <button type="button" className="penx-reply-link" onClick={() => jumpToMessage(message.reply.id)}>

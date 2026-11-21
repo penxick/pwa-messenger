@@ -117,3 +117,54 @@ test('forward options preserve the composer and send the selected privacy settin
   await expect(composer).toHaveValue('Сохранённый черновик');
   expect(received).toEqual([{ destinationChatId: 9, ids: [20], hideAuthor: true, clientRequestId: expect.any(String) }]);
 });
+
+for (const hasTouch of [false, true]) {
+  test.describe(hasTouch ? 'touch author attribution' : 'desktop author attribution', () => {
+    test.use({ hasTouch, viewport: hasTouch ? { width: 390, height: 844 } : { width: 1280, height: 800 } });
+    test('opens only the original author profile and preserves privacy after reload', async ({ page }) => {
+      const profileRequests = [];
+      const items = [
+        { id: 31, forwardedAuthorId: 33, forwardedAuthorName: 'Открытый автор' },
+        { id: 32, forwardedAuthorId: null, forwardedAuthorName: 'Устаревший автор' },
+        { id: 33, forwardedAuthorId: null, forwardedAuthorName: null },
+      ].map(message => ({
+        ...message, chatId: 7, sender: peer, forwarded: true,
+        text: 'Пересланный текст ' + message.id, attachments: [], createdAt: '2026-11-20T12:00:00Z',
+      }));
+      await page.addInitScript(user => {
+        localStorage.setItem('user', JSON.stringify(user));
+        localStorage.setItem('authToken', 'synthetic-message-actions-session');
+      }, owner);
+      await page.route('**/api/**', async route => {
+        const url = new URL(route.request().url());
+        if (!url.pathname.startsWith('/api/')) return route.continue();
+        let data = {};
+        const chat = { chatId: 7, otherUser: peer };
+        if (url.pathname === '/api/chats/user/1') data = [chat];
+        if (url.pathname === '/api/chats/7') data = chat;
+        if (url.pathname === '/api/chats/7/messages/page') data = {
+          items: url.searchParams.has('after') ? [] : items, hasMore: false, historyRevision: 0,
+        };
+        if (url.pathname.endsWith('/public-profile')) {
+          profileRequests.push(url.pathname);
+          return route.fulfill({ status: 404, json: { message: 'Недоступный профиль' } });
+        }
+        await route.fulfill({ json: data });
+      });
+      await page.goto('/chats/7');
+      await page.reload();
+      const author = page.getByRole('link', { name: 'Открытый автор' });
+      await expect(author).toHaveAttribute('href', '/users/33');
+      await expect(page.locator('[data-message-id="32"]')).toContainText('Устаревший автор');
+      await expect(page.locator('[data-message-id="32"] a, [data-message-id="33"] a')).toHaveCount(0);
+      if (hasTouch) await author.tap();
+      else await author.click();
+      await expect(page).toHaveURL(/\/users\/33$/);
+      await expect(page.getByText('Профиль пользователя недоступен')).toBeVisible();
+      expect(profileRequests.length).toBeGreaterThan(0);
+      expect(profileRequests.every(path => path === '/api/users/33/public-profile')).toBe(true);
+      await page.getByRole('button', { name: 'Назад' }).click();
+      await expect(page).toHaveURL(/\/chats\/7$/);
+    });
+  });
+}

@@ -97,6 +97,7 @@ public class MessageResponse {
     private Quote reply;
     private boolean forwarded;
     private String forwardedAuthorName;
+    private Long forwardedAuthorId;
 
     public long getVersion() { return version; }
     public void setVersion(long value) { version = value; }
@@ -108,4 +109,6 @@ public class MessageResponse {
     public void setForwarded(boolean value) { forwarded = value; }
     public String getForwardedAuthorName() { return forwardedAuthorName; }
     public void setForwardedAuthorName(String value) { forwardedAuthorName = value; }
+    public Long getForwardedAuthorId() { return forwardedAuthorId; }
+    public void setForwardedAuthorId(Long value) { forwardedAuthorId = value; }
 }

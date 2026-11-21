@@ -113,6 +113,7 @@ public class Message {
     private Long editVersion;
     private Boolean forwarded;
     private String forwardedAuthorName;
+    private Long forwardedAuthorId;
     @Column(length = 64)
     private String originalRequestHash;
 
@@ -130,4 +131,6 @@ public class Message {
     public void setOriginalRequestHash(String value) { originalRequestHash = value; }
     public String getForwardedAuthorName() { return forwardedAuthorName; }
     public void setForwardedAuthorName(String value) { forwardedAuthorName = value; }
+    public Long getForwardedAuthorId() { return forwardedAuthorId; }
+    public void setForwardedAuthorId(Long value) { forwardedAuthorId = value; }
 }

@@ -125,3 +125,6 @@ button.penx-quote-body, button.penx-reply-link { cursor: pointer; }
   font-size: 13px;
 }
 .penx-forward-preview-body:focus-visible { outline: 2px solid var(--penx-action-accent); }
+
+.penx-forwarded a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.penx-forwarded a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

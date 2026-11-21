@@ -64,8 +64,12 @@ function buildPalette(mode, customColor = "#e8b8ff") {
 }
 
 function UserProfilePage() {
-  const navigate = useNavigate();
   const { userId } = useParams();
+  return <PublicUserProfile key={userId} userId={userId} />;
+}
+
+function PublicUserProfile({ userId }) {
+  const navigate = useNavigate();
 
   const [themeSettings] = useState(getSavedThemeSettings());
   const palette = useMemo(
@@ -94,10 +98,11 @@ function UserProfilePage() {
         const response = await authFetch(`/api/users/${userId}/public-profile?compact=true`, {
           signal: controller.signal,
         });
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(data?.message || "Не удалось загрузить профиль пользователя");
+        if ([403, 404, 410].includes(response.status)) {
+          throw new Error("Профиль пользователя недоступен");
         }
+        if (!response.ok) throw new Error("Не удалось загрузить профиль пользователя");
+        const data = await response.json();
         if (active) {
           setProfile(data);
           setError("");
@@ -152,6 +157,8 @@ function UserProfilePage() {
           }}
         >
           <button
+            type="button"
+            aria-label="Назад"
             onClick={() => navigate(-1)}
             style={{
               background: "transparent",
