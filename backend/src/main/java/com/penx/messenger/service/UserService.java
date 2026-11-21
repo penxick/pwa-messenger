@@ -19,6 +19,11 @@ import java.util.Random;
 @Service
 public class UserService {
 
+    private static final java.util.Set<String> REGISTRATION_EMAIL_DOMAINS = java.util.Set.of(
+        "gmail.com", "googlemail.com", "yandex.ru", "yandex.com", "ya.ru",
+        "outlook.com", "outlook.ru", "hotmail.com", "live.com", "msn.com",
+        "mail.ru", "inbox.ru", "list.ru", "bk.ru");
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailVerificationService emailVerificationService;
@@ -36,7 +41,13 @@ public class UserService {
     public User registerUser(RegisterUserRequest request) {
         validateRequest(request);
 
-        if (userRepository.existsByEmail(request.getEmail())) {
+        String email = request.getEmail().strip().toLowerCase(Locale.ROOT);
+        int separator = email.indexOf('@');
+        if (separator <= 0 || separator != email.lastIndexOf('@') || email.chars().anyMatch(Character::isWhitespace)
+                || !REGISTRATION_EMAIL_DOMAINS.contains(email.substring(separator + 1))) {
+            throw new BadRequestException("Этот почтовый сервис не поддерживается для регистрации");
+        }
+        if (userRepository.existsByEmail(email)) {
             throw new BadRequestException("Пользователь с такой почтой уже существует");
         }
 
@@ -55,7 +66,7 @@ public class UserService {
         User user = new User();
         user.setPublicId(finalPublicId);
         user.setUsername(request.getUsername().trim());
-        user.setEmail(request.getEmail().trim().toLowerCase(Locale.ROOT));
+        user.setEmail(email);
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         user.setEmailVerified(false);
 

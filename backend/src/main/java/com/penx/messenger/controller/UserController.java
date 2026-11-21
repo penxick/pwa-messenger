@@ -9,6 +9,7 @@ import com.penx.messenger.dto.UpdatePublicIdRequest;
 import com.penx.messenger.dto.UserResponse;
 import com.penx.messenger.entity.User;
 import com.penx.messenger.service.UserService;
+import com.penx.messenger.service.PrivacyService;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.ResponseEntity;
 import java.util.Map;
@@ -23,13 +24,15 @@ public class UserController {
     private final UserService userService;
     private final com.penx.messenger.service.TokenService tokenService;
     private final com.penx.messenger.service.CurrentUser currentUser;
+    private final PrivacyService privacy;
 
     public UserController(UserService userService,
                           com.penx.messenger.service.TokenService tokenService,
-                          com.penx.messenger.service.CurrentUser currentUser) {
+                          com.penx.messenger.service.CurrentUser currentUser, PrivacyService privacy) {
         this.userService = userService;
         this.tokenService = tokenService;
         this.currentUser = currentUser;
+        this.privacy = privacy;
     }
 
     // Регистрирует нового пользователя.
@@ -63,7 +66,7 @@ public class UserController {
     public UserResponse getUserByPublicId(@PathVariable String publicId) {
         User user = userService.getUserByPublicId(publicId);
         return new UserResponse(user.getId(), user.getPublicId(), user.getUsername(),
-                null, user.getCreatedAt(), user.getAvatarUrl());
+                null, user.getCreatedAt(), visibleAvatar(currentUser.id(), user));
     }
 
     // Подсказки новых пользователей по префиксу publicId, без email и других приватных полей.
@@ -72,13 +75,16 @@ public class UserController {
                                                   @RequestParam long requesterId,
                                                   @RequestParam(defaultValue = "false") boolean compact) {
         currentUser.require(requesterId);
-        return userService.searchUsersByPublicId(query, requesterId).stream()
+        var results = userService.searchUsersByPublicId(query, requesterId);
+        var visible = privacy.visibleOwners(requesterId, results.stream().map(User::getId).toList(), PrivacyService.AVATAR);
+        return results.stream()
                 .map(user -> {
                     Map<String, Object> item = new java.util.LinkedHashMap<>();
                     item.put("id", user.getId());
                     item.put("publicId", user.getPublicId());
                     item.put("username", user.getUsername());
-                    item.put("avatarUrl", compact ? com.penx.messenger.service.AvatarRepresentation.compact(user.getId(), user.getAvatarUrl()) : user.getAvatarUrl());
+                    String avatar = visible.contains(user.getId()) ? user.getAvatarUrl() : null;
+                    item.put("avatarUrl", compact ? com.penx.messenger.service.AvatarRepresentation.compact(user.getId(), avatar) : avatar);
                     return item;
                 })
                 .toList();
@@ -123,8 +129,8 @@ public class UserController {
     @GetMapping("/{id}/avatar")
     public ResponseEntity<byte[]> getAvatar(@PathVariable Long id,
             @RequestParam(defaultValue = "false") boolean preview) {
-        currentUser.id();
-        String value = userService.getUserById(id).getAvatarUrl();
+        long viewer = currentUser.id();
+        String value = visibleAvatar(viewer, userService.getUserById(id));
         if (value == null || !value.startsWith("data:image/") || !value.contains(";base64,"))
             return ResponseEntity.notFound().build();
         int separator = value.indexOf(";base64,");
@@ -145,8 +151,14 @@ public class UserController {
     public UserProfileResponse getPublicProfile(@PathVariable Long id,
             @RequestParam(defaultValue = "false") boolean compact) {
         User user = userService.getUserById(id);
-        UserProfileResponse response = toProfileResponse(user, false);
-        if (compact) response.setAvatarUrl(com.penx.messenger.service.AvatarRepresentation.compact(user.getId(), user.getAvatarUrl()));
+        long viewer = currentUser.id();
+        var visible = privacy.visibility(viewer, List.of(id),
+            List.of(PrivacyService.EMAIL, PrivacyService.BIRTHDAY, PrivacyService.AVATAR, PrivacyService.BIO));
+        UserProfileResponse response = toProfileResponse(user, viewer != id && visible.get(PrivacyService.EMAIL).contains(id));
+        if (!visible.get(PrivacyService.BIRTHDAY).contains(id)) response.setBirthDate(null);
+        if (!visible.get(PrivacyService.BIO).contains(id)) response.setBio(null);
+        if (!visible.get(PrivacyService.AVATAR).contains(id)) response.setAvatarUrl(null);
+        if (compact) response.setAvatarUrl(com.penx.messenger.service.AvatarRepresentation.compact(id, response.getAvatarUrl()));
         return response;
     }
 
@@ -164,6 +176,22 @@ public class UserController {
         );
 
         return toProfileResponse(user, true);
+    }
+
+    @GetMapping("/me/privacy")
+    public ResponseEntity<Map<String, PrivacyService.Rule>> getPrivacy() {
+        return ResponseEntity.ok().header("Cache-Control", "private, no-store")
+            .body(privacy.getSettings(currentUser.id()));
+    }
+
+    @PutMapping("/me/privacy/{field}")
+    public PrivacyService.Rule updatePrivacy(@PathVariable String field, @RequestBody PrivacyService.Rule rule) {
+        return privacy.update(currentUser.id(), field, rule);
+    }
+
+    private String visibleAvatar(long viewer, User user) {
+        return privacy.visibleOwners(viewer, List.of(user.getId()), PrivacyService.AVATAR).contains(user.getId())
+            ? user.getAvatarUrl() : null;
     }
 
     private UserProfileResponse toProfileResponse(User user, boolean includeEmail) {

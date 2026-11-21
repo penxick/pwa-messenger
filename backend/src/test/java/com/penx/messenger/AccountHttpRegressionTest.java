@@ -157,14 +157,21 @@ class AccountHttpRegressionTest {
             .content(json.writeValueAsString(java.util.Map.of("userId", userId, "code", code))));
     }
 
+    @Test void rejectsUnsupportedRegistrationBeforeSendingMail() throws Exception {
+        mvc.perform(post("/api/users/register").contentType("application/json")
+            .content("{\"username\":\"Temporary\",\"email\":\"candidate@gmail.com.example\",\"password\":\"original123\"}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(mail);
+    }
+
     @Test void verifiedAccountCanLoginUpdateProfileAndChangePassword() throws Exception {
         var registration = mvc.perform(post("/api/users/register").contentType("application/json")
-            .content("{\"username\":\"Synthetic Account\",\"publicId\":\"accountregression\",\"email\":\"account@test.invalid\",\"password\":\"original123\"}"))
+            .content("{\"username\":\"Synthetic Account\",\"publicId\":\"accountregression\",\"email\":\"account@gmail.com\",\"password\":\"original123\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("password").doesNotExist()).andReturn();
         long id = json.readTree(registration.getResponse().getContentAsString()).get("id").asLong();
         assertNotEquals("original123", users.findById(id).orElseThrow().getPassword());
         var code = ArgumentCaptor.forClass(String.class);
-        verify(mail).sendVerificationCode(eq("account@test.invalid"), code.capture());
+        verify(mail).sendVerificationCode(eq("account@gmail.com"), code.capture());
         login("wrong123").andExpect(status().isBadRequest()).andExpect(jsonPath("email").doesNotExist());
         login("original123").andExpect(status().isForbidden()).andExpect(jsonPath("code").value("EMAIL_NOT_VERIFIED"));
         String verifyBody = json.writeValueAsString(java.util.Map.of("userId", id, "code", code.getValue()));

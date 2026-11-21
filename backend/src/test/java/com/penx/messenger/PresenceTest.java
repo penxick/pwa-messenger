@@ -3,6 +3,7 @@ package com.penx.messenger;
 import com.penx.messenger.controller.PresenceController;
 import com.penx.messenger.exception.GlobalExceptionHandler;
 import com.penx.messenger.service.CurrentUser;
+import com.penx.messenger.service.PrivacyService;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import static org.mockito.Mockito.*;
@@ -10,23 +11,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 class PresenceTest {
-    @Test void heartbeatRemovesExpiredEntriesAndPreservesFreshOnes() {
+    @Test void heartbeatRecordsAuthenticatedActor() {
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(2L);
-        var controller = new PresenceController(user);
-        var entries = new java.util.concurrent.ConcurrentHashMap<Long, java.time.Instant>();
-        entries.put(3L, java.time.Instant.now().minusSeconds(120));
-        entries.put(4L, java.time.Instant.now());
-        org.springframework.test.util.ReflectionTestUtils.setField(controller, "lastSeen", entries);
-        controller.heartbeat();
-        org.junit.jupiter.api.Assertions.assertFalse(entries.containsKey(3L));
-        org.junit.jupiter.api.Assertions.assertTrue(entries.containsKey(4L));
-        org.junit.jupiter.api.Assertions.assertTrue(entries.containsKey(2L));
+        var privacy = mock(PrivacyService.class);
+        new PresenceController(user, privacy).heartbeat();
+        verify(privacy).recordPresence(eq(2L), any(java.time.Instant.class));
     }
+
     @Test void malformedBatchParametersAre400NotServerErrors() throws Exception {
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(2L);
-        var mvc = MockMvcBuilders.standaloneSetup(new PresenceController(user))
+        var mvc = MockMvcBuilders.standaloneSetup(new PresenceController(user, mock(PrivacyService.class)))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
         mvc.perform(get("/api/presence/batch")).andExpect(status().isBadRequest());
         for (String ids : new String[]{"", "abc", "2,abc", "9223372036854775808", "2,,3", "-1"}) {
@@ -38,8 +34,11 @@ class PresenceTest {
     @Test void batchMatchesLegacyAndRejectsInvalidIds() throws Exception {
         var user = mock(CurrentUser.class);
         when(user.id()).thenReturn(2L);
-        var controller = new PresenceController(user);
-        controller.heartbeat();
+        var privacy = mock(PrivacyService.class);
+        when(privacy.visibleOwners(eq(2L), anyCollection(), eq(PrivacyService.PRESENCE)))
+            .thenReturn(java.util.Set.of(2L));
+        when(privacy.lastSeen(anyCollection())).thenReturn(java.util.Map.of(2L, java.time.Instant.now()));
+        var controller = new PresenceController(user, privacy);
         var mvc = MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build();
         mvc.perform(get("/api/presence/batch").param("ids", "2,3,2"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.2").value(true))
@@ -54,7 +53,7 @@ class PresenceTest {
     @Test void batchRequiresIdentity() throws Exception {
         var user = mock(CurrentUser.class);
         when(user.id()).thenThrow(new org.springframework.security.access.AccessDeniedException("denied"));
-        var mvc = MockMvcBuilders.standaloneSetup(new PresenceController(user))
+        var mvc = MockMvcBuilders.standaloneSetup(new PresenceController(user, mock(PrivacyService.class)))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
         mvc.perform(get("/api/presence/batch").param("ids", "2")).andExpect(status().isForbidden());
     }

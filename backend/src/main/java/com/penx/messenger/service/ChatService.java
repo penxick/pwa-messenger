@@ -76,6 +76,7 @@ public class ChatService {
     private final AttachmentRepository attachmentRepository;
     private final Path uploadsPath;
     private final FileEncryptionService fileEncryptionService;
+    private final PrivacyService privacy;
 
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
@@ -86,6 +87,7 @@ public class ChatService {
                        MessageRepository messageRepository,
                        AttachmentRepository attachmentRepository,
                        FileEncryptionService fileEncryptionService,
+                       PrivacyService privacy,
                        @org.springframework.beans.factory.annotation.Value("${app.files.upload-directory:uploads}") String uploadDirectory) {
         this.chatRepository = chatRepository;
         this.chatMemberRepository = chatMemberRepository;
@@ -93,6 +95,7 @@ public class ChatService {
         this.messageRepository = messageRepository;
         this.attachmentRepository = attachmentRepository;
         this.fileEncryptionService = fileEncryptionService;
+        this.privacy = privacy;
         this.uploadsPath = Paths.get(uploadDirectory).toAbsolutePath().normalize();
 
         try {
@@ -144,7 +147,7 @@ public class ChatService {
 
         Chat chat = existingChat.orElseGet(() -> createPrivateChat(currentUser, targetUser));
 
-        return buildChatResponse(chat);
+        return buildChatResponse(chat, currentUserId);
     }
 
     // Отправляет текстовое сообщение в чат.
@@ -477,9 +480,14 @@ public class ChatService {
         Set<Long> replies = messages.stream().map(Message::getReplyToMessageId)
             .filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, Message> targets = visibleTargets(viewer, replies);
+        var forwardAuthors = messages.stream().map(Message::getForwardedAuthorId).filter(Objects::nonNull).distinct().toList();
+        var permittedAuthors = privacy.visibleOwners(viewer.getUser().getId(), forwardAuthors, PrivacyService.FORWARD);
         return messages.stream().map(message -> {
             var response = toMessageResponse(message, members, attachments.getOrDefault(message.getId(), List.of())
                 .stream().map(this::toAttachmentResponse).toList());
+            if (message.getForwardedAuthorId() != null && permittedAuthors.contains(message.getForwardedAuthorId())) {
+                response.setForwardedAuthorId(message.getForwardedAuthorId());
+            }
             Long replyId = message.getReplyToMessageId();
             if (replyId != null) response.setReply(quote(replyId, targets.get(replyId)));
             return response;
@@ -531,6 +539,9 @@ public class ChatService {
         Map<Long, Long> unread = messageRepository.countUnread(userId).stream()
             .collect(Collectors.toMap(MessageRepository.UnreadCount::getChatId, MessageRepository.UnreadCount::getTotal));
 
+        var avatars = avatarVisibility(userId, membersByChat.values().stream().flatMap(List::stream).toList());
+        var attachmentTypes = latestAttachmentTypes(latest.values());
+
         // Oldest pin stays first. Unpinned dialogs are ordered by newest message ID.
         return memberships.stream()
                 // Do not expose a conversation to either participant until the first message exists.
@@ -541,7 +552,7 @@ public class ChatService {
                 })
                 .map(member -> new java.util.AbstractMap.SimpleEntry<>(
                     member, toUserChatResponse(member.getChat(), userId, membersByChat.get(member.getChat().getId()),
-                        latest.get(member.getChat().getId()), unread.getOrDefault(member.getChat().getId(), 0L))))
+                        latest.get(member.getChat().getId()), unread.getOrDefault(member.getChat().getId(), 0L), avatars, attachmentTypes)))
                 .sorted((a, b) -> {
                     LocalDateTime ap = a.getKey().getPinnedAt();
                     LocalDateTime bp = b.getKey().getPinnedAt();
@@ -633,14 +644,15 @@ public class ChatService {
     }
 
     // Собирает DTO ответа по чату.
-    private ChatResponse buildChatResponse(Chat chat) {
+    private ChatResponse buildChatResponse(Chat chat, long viewer) {
         long chatId = requireChatId(chat);
 
         List<ChatMember> members = chatMemberRepository.findByChatId(chatId);
 
+        Set<Long> avatars = avatarVisibility(viewer, members);
         List<UserResponse> memberResponses = members.stream()
                 .map(ChatMember::getUser)
-                .map(this::toUserResponse)
+                .map(user -> toUserResponse(user, avatars))
                 .toList();
 
         return new ChatResponse(
@@ -679,7 +691,7 @@ public class ChatService {
         response.setEditedAt(message.getEditedAt());
         response.setForwarded(message.isForwarded());
         response.setForwardedAuthorName(message.getForwardedAuthorName());
-        response.setForwardedAuthorId(message.getForwardedAuthorId());
+
         response.setReadByRecipient(members.stream()
                 .filter(m -> requireUserId(m.getUser()) != requireUserId(message.getSender()))
                 .anyMatch(m -> m.getLastReadMessageId() != null && m.getLastReadMessageId() >= message.getId()));
@@ -712,10 +724,12 @@ public class ChatService {
             .setParameter("chat", chat.getId()).setParameter("userId", currentUserId)
             .setParameter("cleared", readThrough).getSingleResult();
         var latest = messageRepository.findLatestVisibleForChats(List.of(chat.getId()), currentUserId);
-        return toUserChatResponse(chat, currentUserId, members, latest.stream().findFirst().orElse(null), unread);
+        return toUserChatResponse(chat, currentUserId, members, latest.stream().findFirst().orElse(null), unread,
+            avatarVisibility(currentUserId, members), latestAttachmentTypes(latest));
     }
 
-    private UserChatResponse toUserChatResponse(Chat chat, long currentUserId, List<ChatMember> members, Message last, long unread) {
+    private UserChatResponse toUserChatResponse(Chat chat, long currentUserId, List<ChatMember> members, Message last, long unread,
+            Set<Long> avatars, Map<Long, AttachmentType> attachmentTypes) {
 
         User otherUser = members.stream()
                 .map(ChatMember::getUser)
@@ -723,7 +737,7 @@ public class ChatService {
                 .findFirst()
                 .orElse(null);
 
-        UserResponse otherUserResponse = otherUser != null ? toUserResponse(otherUser) : null;
+        UserResponse otherUserResponse = otherUser != null ? toUserResponse(otherUser, avatars) : null;
 
         UserChatResponse result = new UserChatResponse(
                 requireChatId(chat), chat.getType(), chat.getCreatedAt(), otherUserResponse);
@@ -739,6 +753,7 @@ public class ChatService {
             result.setLastMessageAt(last.getCreatedAt());
             result.setLastMessageText(last.getText());
             result.setLastMessageType(last.getType().name());
+            result.setLastAttachmentType(attachmentTypes.get(last.getId()));
             result.setLastMessageRead(members.stream()
                 .filter(m -> requireUserId(m.getUser()) != requireUserId(last.getSender()))
                 .anyMatch(m -> m.getLastReadMessageId() != null && m.getLastReadMessageId() >= last.getId()));
@@ -747,15 +762,29 @@ public class ChatService {
     }
 
     // Преобразует пользователя в безопасный DTO без пароля.
-    private UserResponse toUserResponse(User user) {
+    private UserResponse toUserResponse(User user, Set<Long> avatars) {
         return new UserResponse(
                 requireUserId(user),
                 user.getPublicId(),
                 user.getUsername(),
                 null,
                 user.getCreatedAt(),
-                user.getAvatarUrl()
+                avatars.contains(user.getId()) ? user.getAvatarUrl() : null
         );
+    }
+
+    private Set<Long> avatarVisibility(long viewer, List<ChatMember> members) {
+        return privacy.visibleOwners(viewer, members.stream().map(m -> m.getUser().getId()).distinct().toList(),
+            PrivacyService.AVATAR);
+    }
+
+    private Map<Long, AttachmentType> latestAttachmentTypes(Collection<Message> messages) {
+        var ids = messages.stream().filter(m -> m.getType() == MessageType.ATTACHMENT).map(Message::getId).toList();
+        if (ids.isEmpty()) return Map.of();
+        Map<Long, AttachmentType> types = new HashMap<>();
+        attachmentRepository.findByMessageIdIn(ids).stream().sorted(Comparator.comparing(Attachment::getId))
+            .forEach(file -> types.putIfAbsent(file.getMessage().getId(), file.getAttachmentType()));
+        return types;
     }
 
     // Для истории сообщений не дублируем тяжёлую Base64-аватарку в каждом сообщении.
@@ -1118,6 +1147,9 @@ public class ChatService {
                 if (status != STATUS_COMMITTED) staged.forEach(ChatService.this::removeFile);
             }
         });
+        var authors = source.values().stream().map(message -> message.isForwarded()
+            ? message.getForwardedAuthorId() : message.getSender().getId()).filter(Objects::nonNull).distinct().toList();
+        var permittedAuthors = hideAuthor ? Set.<Long>of() : privacy.visibleOwners(userId, authors, PrivacyService.FORWARD);
         List<Message> copies = new ArrayList<>();
         for (long id : ids) {
             Message original = source.get(id);
@@ -1131,8 +1163,8 @@ public class ChatService {
                 // An unattributed forward stays unattributed when forwarded again.
                 copy.setForwardedAuthorName(original.isForwarded()
                     ? original.getForwardedAuthorName() : original.getSender().getUsername());
-                copy.setForwardedAuthorId(original.isForwarded()
-                    ? original.getForwardedAuthorId() : original.getSender().getId());
+                Long author = original.isForwarded() ? original.getForwardedAuthorId() : original.getSender().getId();
+                if (author != null && permittedAuthors.contains(author)) copy.setForwardedAuthorId(author);
             }
             copies.add(messageRepository.save(copy));
             for (Attachment file : filesByMessage.getOrDefault(id, List.of())) {

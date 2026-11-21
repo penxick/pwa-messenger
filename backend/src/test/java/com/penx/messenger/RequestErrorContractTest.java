@@ -76,7 +76,8 @@ class RequestErrorContractTest {
         var isolated = org.springframework.test.web.servlet.setup.MockMvcBuilders
             .standaloneSetup(new com.penx.messenger.controller.UserController(users,
                 org.mockito.Mockito.mock(TokenService.class),
-                org.mockito.Mockito.mock(com.penx.messenger.service.CurrentUser.class)))
+                org.mockito.Mockito.mock(com.penx.messenger.service.CurrentUser.class),
+                org.mockito.Mockito.mock(com.penx.messenger.service.PrivacyService.class)))
             .setControllerAdvice(new com.penx.messenger.exception.GlobalExceptionHandler()).build();
         isolated.perform(get("/api/users/42/public-profile"))
             .andExpect(status().isInternalServerError())

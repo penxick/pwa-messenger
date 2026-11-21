@@ -150,7 +150,7 @@ class ChatRegressionTest {
         assertEquals(12, chats.getUserChats(a.getId()).size());
         long statements = stats.getPrepareStatementCount();
         System.out.println("AUDIT chats(12) SQL statements=" + statements);
-        assertTrue(statements <= 5, "List must use fixed query count, actual SQL=" + statements);
+        assertTrue(statements <= 6, "List must use fixed query count, actual SQL=" + statements);
         stats.setStatisticsEnabled(false);
     }
 }

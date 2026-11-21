@@ -22,6 +22,7 @@ class AccessBoundaryTest {
         javax.imageio.ImageIO.write(raster, "png", output);
         byte[] original = output.toByteArray();
         var user = new User();
+        user.setId(2L);
         user.setAvatarUrl("data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(original));
         var users = mock(UserService.class); when(users.getUserById(2L)).thenReturn(user);
         var mvc = mvc(users, mock(CurrentUser.class));
@@ -102,7 +103,7 @@ class AccessBoundaryTest {
     }
     @Test void avatarReturnsOriginalBytesWithPrivateCachePolicy() throws Exception {
         UserService users = mock(UserService.class);
-        User user = new User(); user.setAvatarUrl("data:image/png;base64,AQID");
+        User user = new User(); user.setId(2L); user.setAvatarUrl("data:image/png;base64,AQID");
         when(users.getUserById(2L)).thenReturn(user);
         mvc(users, mock(CurrentUser.class)).perform(get("/api/users/2/avatar"))
             .andExpect(status().isOk()).andExpect(content().bytes(new byte[]{1, 2, 3}))
@@ -118,7 +119,14 @@ class AccessBoundaryTest {
         verifyNoInteractions(users);
     }
     private MockMvc mvc(UserService users, CurrentUser current) {
-        return MockMvcBuilders.standaloneSetup(new UserController(users, mock(TokenService.class), current))
+        var privacy = mock(com.penx.messenger.service.PrivacyService.class);
+        when(privacy.visibleOwners(anyLong(), anyCollection(), anyString())).thenAnswer(call ->
+            java.util.Set.copyOf(call.<java.util.Collection<Long>>getArgument(1)));
+        when(privacy.visibility(anyLong(), anyCollection(), anyList())).thenAnswer(call ->
+            call.<java.util.List<String>>getArgument(2).stream().collect(java.util.stream.Collectors.toMap(
+                field -> field, field -> field.equals("email") ? java.util.Set.<Long>of()
+                    : java.util.Set.copyOf(call.<java.util.Collection<Long>>getArgument(1)))));
+        return MockMvcBuilders.standaloneSetup(new UserController(users, mock(TokenService.class), current, privacy))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 

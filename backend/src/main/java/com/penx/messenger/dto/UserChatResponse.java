@@ -89,4 +89,8 @@ public class UserChatResponse {
 
     public long getHistoryRevision() { return historyRevision; }
     public void setHistoryRevision(long value) { historyRevision = value; }
+    private com.penx.messenger.enums.AttachmentType lastAttachmentType;
+
+    public com.penx.messenger.enums.AttachmentType getLastAttachmentType() { return lastAttachmentType; }
+    public void setLastAttachmentType(com.penx.messenger.enums.AttachmentType value) { lastAttachmentType = value; }
 }

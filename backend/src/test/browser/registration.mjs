@@ -28,7 +28,7 @@ try {
   await expect(page).toHaveURL(/\/register$/);
   await page.getByPlaceholder('Имя', { exact: true }).fill('Registration UI');
   await page.getByPlaceholder('Public ID').fill('registrationui');
-  await page.getByPlaceholder('Email', { exact: true }).fill('registrationui@test.invalid');
+  await page.getByPlaceholder('Email', { exact: true }).fill('registrationui@gmail.com');
   await page.getByPlaceholder('Пароль', { exact: true }).fill('SyntheticRegister123');
   const registered = await (await submit('/api/users/register','Зарегистрироваться',200)).json();
   assert.equal(registered.password, undefined);

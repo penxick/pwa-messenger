@@ -39,7 +39,7 @@ class RegistrationBrowserHttpTest {
         Process child=null;
         try {
             doAnswer(call->{Files.writeString(code,call.getArgument(1,String.class));return null;})
-                .when(mail).sendVerificationCode(eq("registrationui@test.invalid"),anyString());
+                .when(mail).sendVerificationCode(eq("registrationui@gmail.com"),anyString());
             var builder=new ProcessBuilder("node","src/test/browser/registration.mjs");
             builder.environment().put("PENX_UI_URL","http://127.0.0.1:"+port);
             builder.environment().put("PENX_REGISTRATION_CODE_FILE",code.toString());
@@ -50,9 +50,9 @@ class RegistrationBrowserHttpTest {
             assertTrue(Files.readString(log).contains("REAL_REGISTRATION_OK"));
             var saved=users.findByPublicId("registrationui").orElseThrow();
             assertTrue(saved.isEmailVerified()); assertEquals("Registration UI",saved.getUsername());
-            assertEquals("registrationui@test.invalid",saved.getEmail());
+            assertEquals("registrationui@gmail.com",saved.getEmail());
             assertTrue(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().matches("SyntheticRegister123",saved.getPassword()));
-            verify(mail).sendVerificationCode(eq("registrationui@test.invalid"),anyString());
+            verify(mail).sendVerificationCode(eq("registrationui@gmail.com"),anyString());
         } finally {
             if(child!=null&&child.isAlive()){child.descendants().forEach(ProcessHandle::destroyForcibly);child.destroyForcibly();}
             Files.deleteIfExists(code);
