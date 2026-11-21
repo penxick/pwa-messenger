@@ -15,6 +15,8 @@ import { useSavedTheme } from '../api/theme';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { getChatInfo, sendMessage, uploadAttachment, markChatRead } from "../api/api";
+import { ActionDialog, ForwardRecipients, MessageRow, QuoteBar } from '../components/ChatMessageActions';
+import { deleteMessages, editMessage, forwardMessages, pinMessage } from '../api/messageActions';
 import { getCachedChats } from "../api/sessionCache";
 
 function getSavedThemeSettings() {
@@ -189,10 +191,24 @@ function StopIcon({ color = "#ffffff", size = 14 }) {
 
 const EMPTY_MESSAGES = [];
 
+function messagePreview(message) {
+  return message?.text?.trim() || message?.attachments?.[0]?.fileName || 'Вложение';
+}
+
+function messageCount(count) {
+  const ending = new Intl.PluralRules('ru').select(count);
+  return `${count} ${{ one: 'сообщение', few: 'сообщения', many: 'сообщений' }[ending] || 'сообщения'}`;
+}
+
 function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) {
   const { chatId: routeChatId } = useParams();
   const chatId = embeddedChatId ?? routeChatId;
+  return <ChatConversation key={chatId} chatId={chatId} embedded={embedded} isActive={isActive} />;
+}
+
+function ChatConversation({ chatId, embedded, isActive }) {
   const navigate = useNavigate();
+  const composerRef = useRef(null);
   const fileInputRef = useRef(null);
 
   const mediaRecorderRef = useRef(null);
@@ -234,6 +250,21 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
+  const [menuId, setMenuId] = useState(null);
+  const [selectedIds, setSelectedIds] = useState(null);
+  const [actionDialog, setActionDialog] = useState(null);
+  const [actionError, setActionError] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
+  const actionPending = useRef(false);
+  const [reply, setReply] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [jumpTarget, setJumpTarget] = useState(null);
+  const revision = history.data?.historyRevision;
+  const acknowledgedRevision = useRef(revision);
+  const initialized = history.data?.initialized;
+  const pinned = history.data?.pinnedMessage;
+  const menuMessage = messages.find(message => message.id === menuId);
+  const selecting = selectedIds !== null;
   const infoQuery = useQuery({ queryKey: accountKey(userId, "chat", chatId), enabled: isActive,
     queryFn: ({ signal }) => getChatInfo(chatId, { signal }), staleTime: 30000, initialData: () => {
     const listItem = getCachedChats(userId)?.find(item => String(item.chatId) === String(chatId));
@@ -353,31 +384,142 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
     finally { setLoadingOlder(false); }
   }
 
+  useEffect(() => {
+    if (!initialized || acknowledgedRevision.current === revision) return;
+    if (acknowledgedRevision.current == null && !history.denied) {
+      acknowledgedRevision.current = revision;
+      return;
+    }
+    const byId = new Map(messages.map(message => [message.id, message]));
+    const timer = setTimeout(() => {
+      acknowledgedRevision.current = revision;
+      setReply(current => current ? byId.get(current.id) || null : null);
+      setMenuId(current => byId.has(current) ? current : null);
+      setSelectedIds(current => current?.filter(id => byId.has(id)) ?? null);
+      setActionDialog(current => current?.ids.every(id => byId.has(id)) ? current : null);
+      if (editing && !byId.has(editing.id)) {
+        setText(editing.draft);
+        setEditing(null);
+      }
+    });
+    return () => clearTimeout(timer);
+  }, [initialized, revision, messages, editing, history.denied]);
+
+  function toggleSelected(id) {
+    setSelectedIds(ids => ids === null ? null : ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]);
+  }
+
+  function openActionsDialog(kind, ids) {
+    setMenuId(null);
+    setActionError('');
+    setActionDialog({ kind, ids: [...ids].sort((first, second) => first - second), both: false, recipient: null, requestId: createRequestId() });
+  }
+
+  async function runAction(action, onSuccess, reportError = setError) {
+    if (actionPending.current) return;
+    const lifetime = sessionSignal();
+    actionPending.current = true;
+    setActionBusy(true);
+    reportError('');
+    try {
+      await action();
+      if (lifetime.aborted) return;
+      onSuccess?.();
+      await history.refreshActions();
+    } catch (err) {
+      if (!lifetime.aborted) reportError(err.message || 'Не удалось выполнить действие');
+    } finally {
+      actionPending.current = false;
+      setActionBusy(false);
+    }
+  }
+
+  function submitActionDialog() {
+    const { kind, ids, both, recipient, requestId } = actionDialog;
+    void runAction(
+      () => kind === 'delete'
+        ? deleteMessages(chatId, ids, both)
+        : forwardMessages(chatId, recipient, ids, requestId),
+      () => {
+        setActionDialog(null);
+        setSelectedIds(null);
+        if (kind === 'delete') {
+          setReply(current => ids.includes(current?.id) ? null : current);
+          if (ids.includes(editing?.id)) cancelEdit();
+        } else {
+          void queryClient.invalidateQueries({ queryKey: accountKey(userId, 'history', recipient) });
+        }
+      }, setActionError);
+  }
+
+  function cancelEdit() {
+    if (editing) setText(editing.draft);
+    setEditing(null);
+  }
+
+  async function jumpToMessage(id) {
+    setError('');
+    try {
+      if (!messages.some(message => message.id === id) && !await history.openAround(id)) {
+        setError('Сообщение недоступно');
+        return;
+      }
+      setJumpTarget({ id });
+    } catch (err) {
+      setError(err.message || 'Сообщение недоступно');
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (!jumpTarget || !isActive) return;
+    const row = messagesBoxRef.current?.querySelector('[data-message-id="' + Number(jumpTarget.id) + '"]');
+    if (!row) return;
+    row.scrollIntoView({ block: 'center' });
+    const timer = setTimeout(() => setJumpTarget(null), 1600);
+    return () => clearTimeout(timer);
+  }, [jumpTarget, isActive, messages]);
+
+  async function copyMessage(textToCopy) {
+    setMenuId(null);
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+    } catch {
+      setError('Не удалось скопировать текст');
+    }
+  }
+
   async function handleSend() {
     const messageText = text.trim();
-    if (!messageText || sendingRef.current) return;
+    if (!messageText || sendingRef.current || actionPending.current) return;
+    if (editing) {
+      await runAction(() => editMessage(chatId, editing.id, messageText, editing.version), cancelEdit);
+      return;
+    }
     sendingRef.current = true;
     setError("");
     try {
       const scope = `${user.id}:${chatId}`;
-      if (pendingSendRef.current?.scope !== scope || pendingSendRef.current?.text !== messageText) {
-        pendingSendRef.current = { scope, text: messageText, id: createRequestId() };
+      if (pendingSendRef.current?.scope !== scope || pendingSendRef.current?.text !== messageText || pendingSendRef.current?.replyId !== reply?.id) {
+        pendingSendRef.current = { scope, text: messageText, replyId: reply?.id, id: createRequestId() };
       }
       const attempt = pendingSendRef.current;
+      const observedRevision = queryClient.getQueryData(accountKey(userId, 'history', chatId))?.historyRevision;
       const sent = await sendMessage({
         chatId: Number(chatId),
         senderId: user.id,
         text: messageText,
         clientRequestId: attempt.id,
+        replyToMessageId: attempt.replyId,
       });
       if (pendingSendRef.current === attempt) pendingSendRef.current = null;
       // Отображаем подтверждённое сервером сообщение, не ожидая занятого polling.
       if (sent?.id && String(sent.chatId) === String(chatId)) {
-        history.addSent(sent);
+        history.addSent(sent, observedRevision);
         shouldForceScrollRef.current = true;
         requestAnimationFrame(() => scrollToBottom("auto"));
       }
       setText(previous => previous.trim() === messageText ? "" : previous);
+      setReply(current => current?.id === attempt.replyId ? null : current);
       // Следующий обычный polling синхронизирует историю.
     } catch (err) {
       setError(err.message || "Не удалось отправить сообщение");
@@ -395,8 +537,10 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
       setError("");
       shouldForceScrollRef.current = true;
 
-      const sent = await uploadAttachment(Number(chatId), user.id, file);
-      history.addSent(sent);
+      const observedRevision = queryClient.getQueryData(accountKey(userId, 'history', chatId))?.historyRevision;
+      const sent = await uploadAttachment(Number(chatId), user.id, file, reply?.id);
+      history.addSent(sent, observedRevision);
+      setReply(current => current?.id === reply?.id ? null : current);
     } catch (err) {
       setError(err.message || "Не удалось отправить файл");
     } finally {
@@ -460,8 +604,10 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
           setUploading(true);
           shouldForceScrollRef.current = true;
 
-          const sent = await uploadAttachment(Number(chatId), user.id, file);
-          history.addSent(sent);
+          const observedRevision = queryClient.getQueryData(accountKey(userId, 'history', chatId))?.historyRevision;
+          const sent = await uploadAttachment(Number(chatId), user.id, file, reply?.id);
+          history.addSent(sent, observedRevision);
+          setReply(current => current?.id === reply?.id ? null : current);
         } catch (err) {
           setError(err.message || "Не удалось отправить голосовое сообщение");
         } finally {
@@ -529,6 +675,13 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
   return (
     <div
       style={{
+        '--penx-action-panel': palette.panelBg,
+        '--penx-action-surface': themeSettings.mode === 'custom' ? '#252039' : palette.headerBg,
+        '--penx-action-text': palette.text,
+        '--penx-action-accent': palette.accent,
+        '--penx-action-border': palette.border,
+        '--penx-action-input': palette.inputBg,
+        '--penx-action-danger': themeSettings.mode === 'white' ? '#b42335' : '#ff8995',
         height: embedded ? "100%" : "100dvh",
         minHeight: 0,
         background: palette.pageBg,
@@ -665,8 +818,11 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
           </button>
         </div>
 
+        {pinned && <QuoteBar label="Закреплённое сообщение" preview={messagePreview(pinned)}
+          onJump={() => jumpToMessage(pinned.id)} />}
         {error && (
           <div
+            role="alert"
             style={{
               padding: "10px 16px",
               color: "#ff5b5b",
@@ -730,13 +886,10 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
                 const isMine = String(message.sender?.id) === String(user.id);
 
                 return (
-                  <div
-                    key={message.id}
-                    style={{
-                      display: "flex",
-                      justifyContent: isMine ? "flex-end" : "flex-start",
-                    }}
-                  >
+                  <MessageRow key={message.id} id={message.id} mine={isMine}
+                    selecting={selecting} selected={selectedIds?.includes(message.id)}
+                    highlighted={jumpTarget?.id === message.id}
+                    onSelect={() => toggleSelected(message.id)} onMenu={() => setMenuId(message.id)}>
                     <div
                       style={{
                         maxWidth: "78%",
@@ -765,6 +918,12 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
                         </div>
                       )}
 
+                      {message.forwarded && <div className="penx-forwarded">Пересланное сообщение</div>}
+                      {message.reply && (message.reply.unavailable
+                        ? <div className="penx-reply-link">Сообщение недоступно</div>
+                        : <button type="button" className="penx-reply-link" onClick={() => jumpToMessage(message.reply.id)}>
+                          <strong>Ответ на сообщение</strong><span>{messagePreview(message.reply)}</span>
+                        </button>)}
                       {message.text ? (
                         <div
                           style={{
@@ -778,7 +937,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
                       ) : null}
 
                       {message.attachments?.length > 0 && (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        <div data-message-media style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                           {message.attachments.map((attachment) => (
                             <DeferredMedia key={`${attachment.id}-${history.data?.clearedThroughMessageId || 0}`} releaseOffscreen={attachment.attachmentType === "IMAGE"}><AttachmentView attachment={attachment} active={isActive} chatId={chatId} /></DeferredMedia>
                           ))}
@@ -793,7 +952,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
                           textAlign: "right",
                         }}
                       >
-                        {formatTime(message.createdAt)}
+                        {message.editedAt && 'изменено · '}{formatTime(message.createdAt)}
                         {isMine && (
                           <span
                             title={message.readByRecipient ? "Прочитано" : "Отправлено"}
@@ -802,13 +961,24 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
                         )}
                       </div>
                     </div>
-                  </div>
+                  </MessageRow>
                 );
               })
             )}
           </div>
         </div>
 
+        {selecting ? <div className="penx-selection-bar">
+          <button type="button" onClick={() => setSelectedIds(null)}>Отмена</button>
+          <span aria-live="polite">{messageCount(selectedIds.length)}</span>
+          <button type="button" disabled={!selectedIds.length} onClick={() => openActionsDialog('forward', selectedIds)}>Переслать</button>
+          <button type="button" disabled={!selectedIds.length} onClick={() => openActionsDialog('delete', selectedIds)}>Удалить</button>
+        </div> : <>
+        {initialized && !history.denied && (editing || reply) && <QuoteBar
+          label={editing ? 'Редактирование' : 'Ответ на сообщение'}
+          preview={messagePreview(editing || reply)}
+          onClose={actionBusy ? null : editing ? cancelEdit : () => setReply(null)}
+          closeLabel={editing ? 'Отменить редактирование' : 'Отменить ответ'} />}
         <div
           style={{
             padding: "10px max(8px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left))",
@@ -832,7 +1002,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
 
           <button
             onClick={() => fileInputRef.current?.click()}
-            disabled={uploading || isRecording}
+            disabled={uploading || isRecording || actionBusy || Boolean(editing)}
             style={{
               width: 44,
               height: 44,
@@ -851,6 +1021,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
           </button>
 
           <input
+            ref={composerRef}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -861,7 +1032,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
                 ? "Загрузка файла..."
                 : "Сообщение"
             }
-            disabled={uploading || isRecording}
+            disabled={uploading || isRecording || actionBusy}
             style={{
               flex: "1 1 0%",
               minWidth: 0,
@@ -880,7 +1051,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
 
           <button
             onClick={isRecording ? handleStopRecording : handleStartRecording}
-            disabled={uploading}
+            disabled={uploading || Boolean(editing)}
             style={{
               width: 42,
               height: 42,
@@ -902,7 +1073,7 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
 
           <button
             onClick={handleSend}
-            disabled={uploading || isRecording}
+            disabled={uploading || isRecording || actionBusy}
             style={{
               width: 44,
               height: 44,
@@ -916,14 +1087,63 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
               flexShrink: 0,
               opacity: uploading || isRecording ? 0.7 : 1,
             }}
-            title="Отправить"
+            title={editing ? 'Сохранить' : 'Отправить'}
           >
-            ➤
+            {editing ? '✓' : '➤'}
           </button>
         </div>
+        </>}
+        {isActive && !history.denied && menuMessage && (
+          <ActionDialog key="menu" title="Действия с сообщением" menu onClose={() => setMenuId(null)}>
+            <button type="button" onClick={() => {
+              cancelEdit();
+              setReply(menuMessage);
+              setMenuId(null);
+              requestAnimationFrame(() => composerRef.current?.focus());
+            }}>Ответить</button>
+            {String(menuMessage.sender?.id) === String(userId) && menuMessage.text && !menuMessage.attachments?.length &&
+              <button type="button" onClick={() => {
+                setEditing({ ...menuMessage, draft: editing?.draft ?? text });
+                setText(menuMessage.text);
+                setMenuId(null);
+                requestAnimationFrame(() => composerRef.current?.focus());
+              }}>Изменить</button>}
+            {menuMessage.text && <button type="button" onClick={() => copyMessage(menuMessage.text)}>Копировать текст</button>}
+            <button type="button" disabled={actionBusy} onClick={() => {
+              const id = pinned?.id === menuMessage.id ? null : menuMessage.id;
+              setMenuId(null);
+              void runAction(() => pinMessage(chatId, id));
+            }}>{pinned?.id === menuMessage.id ? 'Открепить' : 'Закрепить'}</button>
+            <button type="button" onClick={() => openActionsDialog('forward', [menuMessage.id])}>Переслать</button>
+            <button type="button" onClick={() => { setSelectedIds([menuMessage.id]); setMenuId(null); }}>Выбрать</button>
+            <button type="button" className="penx-action-danger"
+              onClick={() => openActionsDialog('delete', [menuMessage.id])}>Удалить</button>
+          </ActionDialog>
+        )}
+        {isActive && !history.denied && actionDialog && <ActionDialog key={actionDialog.kind}
+          title={actionDialog.kind === 'delete' ? 'Удалить ' + messageCount(actionDialog.ids.length) : 'Переслать сообщения'}
+          busy={actionBusy} onClose={() => setActionDialog(null)}>
+          {actionDialog.kind === 'delete' ? <>
+            <p>{actionDialog.ids.length === 1 ? 'Вы точно хотите удалить это сообщение?' : 'Вы точно хотите удалить выбранные сообщения?'}</p>
+            <label className="penx-delete-both">
+              <input type="checkbox" checked={actionDialog.both} disabled={actionBusy}
+                onChange={event => setActionDialog({ ...actionDialog, both: event.target.checked })} />
+              Также удалить для {otherUser?.username || 'собеседника'}
+            </label>
+          </> : <ForwardRecipients userId={userId} selected={actionDialog.recipient} disabled={actionBusy}
+            onSelect={recipient => setActionDialog({ ...actionDialog, recipient, requestId: createRequestId() })} />}
+          {actionError && <p role="alert" className="penx-action-danger">{actionError}</p>}
+          <div className="penx-action-footer">
+            <button type="button" disabled={actionBusy} onClick={() => setActionDialog(null)}>Отмена</button>
+            <button type="button" className={actionDialog.kind === 'delete' ? 'penx-action-danger' : undefined}
+              disabled={actionBusy || (actionDialog.kind === 'forward' && !actionDialog.recipient)} onClick={submitActionDialog}>
+              {actionDialog.kind === 'delete' ? 'Удалить' : 'Переслать'}
+            </button>
+          </div>
+        </ActionDialog>}
       </div>
       {desktop && infoOpen && otherUser?.id && !history.denied && (
-        <ContactInfoPanel active={isActive} clearedThrough={history.data?.clearedThroughMessageId || 0}
+        <ContactInfoPanel active={isActive} historyRevision={history.data?.historyRevision} clearedThrough={history.data?.clearedThroughMessageId || 0}
           key={`${chatId}-${otherUser.id}-${history.data?.clearedThroughMessageId || 0}`}
           chatId={chatId}
           user={otherUser}
