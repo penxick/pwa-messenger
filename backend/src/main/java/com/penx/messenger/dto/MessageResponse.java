@@ -96,6 +96,7 @@ public class MessageResponse {
     private LocalDateTime editedAt;
     private Quote reply;
     private boolean forwarded;
+    private String forwardedAuthorName;
 
     public long getVersion() { return version; }
     public void setVersion(long value) { version = value; }
@@ -105,4 +106,6 @@ public class MessageResponse {
     public void setReply(Quote value) { reply = value; }
     public boolean isForwarded() { return forwarded; }
     public void setForwarded(boolean value) { forwarded = value; }
+    public String getForwardedAuthorName() { return forwardedAuthorName; }
+    public void setForwardedAuthorName(String value) { forwardedAuthorName = value; }
 }

@@ -112,6 +112,7 @@ public class Message {
     private LocalDateTime deletedAt;
     private Long editVersion;
     private Boolean forwarded;
+    private String forwardedAuthorName;
     @Column(length = 64)
     private String originalRequestHash;
 
@@ -127,4 +128,6 @@ public class Message {
     public void setForwarded() { forwarded = true; }
     public String getOriginalRequestHash() { return originalRequestHash; }
     public void setOriginalRequestHash(String value) { originalRequestHash = value; }
+    public String getForwardedAuthorName() { return forwardedAuthorName; }
+    public void setForwardedAuthorName(String value) { forwardedAuthorName = value; }
 }

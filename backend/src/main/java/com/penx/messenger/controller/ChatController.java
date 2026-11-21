@@ -156,7 +156,7 @@ public class ChatController {
     public record DeleteMessagesRequest(List<Long> ids, boolean forEveryone) {}
     public record PinMessageRequest(Long messageId) {}
     public record PinMessageResponse(MessageResponse.Quote pinnedMessage) {}
-    public record ForwardMessagesRequest(Long destinationChatId, List<Long> ids, String clientRequestId) {}
+    public record ForwardMessagesRequest(Long destinationChatId, List<Long> ids, String clientRequestId, boolean hideAuthor) {}
 
     @PatchMapping("/{chatId}/messages/{id}")
     public MessageResponse editMessage(@PathVariable long chatId, @PathVariable long id,
@@ -185,7 +185,7 @@ public class ChatController {
             throw new com.penx.messenger.exception.BadRequestException("Укажите чат назначения");
         }
         long actor = currentUser.id();
-        var outcome = chatService.forwardMessages(chatId, request.destinationChatId(), actor, request.ids(), request.clientRequestId());
+        var outcome = chatService.forwardMessages(chatId, request.destinationChatId(), actor, request.ids(), request.clientRequestId(), request.hideAuthor());
         if (outcome.created() && !outcome.messages().isEmpty()) {
             var first = outcome.messages().getFirst();
             notifySafely(request.destinationChatId(), actor, first.getSender().getUsername(),

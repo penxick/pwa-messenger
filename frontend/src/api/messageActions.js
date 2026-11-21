@@ -12,8 +12,8 @@ export const deleteMessages = (chatId, ids, forEveryone) =>
 export const pinMessage = (chatId, messageId) =>
   request(`${chatPath(chatId)}/pinned-message`, body('PUT', { messageId }));
 
-export const forwardMessages = (chatId, destinationChatId, ids, clientRequestId) =>
-  request(`${chatPath(chatId)}/messages/forward`, body('POST', { destinationChatId, ids, clientRequestId }));
+export const forwardMessages = (chatId, destinationChatId, ids, clientRequestId, hideAuthor) =>
+  request(`${chatPath(chatId)}/messages/forward`, body('POST', { destinationChatId, ids, clientRequestId, hideAuthor }));
 
 export const aroundMessage = (chatId, messageId, options) =>
   request(`${chatPath(chatId)}/messages/around?messageId=${encodeURIComponent(messageId)}`, options);

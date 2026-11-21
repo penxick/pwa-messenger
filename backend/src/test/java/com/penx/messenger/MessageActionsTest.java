@@ -101,6 +101,33 @@ class MessageActionsTest {
             .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
     }
 
+    @Test void forwardedAttributionSurvivesReforwardWithoutRevealingHiddenAuthor() {
+        long a = user(), b = user(), c = user(), d = user();
+        long source = open(a, b), destination = open(a, c), next = open(c, d);
+        var original = chats.sendMessage(new SendMessageRequest(source, b, "forwarded text"));
+        var ids = List.of(original.getId());
+        String visibleKey = UUID.randomUUID().toString();
+        String hiddenKey = UUID.randomUUID().toString();
+        var visible = chats.forwardMessages(source, destination, a, ids, visibleKey).messages().getFirst();
+        var hidden = chats.forwardMessages(source, destination, a, ids, hiddenKey, true).messages().getFirst();
+        assertEquals(original.getSender().getUsername(), visible.getForwardedAuthorName());
+        assertNull(hidden.getForwardedAuthorName());
+        assertEquals(visible.getId(),
+            chats.forwardMessages(source, destination, a, ids, visibleKey, false).messages().getFirst().getId());
+        assertEquals(hidden.getId(),
+            chats.forwardMessages(source, destination, a, ids, hiddenKey, true).messages().getFirst().getId());
+        assertThrows(MessageConflictException.class,
+            () -> chats.forwardMessages(source, destination, a, ids, hiddenKey, false));
+
+        var forwarded = chats.forwardMessages(destination, next, c, List.of(visible.getId(), hidden.getId()),
+            UUID.randomUUID().toString(), false).messages();
+        assertEquals(original.getSender().getUsername(), forwarded.getFirst().getForwardedAuthorName());
+        assertNull(forwarded.getLast().getForwardedAuthorName());
+        var history = chats.getChatMessages(next, d);
+        assertEquals(original.getSender().getUsername(), history.getFirst().getForwardedAuthorName());
+        assertNull(history.getLast().getForwardedAuthorName());
+    }
+
     private long user() {
         String name = "ma_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         User user = new User();

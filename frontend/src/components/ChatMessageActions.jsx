@@ -113,7 +113,7 @@ export function ForwardRecipients({ userId, selected, onSelect, disabled }) {
         {chats.map(chat =>
           <label key={chat.chatId}>
             <input type="radio" name="penx-forward-recipient" checked={selected === chat.chatId}
-              onChange={() => onSelect(chat.chatId)} disabled={disabled} />
+              onChange={() => onSelect({ chatId: chat.chatId, name: names(chat) })} disabled={disabled} />
             {names(chat)}
           </label>
         )}

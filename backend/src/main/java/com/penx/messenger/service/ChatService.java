@@ -669,6 +669,7 @@ public class ChatService {
         response.setVersion(message.getEditVersion());
         response.setEditedAt(message.getEditedAt());
         response.setForwarded(message.isForwarded());
+        response.setForwardedAuthorName(message.getForwardedAuthorName());
         response.setReadByRecipient(members.stream()
                 .filter(m -> requireUserId(m.getUser()) != requireUserId(message.getSender()))
                 .anyMatch(m -> m.getLastReadMessageId() != null && m.getLastReadMessageId() >= message.getId()));
@@ -1013,6 +1014,7 @@ public class ChatService {
             preserveSendHash(message);
             message.setText(null);
             message.setReplyToMessageId(null);
+            message.setForwardedAuthorName(null);
             message.setDeletedAt(now);
         });
         members.forEach(ChatMember::incrementHistoryRevision);
@@ -1053,12 +1055,20 @@ public class ChatService {
     @Transactional
     public ForwardOutcome forwardMessages(long sourceId, long destinationId, long userId,
             List<Long> requestedIds, String requestId) {
+        return forwardMessages(sourceId, destinationId, userId, requestedIds, requestId, false);
+    }
+
+    @Transactional
+    public ForwardOutcome forwardMessages(long sourceId, long destinationId, long userId,
+            List<Long> requestedIds, String requestId, boolean hideAuthor) {
         List<Long> ids = actionIds(requestedIds);
         if (requestId == null || !requestId.matches("(?i)[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) {
             throw new BadRequestException("Некорректный clientRequestId");
         }
         String key = requestId.toLowerCase(Locale.ROOT);
-        String requestHash = hash(sourceId + "|" + destinationId + "|" + ids);
+        String requestIdentity = sourceId + "|" + destinationId + "|" + ids;
+        // Preserve request identities recorded before the attribution option was introduced.
+        String requestHash = hash(hideAuthor ? requestIdentity + "|hideAuthor" : requestIdentity);
         User sender = entityManager.find(User.class, userId, LockModeType.PESSIMISTIC_WRITE);
         if (sender == null) throw new AccessDeniedException("Нет доступа к чату");
 
@@ -1106,6 +1116,11 @@ public class ChatService {
             copy.setType(original.getType());
             copy.setText(original.getText());
             copy.setForwarded();
+            if (!hideAuthor) {
+                // An unattributed forward stays unattributed when forwarded again.
+                copy.setForwardedAuthorName(original.isForwarded()
+                    ? original.getForwardedAuthorName() : original.getSender().getUsername());
+            }
             copies.add(messageRepository.save(copy));
             for (Attachment file : filesByMessage.getOrDefault(id, List.of())) {
                 copyForwardedAttachment(file, copy, staged);

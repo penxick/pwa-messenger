@@ -253,6 +253,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
   const [menuId, setMenuId] = useState(null);
   const [selectedIds, setSelectedIds] = useState(null);
   const [actionDialog, setActionDialog] = useState(null);
+  const [forwardDraft, setForwardDraft] = useState(null);
+  const [forwardMenu, setForwardMenu] = useState(false);
   const [actionError, setActionError] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const actionPending = useRef(false);
@@ -265,6 +267,13 @@ function ChatConversation({ chatId, embedded, isActive }) {
   const pinned = history.data?.pinnedMessage;
   const menuMessage = messages.find(message => message.id === menuId);
   const selecting = selectedIds !== null;
+  const forwardPreview = forwardDraft && <>
+    <strong>Переслать · {forwardDraft.recipient.name}</strong>
+    {messages.filter(message => forwardDraft.ids.includes(message.id)).map(message => {
+      const author = message.forwarded ? message.forwardedAuthorName : message.sender?.username;
+      return <span key={message.id}>{!forwardDraft.hideAuthor && author && <strong>{author} · </strong>}{messagePreview(message)}</span>;
+    })}
+  </>;
   const infoQuery = useQuery({ queryKey: accountKey(userId, "chat", chatId), enabled: isActive,
     queryFn: ({ signal }) => getChatInfo(chatId, { signal }), staleTime: 30000, initialData: () => {
     const listItem = getCachedChats(userId)?.find(item => String(item.chatId) === String(chatId));
@@ -397,6 +406,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
       setMenuId(current => byId.has(current) ? current : null);
       setSelectedIds(current => current?.filter(id => byId.has(id)) ?? null);
       setActionDialog(current => current?.ids.every(id => byId.has(id)) ? current : null);
+      setForwardDraft(current => current?.ids.every(id => byId.has(id)) ? current : null);
+      setForwardMenu(false);
       if (editing && !byId.has(editing.id)) {
         setText(editing.draft);
         setEditing(null);
@@ -409,10 +420,10 @@ function ChatConversation({ chatId, embedded, isActive }) {
     setSelectedIds(ids => ids === null ? null : ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]);
   }
 
-  function openActionsDialog(kind, ids) {
+  function openActionsDialog(kind, ids, existingForward = null) {
     setMenuId(null);
     setActionError('');
-    setActionDialog({ kind, ids: [...ids].sort((first, second) => first - second), both: false, recipient: null, requestId: createRequestId() });
+    setActionDialog({ kind, ids: [...ids].sort((first, second) => first - second), both: false, recipient: existingForward?.recipient ?? null, hideAuthor: existingForward?.hideAuthor ?? false });
   }
 
   async function runAction(action, onSuccess, reportError = setError) {
@@ -435,20 +446,22 @@ function ChatConversation({ chatId, embedded, isActive }) {
   }
 
   function submitActionDialog() {
-    const { kind, ids, both, recipient, requestId } = actionDialog;
+    const { kind, ids, both, recipient } = actionDialog;
+    if (kind === 'forward') {
+      setForwardDraft({
+        ids, recipient, hideAuthor: actionDialog.hideAuthor, requestId: createRequestId(),
+      });
+      setActionDialog(null);
+      setSelectedIds(null);
+      return;
+    }
     void runAction(
-      () => kind === 'delete'
-        ? deleteMessages(chatId, ids, both)
-        : forwardMessages(chatId, recipient, ids, requestId),
+      () => deleteMessages(chatId, ids, both),
       () => {
         setActionDialog(null);
         setSelectedIds(null);
-        if (kind === 'delete') {
-          setReply(current => ids.includes(current?.id) ? null : current);
-          if (ids.includes(editing?.id)) cancelEdit();
-        } else {
-          void queryClient.invalidateQueries({ queryKey: accountKey(userId, 'history', recipient) });
-        }
+        setReply(current => ids.includes(current?.id) ? null : current);
+        if (ids.includes(editing?.id)) cancelEdit();
       }, setActionError);
   }
 
@@ -489,6 +502,17 @@ function ChatConversation({ chatId, embedded, isActive }) {
   }
 
   async function handleSend() {
+    if (forwardDraft) {
+      const { ids, recipient, requestId, hideAuthor } = forwardDraft;
+      await runAction(
+        () => forwardMessages(chatId, recipient.chatId, ids, requestId, hideAuthor),
+        () => {
+          setForwardDraft(null);
+          void queryClient.invalidateQueries({ queryKey: accountKey(userId, 'history', recipient.chatId) });
+        },
+      );
+      return;
+    }
     const messageText = text.trim();
     if (!messageText || sendingRef.current || actionPending.current) return;
     if (editing) {
@@ -918,7 +942,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
                         </div>
                       )}
 
-                      {message.forwarded && <div className="penx-forwarded">Пересланное сообщение</div>}
+                      {message.forwarded && <div className="penx-forwarded">{message.forwardedAuthorName
+                        ? 'Переслано от ' + message.forwardedAuthorName : 'Пересланное сообщение'}</div>}
                       {message.reply && (message.reply.unavailable
                         ? <div className="penx-reply-link">Сообщение недоступно</div>
                         : <button type="button" className="penx-reply-link" onClick={() => jumpToMessage(message.reply.id)}>
@@ -974,7 +999,16 @@ function ChatConversation({ chatId, embedded, isActive }) {
           <button type="button" disabled={!selectedIds.length} onClick={() => openActionsDialog('forward', selectedIds)}>Переслать</button>
           <button type="button" disabled={!selectedIds.length} onClick={() => openActionsDialog('delete', selectedIds)}>Удалить</button>
         </div> : <>
-        {initialized && !history.denied && (editing || reply) && <QuoteBar
+        {initialized && !history.denied && forwardDraft && <div className="penx-forward-preview">
+          <button type="button" className="penx-forward-preview-body" aria-label="Настройки пересылки" disabled={actionBusy}
+            onClick={() => setForwardMenu(true)} onContextMenu={event => {
+              event.preventDefault();
+              if (!actionBusy) setForwardMenu(true);
+            }}>
+            {forwardPreview}
+          </button>
+        </div>}
+        {initialized && !history.denied && !forwardDraft && (editing || reply) && <QuoteBar
           label={editing ? 'Редактирование' : 'Ответ на сообщение'}
           preview={messagePreview(editing || reply)}
           onClose={actionBusy ? null : editing ? cancelEdit : () => setReply(null)}
@@ -1087,7 +1121,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
               flexShrink: 0,
               opacity: uploading || isRecording ? 0.7 : 1,
             }}
-            title={editing ? 'Сохранить' : 'Отправить'}
+            aria-label={forwardDraft ? 'Отправить пересылку' : editing ? 'Сохранить' : 'Отправить'}
+            title={forwardDraft ? 'Отправить пересылку' : editing ? 'Сохранить' : 'Отправить'}
           >
             {editing ? '✓' : '➤'}
           </button>
@@ -1097,12 +1132,14 @@ function ChatConversation({ chatId, embedded, isActive }) {
           <ActionDialog key="menu" title="Действия с сообщением" menu onClose={() => setMenuId(null)}>
             <button type="button" onClick={() => {
               cancelEdit();
+              setForwardDraft(null);
               setReply(menuMessage);
               setMenuId(null);
               requestAnimationFrame(() => composerRef.current?.focus());
             }}>Ответить</button>
             {String(menuMessage.sender?.id) === String(userId) && menuMessage.text && !menuMessage.attachments?.length &&
               <button type="button" onClick={() => {
+                setForwardDraft(null);
                 setEditing({ ...menuMessage, draft: editing?.draft ?? text });
                 setText(menuMessage.text);
                 setMenuId(null);
@@ -1120,6 +1157,22 @@ function ChatConversation({ chatId, embedded, isActive }) {
               onClick={() => openActionsDialog('delete', [menuMessage.id])}>Удалить</button>
           </ActionDialog>
         )}
+        {isActive && !history.denied && forwardDraft && forwardMenu && <ActionDialog key="forward-options"
+          title="Настройки пересылки" menu onClose={() => setForwardMenu(false)}>
+          <div className="penx-forward-preview-body" aria-live="polite">{forwardPreview}</div>
+          <button type="button" onClick={() => {
+            setForwardDraft(current => ({ ...current, hideAuthor: !current.hideAuthor, requestId: createRequestId() }));
+          }}>{forwardDraft.hideAuthor ? 'Показать имя отправителя' : 'Скрыть имя отправителя'}</button>
+          <button type="button" onClick={() => {
+            openActionsDialog('forward', forwardDraft.ids, forwardDraft);
+            setForwardMenu(false);
+          }}>Изменить получателя</button>
+          <button type="button" onClick={() => setForwardMenu(false)}>Применить изменения</button>
+          <button type="button" className="penx-action-danger" onClick={() => {
+            setForwardDraft(null);
+            setForwardMenu(false);
+          }}>Не пересылать</button>
+        </ActionDialog>}
         {isActive && !history.denied && actionDialog && <ActionDialog key={actionDialog.kind}
           title={actionDialog.kind === 'delete' ? 'Удалить ' + messageCount(actionDialog.ids.length) : 'Переслать сообщения'}
           busy={actionBusy} onClose={() => setActionDialog(null)}>
@@ -1130,14 +1183,14 @@ function ChatConversation({ chatId, embedded, isActive }) {
                 onChange={event => setActionDialog({ ...actionDialog, both: event.target.checked })} />
               Также удалить для {otherUser?.username || 'собеседника'}
             </label>
-          </> : <ForwardRecipients userId={userId} selected={actionDialog.recipient} disabled={actionBusy}
-            onSelect={recipient => setActionDialog({ ...actionDialog, recipient, requestId: createRequestId() })} />}
+          </> : <ForwardRecipients userId={userId} selected={actionDialog.recipient?.chatId} disabled={actionBusy}
+            onSelect={recipient => setActionDialog({ ...actionDialog, recipient })} />}
           {actionError && <p role="alert" className="penx-action-danger">{actionError}</p>}
           <div className="penx-action-footer">
             <button type="button" disabled={actionBusy} onClick={() => setActionDialog(null)}>Отмена</button>
             <button type="button" className={actionDialog.kind === 'delete' ? 'penx-action-danger' : undefined}
               disabled={actionBusy || (actionDialog.kind === 'forward' && !actionDialog.recipient)} onClick={submitActionDialog}>
-              {actionDialog.kind === 'delete' ? 'Удалить' : 'Переслать'}
+              {actionDialog.kind === 'delete' ? 'Удалить' : 'Продолжить'}
             </button>
           </div>
         </ActionDialog>}
