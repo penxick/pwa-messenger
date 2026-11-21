@@ -20,12 +20,16 @@ import org.slf4j.LoggerFactory;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 @Service
 public class PushNotificationService {
     private static final Logger log = LoggerFactory.getLogger(PushNotificationService.class);
+    private static final Set<String> SAFE_APPLE_REASONS = Set.of("BadAuthorizationHeader", "BadJwtToken",
+        "BadVapidPublicKey", "VapidPkHashMismatch", "BadWebPushRequest", "BadTtl", "BadPath",
+        "PayloadTooLarge", "TooManyRequests", "DeviceTokenNotForTopic", "Unregistered");
     private final PushSubscriptionRepository subscriptions;
     private final ChatMemberRepository members;
     private final ObjectMapper mapper;
@@ -128,15 +132,20 @@ public class PushNotificationService {
                             log.info("Push stage 4/5: encrypted request created, user={}", recipient);
                             post.setConfig(timeoutConfig);
                             int status;
+                            String provider = pushProvider(post.getURI().getHost());
                             try (CloseableHttpClient client = HttpClients.custom()
                                         .setDnsResolver(PushDestination::resolve)
                                         .disableRedirectHandling()
                                         .build();
                                  org.apache.http.client.methods.CloseableHttpResponse response = client.execute(post)) {
                                 status = response.getStatusLine().getStatusCode();
+                                if (status >= 400 && "apple".equals(provider) && response.getEntity() != null) {
+                                    String reason = readAppleReason(response.getEntity());
+                                    log.warn("Apple Push rejected: status={}, reason={}", status, reason);
+                                }
                                 log.info("Push stage 5/5: HTTP response received, user={}", recipient);
                             }
-                            log.info("Push gateway result: user={}, status={}", recipient, status);
+                            log.info("Push gateway result: user={}, provider={}, status={}", recipient, provider, status);
                             if (status == 404 || status == 410) {
                                 subscriptions.deleteById(sub.id);
                                 log.warn("Removed expired push subscription for user {}", recipient);
@@ -154,6 +163,25 @@ public class PushNotificationService {
         }).whenComplete((result, failure) -> {
             if (failure != null) log.error("Push asynchronous worker failed: errorType={}", failure.getClass().getSimpleName());
         });
+    }
+
+    private static String pushProvider(String host) {
+        String normalized = host.toLowerCase(java.util.Locale.ROOT).replaceFirst("\\.$", "");
+        if (normalized.endsWith(".push.apple.com")) return "apple";
+        if (normalized.equals("fcm.googleapis.com")) return "fcm";
+        return "other";
+    }
+
+    private String readAppleReason(org.apache.http.HttpEntity entity) {
+        try (var body = entity.getContent()) {
+            var bytes = body.readNBytes(1025);
+            if (bytes.length > 1024) return "Other";
+            var json = mapper.readTree(bytes);
+            String reason = json == null ? "" : json.path("reason").asText();
+            return SAFE_APPLE_REASONS.contains(reason) ? reason : "Other";
+        } catch (java.io.IOException ignored) {
+            return "Unavailable";
+        }
     }
 
 }

@@ -5,15 +5,16 @@ self.addEventListener('push', event => {
   const target = data.url && /^\/chats\/\d+$/.test(data.url) ? data.url : '/chats';
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    // Don't notify if this conversation is currently in foreground.
-    if (windows.some(c => c.visibilityState === 'visible' && new URL(c.url).pathname === target)) return;
+    // Web Push requires a user-visible notification for each delivered event.
+    const foreground = windows.some(c => c.visibilityState === 'visible' && new URL(c.url).pathname === target);
     await self.registration.showNotification(title, {
       body: data.body || 'Новое сообщение',
       icon: '/favicon.svg',
       badge: '/favicon.svg',
       tag: 'penx-chat-' + (data.chatId || ''),
       data: { url: target },
-      renotify: true
+      silent: foreground,
+      renotify: !foreground
     });
   })());
 });

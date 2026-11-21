@@ -226,6 +226,11 @@ export async function uploadAttachment(
     }
   );
 
+  if (uploadSession.aborted) throw new DOMException('Session changed', 'AbortError');
+  if (response.status === 413) {
+    throw new Error(`Вложение превышает допустимый размер. Выберите файл меньшего размера (до ${limitMb} МБ для этого типа).`);
+  }
+
   const contentType =
     response.headers.get("content-type") || "";
 

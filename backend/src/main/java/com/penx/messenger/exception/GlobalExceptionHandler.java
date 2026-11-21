@@ -61,6 +61,11 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST, "Некорректное тело запроса");
     }
 
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleUploadTooLarge() {
+        return buildResponse(HttpStatus.PAYLOAD_TOO_LARGE, "Вложение превышает допустимый размер");
+    }
+
     @ExceptionHandler({org.springframework.web.HttpRequestMethodNotSupportedException.class,
             org.springframework.web.HttpMediaTypeNotSupportedException.class,
             org.springframework.web.servlet.resource.NoResourceFoundException.class})

@@ -945,6 +945,7 @@ function AttachmentView({ attachment, active, chatId }) {
 
 function OriginalAttachmentView({ attachment, active, chatId }) {
   const [requested, setRequested] = useState(false);
+  const [failedImage, setFailedImage] = useState(null);
   const preview = canAutoLoadAttachment(attachment);
   const { url: blobUrl, error: loadError } = useProtectedFile(attachment?.url, active && (preview || requested), chatId);
   if (!preview && !requested) return <button type="button" onClick={() => setRequested(true)} style={{ padding: '10px 12px', border: 0, borderRadius: 12, background: 'rgba(0,0,0,0.08)', color: 'inherit', cursor: 'pointer' }}>📄 Загрузить {attachment?.fileName || 'файл'}</button>;
@@ -954,10 +955,14 @@ function OriginalAttachmentView({ attachment, active, chatId }) {
   if (!attachment) return null;
 
   if (attachment.attachmentType === "IMAGE") {
+    if (failedImage === blobUrl) return (
+      <span>Предпросмотр недоступен. <a href={blobUrl} download={attachment.fileName}>Скачать оригинал</a></span>
+    );
     return (
       <ProtectedImage
         src={blobUrl}
         alt={attachment.fileName}
+        onError={() => setFailedImage(blobUrl)}
         style={{
           width: "100%",
           maxWidth: 240,

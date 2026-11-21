@@ -17,13 +17,15 @@ async function push(h, data) {
   h.handlers.push({ data: { json: () => data }, waitUntil: promise => { done = promise; } });
   await done;
 }
-test('push suppresses only the visible target conversation', async () => {
+test('push shows a quiet notification for the visible target conversation', async () => {
   const visible = harness([{ url: 'https://fixture.invalid/chats/7', visibilityState: 'visible' }]);
   await push(visible, { url: '/chats/7' });
-  assert.equal(visible.notifications.length, 0);
+  assert.equal(visible.notifications.length, 1);
+  assert.equal(visible.notifications[0].silent, true);
   const hidden = harness([{ url: 'https://fixture.invalid/chats/7', visibilityState: 'hidden' }]);
   await push(hidden, { url: '/chats/7' });
   assert.equal(hidden.notifications.length, 1);
+  assert.equal(hidden.notifications[0].silent, false);
   const other = harness([{ url: 'https://fixture.invalid/chats/8', visibilityState: 'visible' }]);
   await push(other, { url: '/chats/7' });
   assert.equal(other.notifications.length, 1);
