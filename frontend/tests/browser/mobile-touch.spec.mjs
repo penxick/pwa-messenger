@@ -1,0 +1,126 @@
+import { devices, expect, test } from '@playwright/test';
+
+test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } });
+
+const owner = { id: 1, username: 'Mobile Owner', publicId: 'mobile_owner' };
+const peer = { id: 2, username: 'Mobile Peer', publicId: 'mobile_peer' };
+const chat = { chatId: 7, otherUser: peer, unreadCount: 0 };
+const textMessage = { id: 10, chatId: 7, sender: peer, text: 'Mobile synthetic message', attachments: [] };
+
+for (const deviceName of ['iPhone 13', 'Pixel 7']) {
+  test.describe(deviceName, () => {
+    const { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor } = devices[deviceName];
+    test.use({ viewport, userAgent, isMobile, hasTouch, deviceScaleFactor });
+
+    test('touch navigation, long-press actions, profile materials, media drafts and keyboard-safe composer', async ({ page, context, baseURL }) => {
+      await page.addInitScript(user => {
+        localStorage.setItem('user', JSON.stringify(user));
+        localStorage.setItem('authToken', 'synthetic-mobile-session');
+      }, owner);
+
+      const uploads = [];
+      await page.route('**/api/**', async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (!url.pathname.startsWith('/api/')) return route.continue();
+        let data = {};
+        if (url.pathname === '/api/chats/7/attachments') {
+          uploads.push(request.postDataBuffer());
+          data = { id: 30 + uploads.length, chatId: 7, sender: owner, text: null, attachments: [] };
+        }
+        if (url.pathname === '/api/chats/user/1') data = [chat];
+        if (url.pathname === '/api/chats/7') data = chat;
+        if (url.pathname === '/api/chats/7/messages/page') {
+          const category = url.searchParams.get('category');
+          const material = (attachmentType, fileName) => ({
+            ...textMessage,
+            id: ({ media: 11, files: 12, audio: 13 }[category] || 14),
+            text: category === 'links' ? 'https://media.example.test/reference' : '',
+            attachments: attachmentType ? [{ id: 20, fileName, attachmentType, contentType: 'application/octet-stream', url: '/api/chats/files/synthetic.enc' }] : [],
+          });
+          const items = category === 'media' ? [material('IMAGE', 'photo.jpg'), material('VIDEO', 'clip.mp4')]
+            : category === 'files' ? [material('FILE', 'document.pdf')]
+              : category === 'audio' ? [material('AUDIO', 'voice.webm')]
+                : category === 'links' ? [material()]
+                  : [textMessage];
+          data = { items, hasMore: false, historyRevision: 1, nextBefore: 10, clearedThroughMessageId: 0, recipientReadThrough: 0 };
+        }
+        if (url.pathname === '/api/users/2/public-profile') data = peer;
+        if (url.pathname === '/api/users/1/profile') data = owner;
+        if (url.pathname === '/api/presence/batch') data = { 2: true };
+        await route.fulfill({ json: data });
+      });
+
+      await page.goto('/chats');
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+      expect(await page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
+      const navigation = page.getByRole('navigation', { name: 'Основные разделы' });
+      await expect(navigation.getByRole('button', { name: 'Чаты' })).toBeVisible();
+      const peerChat = page.getByRole('link', { name: /Mobile Peer/ });
+      await peerChat.tap();
+      await expect(page).toHaveURL(/\/chats\/7$/);
+      await expect(page.getByText('Mobile synthetic message', { exact: true })).toBeVisible();
+
+      const row = page.locator('[data-message-id="10"]');
+      await row.dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 90, clientY: 180 });
+      await page.waitForTimeout(520);
+      await row.dispatchEvent('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 90, clientY: 180 });
+      const menu = page.getByRole('dialog', { name: 'Действия с сообщением', exact: true });
+      await expect(menu).toBeVisible();
+      await expect(menu.getByRole('button', { name: 'Ответить' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeHidden();
+
+      await page.getByRole('button', { name: /Mobile Peer/ }).tap();
+      await expect(page.getByRole('button', { name: 'Закрыть информацию' })).toBeVisible();
+      for (const label of ['Медиа', 'Файлы', 'Ссылки', 'Голос']) {
+        const tab = page.getByRole('button', { name: label, exact: true });
+        await expect(tab).toBeVisible();
+        await tab.tap();
+        await expect(tab).toHaveAttribute('aria-pressed', 'true');
+      }
+      await page.getByRole('button', { name: 'Медиа', exact: true }).tap();
+      await expect(page.getByText('Загрузить photo.jpg', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Файлы', exact: true }).tap();
+      await expect(page.getByText('Загрузить document.pdf', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Ссылки', exact: true }).tap();
+      await expect(page.getByRole('link', { name: 'https://media.example.test/reference' })).toBeVisible();
+      await page.getByRole('button', { name: 'Голос', exact: true }).tap();
+      await expect(page.getByText('Загрузить voice.webm', { exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+      await page.getByRole('button', { name: 'Закрыть информацию' }).tap();
+      const composer = page.getByRole('textbox', { name: 'Сообщение' });
+      await context.grantPermissions(['microphone', 'camera'], { origin: new URL(baseURL).origin });
+      await page.getByRole('button', { name: 'Записать голосовое', exact: true }).tap();
+      await expect(page.getByRole('button', { name: 'Остановить запись', exact: true })).toBeVisible();
+      await page.waitForTimeout(1200);
+      await page.getByRole('button', { name: 'Остановить запись', exact: true }).tap();
+      await expect(page.getByRole('button', { name: 'Отправить запись', exact: true })).toBeVisible();
+      expect(uploads).toHaveLength(0);
+      await page.getByRole('button', { name: 'Отправить запись', exact: true }).tap();
+      await expect.poll(() => uploads.length).toBe(1);
+      expect(uploads[0].toString('latin1')).toContain('filename="voice-message.webm"');
+
+      await page.getByRole('button', { name: 'Записать видеокружок', exact: true }).tap();
+      const liveVideo = page.locator('.penx-recording video');
+      await expect.poll(() => liveVideo.evaluate(video => video.readyState)).toBeGreaterThanOrEqual(2);
+      await page.waitForTimeout(1200);
+      await page.getByRole('button', { name: 'Остановить запись', exact: true }).tap();
+      await expect(page.locator('.penx-recording-draft video')).toBeVisible();
+      expect(uploads).toHaveLength(1);
+      await page.getByRole('button', { name: 'Отправить запись', exact: true }).tap();
+      await expect.poll(() => uploads.length).toBe(2);
+      expect(uploads[1].toString('latin1')).toContain('filename="round-video.webm"');
+
+      await composer.tap();
+      await page.evaluate(() => {
+        Object.defineProperty(window.visualViewport, 'height', { value: 480, configurable: true });
+        window.visualViewport.dispatchEvent(new Event('resize'));
+      });
+      const bounds = await composer.boundingBox();
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual(480);
+      expect(Number.parseFloat(await composer.evaluate(el => getComputedStyle(el).paddingBottom))).toBeGreaterThan(0);
+    });
+  });
+}
