@@ -65,6 +65,29 @@ class AuthenticatedChatTest {
             .andExpect(status().isOk()).andExpect(jsonPath("items.length()").value(1))
             .andExpect(jsonPath("items[0].text").value("new conversation activity"));
     }
+    @Test void outsiderCannotReadChatHeaderOrChangeChatControls() throws Exception {
+        var owner = user("acl_control_owner");
+        var peer = user("acl_control_peer");
+        var outsider = user("acl_control_outsider");
+        long chatId = chats.openPrivateChat(new OpenPrivateChatRequest(owner.getId(), peer.getPublicId())).getId();
+        long messageId = chats.sendMessage(new SendMessageRequest(chatId, owner.getId(), "synthetic")).getId();
+        String path = "/api/chats/" + chatId;
+        String foreign = "Bearer " + tokens.create(outsider);
+        String member = "Bearer " + tokens.create(peer);
+        mvc.perform(get(path).header("Authorization", foreign)).andExpect(status().isForbidden());
+        mvc.perform(get(path + "/messages").header("Authorization", foreign)).andExpect(status().isForbidden());
+        mvc.perform(put(path + "/pin").header("Authorization", foreign)
+            .contentType("application/json").content("{\"pinned\":true}")).andExpect(status().isForbidden());
+        mvc.perform(put(path + "/mute").header("Authorization", foreign)
+            .contentType("application/json").content("{\"muted\":true}")).andExpect(status().isForbidden());
+        mvc.perform(delete(path).param("forEveryone", "true").header("Authorization", foreign))
+            .andExpect(status().isForbidden());
+        mvc.perform(get(path).header("Authorization", member)).andExpect(status().isOk())
+            .andExpect(jsonPath("pinned").value(false)).andExpect(jsonPath("notificationsMuted").value(false));
+        mvc.perform(get(path + "/messages").header("Authorization", member)).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].id").value(messageId));
+    }
+
     @Test void realBearerAuthenticationEnforcesChatMembership() throws Exception {
         var a = user("authowner"); var b = user("authpeer"); var outsider = user("authoutsider");
         long chat = chats.openPrivateChat(new OpenPrivateChatRequest(a.getId(), b.getPublicId())).getId();

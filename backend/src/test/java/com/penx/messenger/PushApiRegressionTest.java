@@ -51,6 +51,11 @@ class PushApiRegressionTest {
         subscribe(bearer, json.writeValueAsString(valid));
         var bodies = new java.util.ArrayList<String>();
         bodies.add("{}");
+        for (String invalidEndpoint : java.util.List.of("https://localhost/push",
+                "https://127.0.0.1/push", "https://push.test.invalid:8443/push",
+                "https://credential@push.test.invalid/push", "https://push.test.invalid/push#fragment")) {
+            bodies.add(json.writeValueAsString(java.util.Map.of("endpoint", invalidEndpoint, "keys", valid.get("keys"))));
+        }
         bodies.add("{\"keys\":{\"p256dh\":\"key\",\"auth\":\"auth\"}}");
         bodies.add(json.writeValueAsString(java.util.Map.of("endpoint", endpoint, "keys", java.util.Map.of("auth", "auth"))));
         bodies.add(json.writeValueAsString(java.util.Map.of("endpoint", endpoint, "keys", java.util.Map.of("p256dh", "key"))));

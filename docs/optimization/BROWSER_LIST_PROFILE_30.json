@@ -1,0 +1,354 @@
+{
+  "scope": "Desktop Chrome production builds with intercepted API and preseeded session. Cold /chats, same-context reload, and /users/2 navigation; DOM readiness plus double rAF; no live HTTP API or service worker.",
+  "baselineRef": "codex/optimization-baseline",
+  "browser": "157.0.8103.79",
+  "builds": {
+    "baseline": {
+      "entry": "/assets/index-CCyicj9_.js",
+      "sha256": "2eef6d7984694c60b15a78ece67ef8c0915f51af35643181b3ca55f466f02032",
+      "bytes": 321244
+    },
+    "current": {
+      "entry": "/assets/index-C5fKdjSk.js",
+      "sha256": "bbaee44e79dd728048b687686141651df430603552c80083ee3f4b641e225cb9",
+      "bytes": 373552
+    }
+  },
+  "count": 30,
+  "summary": {
+    "baseline": {
+      "coldListMs": {
+        "p50": 603.7000000001863,
+        "p95": 871.3999999999069
+      },
+      "warmListMs": {
+        "p50": 344.1999999997206,
+        "p95": 529.1000000000931
+      },
+      "profileMs": {
+        "p50": 473.10000000009313,
+        "p95": 589.2000000001863
+      }
+    },
+    "current": {
+      "coldListMs": {
+        "p50": 302.8000000002794,
+        "p95": 428
+      },
+      "warmListMs": {
+        "p50": 157.79999999981374,
+        "p95": 187.39999999990687
+      },
+      "profileMs": {
+        "p50": 158.20000000018626,
+        "p95": 203.70000000018626
+      }
+    }
+  },
+  "samples": {
+    "baseline": [
+      {
+        "coldListMs": 605.3999999999069,
+        "warmListMs": 193.10000000009313,
+        "profileMs": 500.10000000009313
+      },
+      {
+        "coldListMs": 598.1999999997206,
+        "warmListMs": 368.3000000002794,
+        "profileMs": 389.10000000009313
+      },
+      {
+        "coldListMs": 596.2000000001863,
+        "warmListMs": 216.60000000009313,
+        "profileMs": 527.1000000000931
+      },
+      {
+        "coldListMs": 600.5,
+        "warmListMs": 353.20000000018626,
+        "profileMs": 465.60000000009313
+      },
+      {
+        "coldListMs": 597.7000000001863,
+        "warmListMs": 179,
+        "profileMs": 356.10000000009313
+      },
+      {
+        "coldListMs": 471.20000000018626,
+        "warmListMs": 187,
+        "profileMs": 527.3999999999069
+      },
+      {
+        "coldListMs": 632.6999999997206,
+        "warmListMs": 202.5,
+        "profileMs": 589.2000000001863
+      },
+      {
+        "coldListMs": 505.3000000002794,
+        "warmListMs": 169.39999999990687,
+        "profileMs": 578.7000000001863
+      },
+      {
+        "coldListMs": 864.6000000000931,
+        "warmListMs": 575.7000000001863,
+        "profileMs": 472.6999999997206
+      },
+      {
+        "coldListMs": 818,
+        "warmListMs": 529.1000000000931,
+        "profileMs": 477.79999999981374
+      },
+      {
+        "coldListMs": 871.3999999999069,
+        "warmListMs": 280.40000000037253,
+        "profileMs": 795.3999999999069
+      },
+      {
+        "coldListMs": 950.8999999999069,
+        "warmListMs": 468,
+        "profileMs": 473.10000000009313
+      },
+      {
+        "coldListMs": 672.0999999996275,
+        "warmListMs": 227.60000000009313,
+        "profileMs": 376.60000000009313
+      },
+      {
+        "coldListMs": 650,
+        "warmListMs": 212.1999999997206,
+        "profileMs": 519.1999999997206
+      },
+      {
+        "coldListMs": 664.8999999999069,
+        "warmListMs": 346.1999999997206,
+        "profileMs": 406.3000000002794
+      },
+      {
+        "coldListMs": 593.7000000001863,
+        "warmListMs": 357.1999999997206,
+        "profileMs": 397.8000000002794
+      },
+      {
+        "coldListMs": 623.7000000001863,
+        "warmListMs": 356.1999999997206,
+        "profileMs": 375.39999999990687
+      },
+      {
+        "coldListMs": 602.8999999999069,
+        "warmListMs": 462.29999999981374,
+        "profileMs": 495.90000000037253
+      },
+      {
+        "coldListMs": 593,
+        "warmListMs": 369.79999999981374,
+        "profileMs": 398.3000000002794
+      },
+      {
+        "coldListMs": 617.3000000002794,
+        "warmListMs": 352,
+        "profileMs": 440.90000000037253
+      },
+      {
+        "coldListMs": 602.2000000001863,
+        "warmListMs": 344.1999999997206,
+        "profileMs": 365.89999999990687
+      },
+      {
+        "coldListMs": 597,
+        "warmListMs": 202.39999999990687,
+        "profileMs": 588.3999999999069
+      },
+      {
+        "coldListMs": 599.1999999997206,
+        "warmListMs": 350.39999999990687,
+        "profileMs": 380.79999999981374
+      },
+      {
+        "coldListMs": 485.20000000018626,
+        "warmListMs": 342.79999999981374,
+        "profileMs": 388.09999999962747
+      },
+      {
+        "coldListMs": 603.7000000001863,
+        "warmListMs": 353.89999999990687,
+        "profileMs": 480.1999999997206
+      },
+      {
+        "coldListMs": 502.10000000009313,
+        "warmListMs": 223.20000000018626,
+        "profileMs": 529.6000000000931
+      },
+      {
+        "coldListMs": 606,
+        "warmListMs": 215.10000000009313,
+        "profileMs": 526
+      },
+      {
+        "coldListMs": 631.8000000002794,
+        "warmListMs": 395.59999999962747,
+        "profileMs": 487.10000000009313
+      },
+      {
+        "coldListMs": 607.6000000000931,
+        "warmListMs": 344.89999999990687,
+        "profileMs": 429.60000000009313
+      },
+      {
+        "coldListMs": 634.3999999999069,
+        "warmListMs": 218.70000000018626,
+        "profileMs": 519.3999999999069
+      }
+    ],
+    "current": [
+      {
+        "coldListMs": 303.39999999990687,
+        "warmListMs": 155,
+        "profileMs": 158.20000000018626
+      },
+      {
+        "coldListMs": 282.90000000037253,
+        "warmListMs": 174.6999999997206,
+        "profileMs": 157.10000000009313
+      },
+      {
+        "coldListMs": 285.39999999990687,
+        "warmListMs": 158,
+        "profileMs": 158
+      },
+      {
+        "coldListMs": 300.6999999997206,
+        "warmListMs": 158.10000000009313,
+        "profileMs": 157.89999999990687
+      },
+      {
+        "coldListMs": 319.1999999997206,
+        "warmListMs": 156.89999999990687,
+        "profileMs": 158.09999999962747
+      },
+      {
+        "coldListMs": 314.89999999990687,
+        "warmListMs": 157.09999999962747,
+        "profileMs": 174.20000000018626
+      },
+      {
+        "coldListMs": 302.8000000002794,
+        "warmListMs": 157.5,
+        "profileMs": 157.89999999990687
+      },
+      {
+        "coldListMs": 304,
+        "warmListMs": 174.10000000009313,
+        "profileMs": 174.59999999962747
+      },
+      {
+        "coldListMs": 428,
+        "warmListMs": 203.10000000009313,
+        "profileMs": 190.20000000018626
+      },
+      {
+        "coldListMs": 408.39999999990687,
+        "warmListMs": 187.10000000009313,
+        "profileMs": 191.70000000018626
+      },
+      {
+        "coldListMs": 450.39999999990687,
+        "warmListMs": 187.39999999990687,
+        "profileMs": 203.70000000018626
+      },
+      {
+        "coldListMs": 362.5,
+        "warmListMs": 157.20000000018626,
+        "profileMs": 220.70000000018626
+      },
+      {
+        "coldListMs": 303.89999999990687,
+        "warmListMs": 156.10000000009313,
+        "profileMs": 191.09999999962747
+      },
+      {
+        "coldListMs": 296,
+        "warmListMs": 157.79999999981374,
+        "profileMs": 173.89999999990687
+      },
+      {
+        "coldListMs": 291,
+        "warmListMs": 157.60000000009313,
+        "profileMs": 175
+      },
+      {
+        "coldListMs": 308.39999999990687,
+        "warmListMs": 156.20000000018626,
+        "profileMs": 158
+      },
+      {
+        "coldListMs": 300.1999999997206,
+        "warmListMs": 157.59999999962747,
+        "profileMs": 190.89999999990687
+      },
+      {
+        "coldListMs": 286.60000000009313,
+        "warmListMs": 158.10000000009313,
+        "profileMs": 192.60000000009313
+      },
+      {
+        "coldListMs": 312.8000000002794,
+        "warmListMs": 158.60000000009313,
+        "profileMs": 157.70000000018626
+      },
+      {
+        "coldListMs": 289.39999999990687,
+        "warmListMs": 157.8000000002794,
+        "profileMs": 158
+      },
+      {
+        "coldListMs": 294.89999999990687,
+        "warmListMs": 158.8000000002794,
+        "profileMs": 157.40000000037253
+      },
+      {
+        "coldListMs": 285.79999999981374,
+        "warmListMs": 158.79999999981374,
+        "profileMs": 158.40000000037253
+      },
+      {
+        "coldListMs": 302.5,
+        "warmListMs": 158.3000000002794,
+        "profileMs": 157.89999999990687
+      },
+      {
+        "coldListMs": 292,
+        "warmListMs": 158.09999999962747,
+        "profileMs": 157.6999999997206
+      },
+      {
+        "coldListMs": 291.20000000018626,
+        "warmListMs": 157.39999999990687,
+        "profileMs": 158
+      },
+      {
+        "coldListMs": 310.3000000002794,
+        "warmListMs": 173.79999999981374,
+        "profileMs": 157.5
+      },
+      {
+        "coldListMs": 337,
+        "warmListMs": 157.6999999997206,
+        "profileMs": 173.70000000018626
+      },
+      {
+        "coldListMs": 305.60000000009313,
+        "warmListMs": 157.39999999990687,
+        "profileMs": 158.89999999990687
+      },
+      {
+        "coldListMs": 301.10000000009313,
+        "warmListMs": 157,
+        "profileMs": 159.6999999997206
+      },
+      {
+        "coldListMs": 335,
+        "warmListMs": 157.5,
+        "profileMs": 157.5
+      }
+    ]
+  }
+}

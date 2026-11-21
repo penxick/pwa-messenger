@@ -11,6 +11,7 @@ const baselineDirectory = process.env.PENX_BENCH_BASELINE_DIR || 'backend/target
 const outputName = process.env.PENX_BENCH_OUTPUT || `browser-comparison-${process.argv[2] || 30}.json`;
 if (!/^[a-z0-9-]+\.json$/i.test(outputName)) throw new Error('Invalid benchmark output filename');
 const count = Number(process.argv[2] || 30);
+const listAndProfile = process.argv[3] === '--list-profile';
 if (!Number.isInteger(count) || count < 1 || count > 100) throw new Error('Sample count must be 1..100');
 const owner = { id: 1, username: 'Benchmark Owner', publicId: 'bench_owner' };
 const peer = { id: 2, username: 'Benchmark Peer', publicId: 'bench_peer' };
@@ -81,9 +82,24 @@ try {
           calls.push({ path, bytes: Buffer.byteLength(body) });
           await route.fulfill({ contentType: 'application/json', body });
         });
+        const painted = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(performance.now())))));
+        if (listAndProfile) {
+          const listReady = () => page.getByText(dialog.lastMessageText, { exact: true }).first().waitFor({ state: 'visible' });
+          await page.goto(sources[mode].url + '/chats');
+          await listReady();
+          const coldListMs = await painted();
+          await page.reload();
+          await listReady();
+          const warmListMs = await painted();
+          await page.goto(sources[mode].url + '/users/2');
+          await page.getByText(peer.publicId, { exact: true }).last().waitFor({ state: 'visible' });
+          const profileMs = await painted();
+          if (errors.length) throw new Error(`${mode}: ${errors.join('; ')}`);
+          if (round >= 2) samples[mode].push({ coldListMs, warmListMs, profileMs });
+          continue;
+        }
         await page.goto(sources[mode].url + '/chats/7');
         await page.getByText(messages[999].text, { exact: true }).last().waitFor({ state: 'visible' });
-        const painted = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(performance.now())))));
         const firstChatMs = await painted();
         const initialJs = await page.evaluate(() => performance.getEntriesByType('resource')
           .filter(entry => /\.js(?:\?|$)/.test(entry.name))
@@ -113,14 +129,17 @@ try {
   const summary = {};
   for (const mode of Object.keys(samples)) {
     summary[mode] = {};
-    for (const metric of ['firstChatMs', 'settingsMs', 'initialCalls', 'initialBytes', 'heapBytes', 'initialJsBytes', 'initialJsRequests', 'transitionCalls', 'transitionBytes']) {
+    const metrics = listAndProfile ? ['coldListMs', 'warmListMs', 'profileMs']
+      : ['firstChatMs', 'settingsMs', 'initialCalls', 'initialBytes', 'heapBytes', 'initialJsBytes', 'initialJsRequests', 'transitionCalls', 'transitionBytes'];
+    for (const metric of metrics) {
       const values = samples[mode].map(sample => sample[metric]).sort((a, b) => a - b);
       summary[mode][metric] = { p50: values[Math.ceil(count * 0.5) - 1], p95: values[Math.ceil(count * 0.95) - 1] };
     }
-    summary[mode].draftPreserved = samples[mode].filter(sample => sample.draftPreserved).length;
+    if (!listAndProfile) summary[mode].draftPreserved = samples[mode].filter(sample => sample.draftPreserved).length;
   }
   const report = { scope: 'Desktop Chrome production builds; synthetic intercepted API; 1000 text messages; fresh contexts; 2 warmups; alternating order; first chat after double rAF; identical programmatic client-side route transitions; forced-GC JS heap (not process RAM); no real backend/network/Push', baselineRef: process.env.PENX_BENCH_BASELINE_DIR ? 'supplied local comparison build' : 'codex/optimization-baseline', browser: browser.version(), builds, count, summary, samples };
   const output = resolve(root, 'backend/target', outputName);
+  if (listAndProfile) report.scope = 'Desktop Chrome production builds with intercepted API and preseeded session. Cold /chats, same-context reload, and /users/2 navigation; DOM readiness plus double rAF; no live HTTP API or service worker.';
   await writeFile(output, JSON.stringify(report, null, 2));
   process.stdout.write(JSON.stringify({ output, summary }, null, 2) + '\n');
 } finally {

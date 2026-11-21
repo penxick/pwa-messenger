@@ -65,7 +65,7 @@ public class PushNotificationService {
 
     public void subscribe(long userId, String endpoint, String p256dh, String auth) {
         if (!configured()) throw new IllegalStateException("Web Push не настроен на сервере");
-        if (endpoint == null || endpoint.length() > 2048 || !(endpoint.startsWith("https://")) ||
+        if (!PushDestination.accepts(endpoint) ||
             p256dh == null || p256dh.length() > 512 || auth == null || auth.length() > 256) {
             throw new com.penx.messenger.exception.BadRequestException("Некорректная push-подписка");
         }
@@ -104,6 +104,10 @@ public class PushNotificationService {
                     List<PushSubscriptionEntity> subs = subscriptions.findByUserId(recipient);
                     log.info("Push recipient {}: subscriptions={}", recipient, subs.size());
                     for (PushSubscriptionEntity sub : subs) {
+                        if (!PushDestination.accepts(sub.endpoint)) {
+                            log.warn("Push skipped: invalid stored destination, user={}", recipient);
+                            continue;
+                        }
                         try {
                             log.info("Push stage 1/5: preparing payload, user={}", recipient);
                             String json = mapper.writeValueAsString(Map.of(
@@ -113,8 +117,6 @@ public class PushNotificationService {
                             log.info("Push stage 3/5: VAPID PushService created, user={}", recipient);
                             // Prepare the encrypted Web Push request with the existing VAPID keys.
                             // Use a bounded HTTP client so a stalled push gateway cannot block forever.
-                            log.info("Push send started: user={}, endpointHost={}",
-                                    recipient, endpointHost(sub.endpoint));
                             RequestConfig timeoutConfig = RequestConfig.custom()
                                     .setConnectTimeout(7000)
                                     .setSocketTimeout(10000)
@@ -126,7 +128,10 @@ public class PushNotificationService {
                             log.info("Push stage 4/5: encrypted request created, user={}", recipient);
                             post.setConfig(timeoutConfig);
                             int status;
-                            try (CloseableHttpClient client = HttpClients.createDefault();
+                            try (CloseableHttpClient client = HttpClients.custom()
+                                        .setDnsResolver(PushDestination::resolve)
+                                        .disableRedirectHandling()
+                                        .build();
                                  org.apache.http.client.methods.CloseableHttpResponse response = client.execute(post)) {
                                 status = response.getStatusLine().getStatusCode();
                                 log.info("Push stage 5/5: HTTP response received, user={}", recipient);
@@ -139,30 +144,16 @@ public class PushNotificationService {
                                 log.warn("Push gateway rejected notification: user={}, status={}", recipient, status);
                             }
                         } catch (Throwable e) {
-                            log.error("Push CRITICAL failure at initialization/send, user={}", recipient, e);
-                            if (e instanceof java.net.SocketTimeoutException ||
-                                e instanceof org.apache.http.conn.ConnectTimeoutException) {
-                                log.warn("Push send timed out: user={}, endpointHost={}, reason={}",
-                                        recipient, endpointHost(sub.endpoint), e.toString());
-                            } else {
-                                log.warn("Push delivery failed for user {}: {}", recipient, e.toString());
-                            }
+                            log.warn("Push delivery failed: user={}, errorType={}", recipient, e.getClass().getSimpleName());
                         }
                     }
                 }
             } catch (Throwable e) {
-                log.error("Push background task failed", e);
+                log.error("Push background task failed: errorType={}", e.getClass().getSimpleName());
             }
         }).whenComplete((result, failure) -> {
-            if (failure != null) log.error("Push asynchronous worker failed", failure);
+            if (failure != null) log.error("Push asynchronous worker failed: errorType={}", failure.getClass().getSimpleName());
         });
     }
 
-    private static String endpointHost(String endpoint) {
-        try {
-            return java.net.URI.create(endpoint).getHost();
-        } catch (Exception ignored) {
-            return "invalid-endpoint";
-        }
-    }
 }
