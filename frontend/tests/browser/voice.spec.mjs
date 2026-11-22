@@ -121,7 +121,7 @@ test('camera circle draft can be discarded or sent explicitly', async ({ page, c
     await stop.click();
     await expect(page.locator('.penx-recording-draft video')).toBeVisible();
     expect(uploads).toBe(0);
-    await (discard ? page.getByRole('button', { name: 'Удалить запись' }) : send).click();
+    await (discard ? page.getByRole('button', { name: 'Отменить запись' }) : send).click();
     await expect(send).toHaveCount(0);
   }
   expect(uploads).toBe(1);

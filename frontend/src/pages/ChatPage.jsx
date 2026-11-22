@@ -14,6 +14,7 @@ import './ChatConversation.css';
 import ContactInfoPanel from "../components/ContactInfoPanel";
 import { useSavedTheme } from '../api/theme';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from "react-router-dom";
 import { authFetch, request, getChatInfo, sendMessage, uploadAttachment, markChatRead } from "../api/api";
 import { ActionDialog, ForwardRecipients, MessageRow, QuoteBar } from '../components/ChatMessageActions';
@@ -230,10 +231,12 @@ function ChatConversation({ chatId, embedded, isActive }) {
 
   const mediaRecorderRef = useRef(null);
   const mediaStreamRef = useRef(null);
+  const roundCaptureRef = useRef(null);
   const liveVideoRef = useRef(null);
   const posterPromiseRef = useRef(null);
   const recordingScopeRef = useRef(null);
   const recordingPendingRef = useRef(false);
+  const recordingGenerationRef = useRef(0);
   useLayoutEffect(() => {
     const scope = new AbortController();
     recordingScopeRef.current = scope;
@@ -352,6 +355,9 @@ function ChatConversation({ chatId, embedded, isActive }) {
   const [uploading, setUploading] = useState(false);
   const [recording, setRecording] = useState(null);
   const [mediaDraft, setMediaDraft] = useState(null);
+  const [videoOpening, setVideoOpening] = useState(false);
+  const [switchingCamera, setSwitchingCamera] = useState(false);
+  const [recordingStopping, setRecordingStopping] = useState(false);
   const [attachmentDrafts, setAttachmentDrafts] = useState([]);
   const attachmentPreviewUrls = useRef(new Set());
   const draftUrl = mediaDraft?.url;
@@ -421,6 +427,14 @@ function ChatConversation({ chatId, embedded, isActive }) {
   }, [messages, loadingMessages]);
 
   const stopMediaTracks = useCallback(() => {
+    const capture = roundCaptureRef.current;
+    roundCaptureRef.current = null;
+    if (capture) {
+      capture.active = false;
+      cancelAnimationFrame(capture.frame);
+      capture.cameraStream?.getTracks().forEach(track => track.stop());
+      capture.canvasStream?.getTracks().forEach(track => track.stop());
+    }
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((track) => track.stop());
       mediaStreamRef.current = null;
@@ -431,6 +445,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      recordingGenerationRef.current += 1;
       const recorder = mediaRecorderRef.current;
       mediaRecorderRef.current = null;
       if (recorder && recorder.state !== 'inactive') recorder.stop();
@@ -440,6 +455,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
 
   useEffect(() => {
     if (isActive) return;
+    recordingGenerationRef.current += 1;
+    recordingPendingRef.current = false;
     const recorder = mediaRecorderRef.current;
     if (!recorder) return;
     recorder.onstop = () => {
@@ -741,29 +758,87 @@ function ChatConversation({ chatId, embedded, isActive }) {
     }
   }
 
-  async function handleStartRecording(kind = 'audio') {
-    if (mediaDraft || recordingPendingRef.current || mediaRecorderRef.current) return;
+  async function handleStartRecording(kind = 'audio', replaceDraft = false) {
+    if ((mediaDraft && !replaceDraft) || recordingPendingRef.current || mediaRecorderRef.current) return;
     recordingPendingRef.current = true;
+    const generation = ++recordingGenerationRef.current;
     const recordingSession = sessionSignal();
     const recordingScope = recordingScopeRef.current?.signal;
     const isVideo = kind === 'video';
+    const abortOpening = () => { if (isVideo && generation === recordingGenerationRef.current) setVideoOpening(false); };
+    recordingScope?.addEventListener('abort', abortOpening, { once: true });
+    if (replaceDraft) setMediaDraft(null);
+    if (isVideo) setVideoOpening(true);
     try {
       setError('');
+      setRecordingStopping(false);
+      setSwitchingCamera(false);
       if (!navigator.mediaDevices || !window.MediaRecorder) throw new Error('Браузер не поддерживает запись');
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
         ...(isVideo ? { video: { facingMode: { ideal: 'user' }, width: { ideal: 480 }, height: { ideal: 480 } } } : {}),
       });
-      if (!mountedRef.current || recordingSession.aborted || recordingScope?.aborted) {
+      if (!mountedRef.current || recordingSession.aborted || recordingScope?.aborted || generation !== recordingGenerationRef.current) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
       mediaStreamRef.current = stream;
+      let recordedStream = stream;
+      let canSwitchCamera = false;
+      if (isVideo) {
+        // A MediaRecorder cannot change its track set while recording. Keep its canvas
+        // track and microphone fixed while the live camera supplying frames changes.
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 480;
+        const context = canvas.getContext('2d');
+        let canvasStream = null;
+        if (context && typeof canvas.captureStream === 'function') {
+          try { canvasStream = canvas.captureStream(24); } catch { /* Retain ordinary recording on unsupported browsers. */ }
+        }
+        if (canvasStream) {
+          const videoTrack = canvasStream.getVideoTracks()[0];
+          if (videoTrack) {
+            const facing = stream.getVideoTracks()[0]?.getSettings?.().facingMode === 'environment' ? 'environment' : 'user';
+            const capture = { active: true, cameraStream: stream, canvasStream, frame: 0, facing, switching: false };
+            roundCaptureRef.current = capture;
+            recordedStream = new MediaStream([videoTrack, ...stream.getAudioTracks()]);
+            canSwitchCamera = true;
+            const draw = () => {
+              if (!capture.active) return;
+              const video = liveVideoRef.current;
+              if (video?.readyState >= 2 && video.videoWidth && video.videoHeight) {
+                const side = Math.min(video.videoWidth, video.videoHeight);
+                try { context.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, 480, 480); }
+                catch { /* A camera may be temporarily unavailable while switching. */ }
+              }
+              capture.frame = requestAnimationFrame(draw);
+            };
+            capture.frame = requestAnimationFrame(draw);
+          } else {
+            canvasStream.getTracks().forEach(track => track.stop());
+          }
+        }
+      }
       const candidates = isVideo
         ? ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
         : ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg', 'audio/mp4'];
       const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      let recorder;
+      try {
+        recorder = new MediaRecorder(recordedStream, mimeType ? { mimeType } : undefined);
+        recorder.start();
+      } catch (err) {
+        if (!canSwitchCamera) throw err;
+        if (recorder && recorder.state !== 'inactive') recorder.stop();
+        const capture = roundCaptureRef.current;
+        capture.active = false;
+        cancelAnimationFrame(capture.frame);
+        capture.canvasStream.getTracks().forEach(track => track.stop());
+        roundCaptureRef.current = null;
+        canSwitchCamera = false;
+        recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+        recorder.start();
+      }
       const chunks = [];
       posterPromiseRef.current = null;
       mediaRecorderRef.current = recorder;
@@ -777,6 +852,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
         stopMediaTracks();
         if (!mountedRef.current || recordingSession.aborted || recordingScope?.aborted) return;
         setRecording(null);
+        setRecordingStopping(false);
+        setSwitchingCamera(false);
         if (!chunks.length) {
           setError('Запись не получилась. Попробуйте ещё раз.');
           return;
@@ -788,27 +865,166 @@ function ChatConversation({ chatId, embedded, isActive }) {
           duration: Math.max(1, Math.floor((Date.now() - startedAt) / 1000)) });
       };
       recorder.onerror = () => {
+        if (mediaRecorderRef.current !== recorder) return;
+        if (!isVideo) {
+          mediaRecorderRef.current = null;
+          stopMediaTracks();
+          setRecording(null);
+          setError('Не удалось записать сообщение');
+          return;
+        }
+        posterPromiseRef.current = captureRoundPoster(liveVideoRef.current);
+        setRecordingStopping(true);
+        setError('Запись прервана. Сохраняем записанный фрагмент для просмотра.');
+        // MediaRecorder emits its final dataavailable before stop after an error.
+        // Keep the recorder identity until onstop has saved any surviving chunks.
+        if (recorder.state !== 'inactive') recorder.stop();
+        stopMediaTracks();
+      };
+      if (isVideo) {
+        const capture = roundCaptureRef.current;
+        const stopOnDeviceLoss = event => {
+          if (capture && (!capture.active || (event.target?.kind === 'video'
+            && !capture.cameraStream?.getVideoTracks().includes(event.target)))) return;
+          if (mediaRecorderRef.current === recorder && recorder.state === 'recording') {
+            posterPromiseRef.current = captureRoundPoster(liveVideoRef.current);
+            setRecordingStopping(true);
+            recorder.stop();
+            stopMediaTracks();
+            setError('Камера или микрофон отключены. Запись сохранена для просмотра.');
+          }
+        };
+        stream.getTracks().forEach(track => track.addEventListener('ended', stopOnDeviceLoss, { once: true }));
+        if (capture) capture.onDeviceLoss = stopOnDeviceLoss;
+      }
+      setVideoOpening(false);
+      setRecording({ kind, startedAt, stream, canSwitchCamera });
+    } catch (err) {
+      if (generation === recordingGenerationRef.current) {
         mediaRecorderRef.current = null;
         stopMediaTracks();
-        setRecording(null);
-        setError('Не удалось записать сообщение');
-      };
-      recorder.start();
-      setRecording({ kind, startedAt, stream });
-    } catch (err) {
-      mediaRecorderRef.current = null;
-      stopMediaTracks();
-      if (!recordingScope?.aborted && !recordingSession.aborted) setError(err.message || 'Не удалось начать запись');
+        setVideoOpening(false);
+        if (!recordingScope?.aborted && !recordingSession.aborted) {
+          setError(err.name === 'NotAllowedError' ? 'Нет доступа к камере или микрофону. Проверьте разрешения браузера.' : err.message || 'Не удалось начать запись');
+        }
+      }
     } finally {
-      recordingPendingRef.current = false;
+      recordingScope?.removeEventListener('abort', abortOpening);
+      if (generation === recordingGenerationRef.current) recordingPendingRef.current = false;
     }
   }
 
-  function handleStopRecording() {
+  const handleStopRecording = useCallback(() => {
     const recorder = mediaRecorderRef.current;
     if (recording?.kind === 'video') posterPromiseRef.current = captureRoundPoster(liveVideoRef.current);
+    if (recorder && recorder.state !== 'inactive') {
+      if (recording?.kind === 'video') setRecordingStopping(true);
+      recorder.stop();
+      if (recording?.kind === 'video') stopMediaTracks();
+    }
+  }, [recording?.kind, stopMediaTracks]);
+
+  function handleCancelVideoRecording() {
+    if (uploading) return;
+    recordingGenerationRef.current += 1;
+    recordingPendingRef.current = false;
+    const recorder = mediaRecorderRef.current;
+    mediaRecorderRef.current = null;
     if (recorder && recorder.state !== 'inactive') recorder.stop();
+    stopMediaTracks();
+    posterPromiseRef.current = null;
+    setRecording(null);
+    setMediaDraft(null);
+    setVideoOpening(false);
+    setSwitchingCamera(false);
+    setRecordingStopping(false);
+    setError('');
   }
+
+  async function handleSwitchCamera() {
+    const capture = roundCaptureRef.current;
+    const recorder = mediaRecorderRef.current;
+    if (!capture?.active || capture.switching || !recorder || recorder.state !== 'recording') return;
+    capture.switching = true;
+    setSwitchingCamera(true);
+    setError('');
+    const oldFacing = capture.facing;
+    const newFacing = oldFacing === 'user' ? 'environment' : 'user';
+    // Safari may require the previous camera to be released before opening the other.
+    const previousCamera = capture.cameraStream;
+    capture.cameraStream = null;
+    previousCamera.getVideoTracks().forEach(track => track.stop());
+    const acquire = async facing => {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false, video: { facingMode: { exact: facing }, width: { ideal: 480 }, height: { ideal: 480 } },
+      });
+      const track = stream.getVideoTracks()[0];
+      const actual = track?.getSettings?.().facingMode;
+      if (!track || (['user', 'environment'].includes(actual) && actual !== facing)) {
+        stream.getTracks().forEach(item => item.stop());
+        throw new Error('Requested camera is unavailable');
+      }
+      return stream;
+    };
+    let next;
+    let facing = newFacing;
+    try {
+      try { next = await acquire(newFacing); }
+      catch {
+        if (!capture.active || mediaRecorderRef.current !== recorder) return;
+        facing = oldFacing;
+        next = await acquire(oldFacing);
+        if (capture.active) setError('Не удалось переключить камеру. Продолжайте запись.');
+      }
+      if (!capture.active || roundCaptureRef.current !== capture || mediaRecorderRef.current !== recorder || recorder.state !== 'recording') {
+        next.getTracks().forEach(track => track.stop());
+        return;
+      }
+      capture.cameraStream = next;
+      capture.facing = facing;
+      next.getVideoTracks().forEach(track => track.addEventListener('ended', capture.onDeviceLoss, { once: true }));
+      setRecording(current => current?.kind === 'video' ? { ...current, stream: next } : current);
+    } catch {
+      if (capture.active && mediaRecorderRef.current === recorder && recorder.state === 'recording') {
+        posterPromiseRef.current = captureRoundPoster(liveVideoRef.current);
+        setRecordingStopping(true);
+        recorder.stop();
+        stopMediaTracks();
+        setError('Не удалось включить камеру. Запись сохранена для просмотра.');
+      }
+    } finally {
+      capture.switching = false;
+      if (mountedRef.current && roundCaptureRef.current === capture) setSwitchingCamera(false);
+    }
+  }
+
+  useEffect(() => {
+    if (recording?.kind !== 'video') return;
+    const hide = () => { if (document.visibilityState === 'hidden') handleStopRecording(); };
+    const pageHide = () => handleStopRecording();
+    document.addEventListener('visibilitychange', hide);
+    window.addEventListener('pagehide', pageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('pagehide', pageHide);
+    };
+  }, [recording?.kind, handleStopRecording]);
+
+  useEffect(() => {
+    if (!videoOpening) return;
+    const cancelPending = () => {
+      recordingGenerationRef.current += 1;
+      recordingPendingRef.current = false;
+      setVideoOpening(false);
+    };
+    const hide = () => { if (document.visibilityState === 'hidden') cancelPending(); };
+    document.addEventListener('visibilitychange', hide);
+    window.addEventListener('pagehide', cancelPending);
+    return () => {
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('pagehide', cancelPending);
+    };
+  }, [videoOpening]);
 
   function handleKeyDown(event) {
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -1178,7 +1394,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
           onRemove={removeAttachmentDraft}
           onCancel={cancelAttachmentDrafts}
         />}
-        <div className="penx-chat-composer">
+        {!(videoOpening || recording?.kind === 'video' || mediaDraft?.kind === 'video') && <div className="penx-chat-composer">
           <input ref={fileInputRef} type="file" multiple onChange={handleFileChange} hidden />
           {recording ? <LiveRecording recording={recording} videoRef={liveVideoRef} />
             : mediaDraft ? <div className="penx-recording penx-recording-draft">
@@ -1217,7 +1433,15 @@ function ChatConversation({ chatId, embedded, isActive }) {
             title={attachmentDrafts.some(item => item.status === 'failed') ? 'Повторить отправку вложений' : attachmentDrafts.length ? 'Отправить вложения' : mediaDraft ? 'Отправить запись' : forwardDraft ? 'Отправить пересылку' : editing ? 'Сохранить' : 'Отправить'}>
             {editing ? '✓' : '➤'}
           </button>}
-        </div>
+        </div>}
+        {isActive && (videoOpening || recording?.kind === 'video' || mediaDraft?.kind === 'video') && createPortal(
+          <RoundVideoRecorder recording={recording} draft={mediaDraft} videoRef={liveVideoRef}
+            opening={videoOpening} switching={switchingCamera} stopping={recordingStopping}
+            uploading={uploading} error={error} onCancel={handleCancelVideoRecording}
+            onSwitch={handleSwitchCamera} onStop={handleStopRecording}
+            onRerecord={() => handleStartRecording('video', true)} onSend={handleSend} />,
+          document.body
+        )}
         </>}
         {isActive && !history.denied && menuMessage && (
           <ActionDialog key="menu" title="Действия с сообщением" menu onClose={() => setMenuId(null)}>
@@ -1324,6 +1548,77 @@ function chatDay(value) {
 function formatRecordingDuration(seconds) {
   const minutes = String(Math.floor(seconds / 60)).padStart(2, '0');
   return minutes + ':' + String(seconds % 60).padStart(2, '0');
+}
+
+function RoundVideoRecorder({ recording, draft, videoRef, opening, switching, stopping, uploading, error, onCancel, onSwitch, onStop, onRerecord, onSend }) {
+  const [seconds, setSeconds] = useState(0);
+  const dialogRef = useRef(null);
+  const cancelRef = useRef(onCancel);
+  useEffect(() => { cancelRef.current = onCancel; }, [onCancel]);
+  useEffect(() => {
+    if (!recording) return;
+    const update = () => setSeconds(Math.floor((Date.now() - recording.startedAt) / 1000));
+    const interval = setInterval(update, 250);
+    return () => clearInterval(interval);
+  }, [recording]);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !recording?.stream) return;
+    video.srcObject = recording.stream;
+    return () => { video.srcObject = null; };
+  }, [recording?.stream, videoRef]);
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    dialogRef.current?.querySelector('button')?.focus();
+    const keydown = event => {
+      if (event.key === 'Escape') { event.preventDefault(); cancelRef.current(); return; }
+      if (event.key !== 'Tab') return;
+      const buttons = [...(dialogRef.current?.querySelectorAll('button:not(:disabled), video[controls]') || [])];
+      if (!buttons.length) return;
+      if (event.shiftKey && document.activeElement === buttons[0]) { event.preventDefault(); buttons.at(-1).focus(); }
+      else if (!event.shiftKey && document.activeElement === buttons.at(-1)) { event.preventDefault(); buttons[0].focus(); }
+    };
+    document.addEventListener('keydown', keydown);
+    return () => {
+      document.removeEventListener('keydown', keydown);
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, []);
+
+  return <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Запись видеокружочка"
+    className={`penx-video-recorder penx-recording${draft ? ' penx-recording-draft' : ''}`}>
+    <div className="penx-video-recorder-stage">
+      <div className="penx-video-recorder-circle">
+        {recording && <video ref={videoRef} className="penx-round-video penx-recording-video" muted autoPlay playsInline aria-label="Камера" />}
+        {draft && <video className="penx-round-video penx-recording-video" src={draft.url} playsInline controls preload="metadata" aria-label="Предпросмотр записи" />}
+        {opening && <span className="penx-video-recorder-opening" role="status">Включаем камеру…</span>}
+      </div>
+    </div>
+    <div className="penx-video-recorder-controls">
+      {error && <p className="penx-video-recorder-error" role="alert">{error}</p>}
+      <div className="penx-video-recorder-actions">
+        {recording?.canSwitchCamera && <button type="button" className="penx-video-recorder-icon"
+          disabled={switching || stopping} onClick={onSwitch} aria-label="Переключить камеру" title="Переключить камеру">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="3" stroke="currentColor" strokeWidth="1.8"/><path d="M8 6l1.5-2h5L16 6M8 12a4 4 0 0 1 7-2l1 1m0-2v2h-2m2 3a4 4 0 0 1-7 2l-1-1m0 2v-2h2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        </button>}
+        {draft && <button type="button" className="penx-video-recorder-rerecord" disabled={uploading} onClick={onRerecord}>Записать заново</button>}
+        {recording && <button type="button" className="penx-video-recorder-stop" disabled={stopping}
+          onClick={onStop} aria-label="Остановить запись" title="Остановить запись"><StopIcon /></button>}
+        {draft && <button type="button" className="penx-video-recorder-send" disabled={uploading}
+          onClick={onSend} aria-label="Отправить запись" title="Отправить запись">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
+        </button>}
+      </div>
+      <div className="penx-video-recorder-bar">
+        {recording && <span className="penx-record-dot" aria-hidden="true" />}
+        <time aria-label="Длительность записи">{formatRecordingDuration(recording ? seconds : draft?.duration || 0)}</time>
+        <button type="button" className="penx-video-recorder-cancel" disabled={uploading} onClick={onCancel} aria-label="Отменить запись">Отмена</button>
+      </div>
+    </div>
+  </div>;
 }
 
 function LiveRecording({ recording, videoRef }) {

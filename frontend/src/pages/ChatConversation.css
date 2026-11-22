@@ -82,6 +82,96 @@
   background: #121426;
 }
 .penx-recording .penx-round-video { width: min(116px, 40%); }
+.penx-video-recorder.penx-recording {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  min-height: 0;
+  gap: 0;
+  padding: max(16px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  color: #fff;
+  background: radial-gradient(ellipse at 105% 70%, rgba(38, 56, 104, .36), transparent 34%), #111113;
+}
+.penx-video-recorder-stage {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+}
+.penx-video-recorder-circle {
+  position: relative;
+  display: grid;
+  width: min(100%, 560px, calc(100dvh - 250px));
+  min-width: 0;
+  aspect-ratio: 1;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 50%;
+  background: #222329;
+}
+.penx-video-recorder.penx-recording .penx-recording-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.penx-video-recorder-opening { padding: 20px; color: #d8d8dd; text-align: center; }
+.penx-video-recorder-controls { width: min(calc(100% - 16px), 560px); padding-top: 16px; }
+.penx-video-recorder-actions {
+  display: flex;
+  min-height: 68px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+}
+.penx-video-recorder-actions button, .penx-video-recorder-cancel {
+  box-sizing: border-box;
+  display: grid;
+  min-width: 48px;
+  min-height: 48px;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.2);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.penx-video-recorder-actions button:focus-visible, .penx-video-recorder-cancel:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.penx-video-recorder-actions button:disabled, .penx-video-recorder-cancel:disabled { opacity: .5; cursor: default; }
+.penx-video-recorder-icon { width: 52px; height: 52px; border-radius: 50%; background: rgba(255,255,255,.08); }
+.penx-video-recorder-icon svg { width: 27px; height: 27px; }
+.penx-video-recorder-rerecord { padding: 0 16px; border-radius: 24px; background: rgba(255,255,255,.08); }
+.penx-video-recorder-stop, .penx-video-recorder-send { width: 68px; height: 68px; margin-left: auto; border-radius: 50%; }
+.penx-video-recorder-stop { background: #c93248; }
+.penx-video-recorder-send { background: #3478db; }
+.penx-video-recorder-stop svg, .penx-video-recorder-send svg { width: 28px; height: 28px; }
+.penx-video-recorder-bar {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  gap: 14px;
+  padding: 0 12px 0 18px;
+  border: 1px solid rgba(255,255,255,.17);
+  border-radius: 28px;
+  background: rgba(255,255,255,.06);
+}
+.penx-video-recorder-bar .penx-record-dot { width: 10px; height: 10px; flex: 0 0 10px; }
+.penx-video-recorder-bar time { min-width: 46px; font-variant-numeric: tabular-nums; }
+.penx-video-recorder-cancel { margin-left: auto; border: 0; padding: 0 12px; background: transparent; color: #78a8ff; }
+.penx-video-recorder-error { margin: 0 0 12px; color: #ffb6bf; font-size: 14px; line-height: 1.35; }
+@media (max-height: 500px) and (orientation: landscape) {
+  .penx-video-recorder.penx-recording { flex-direction: row; gap: 20px; }
+  .penx-video-recorder-circle { width: min(100%, calc(100dvh - 40px)); }
+  .penx-video-recorder-controls { width: min(42%, 380px); padding-top: 0; }
+}
 .penx-chat-message--round { width: min(220px, 60vw); }
 .penx-round-message { width: 100%; }
 .penx-round-frame {
