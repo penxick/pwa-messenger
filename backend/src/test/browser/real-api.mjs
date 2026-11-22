@@ -101,7 +101,8 @@ try {
     const url = new URL(response.url());
     return url.pathname === `/api/chats/${process.env.PENX_UI_CHAT_ID}/messages/page` && url.searchParams.get('category') === 'media';
   });
-  await b.getByRole('button', { name: /browsera @browsera/ }).click();
+  await b.locator('button.penx-chat-contact-profile').click();
+  await expect(b.getByRole('complementary')).toBeVisible();
   const catalog = await catalogResponse;
   assert.equal(catalog.status(), 200);
   const catalogData = await catalog.json();

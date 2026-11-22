@@ -46,5 +46,63 @@ for (const name of ['Desktop Chrome', 'iPhone 13', 'Pixel 7']) {
       expect(rules.email).toEqual({ audience: 'NOBODY', allow: [], deny: [2] });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
+
+    test('all six privacy settings save audiences and both exception lists', async ({ page }) => {
+      const owner = { id: 1, username: 'Privacy Owner', publicId: 'privacy_owner' };
+      const allowed = { id: 3, username: 'Allowed Person', publicId: 'privacy_allowed' };
+      const denied = { id: 4, username: 'Denied Person', publicId: 'privacy_denied' };
+      const fields = [
+        ['presence', 'Последнее посещение'], ['email', 'Электронная почта'],
+        ['birthday', 'День рождения'], ['forward', 'Пересылка сообщений'],
+        ['avatar', 'Фотография профиля'], ['bio', 'О себе'],
+      ];
+      const rules = Object.fromEntries(fields.map(([field]) => [field, { audience: 'EVERYONE', allow: [], deny: [] }]));
+      const saved = [];
+      await page.addInitScript(user => {
+        localStorage.setItem('user', JSON.stringify(user));
+        localStorage.setItem('authToken', 'synthetic-privacy-matrix');
+      }, owner);
+      await page.route('**/api/**', async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (!url.pathname.startsWith('/api/')) return route.continue();
+        let data = {};
+        if (url.pathname === '/api/users/me/privacy' && request.method() === 'GET') data = rules;
+        if (url.pathname.startsWith('/api/users/me/privacy/') && request.method() === 'PUT') {
+          const field = url.pathname.split('/').at(-1);
+          rules[field] = request.postDataJSON();
+          saved.push(field);
+          data = rules[field];
+        }
+        if (url.pathname === '/api/users/search') {
+          data = url.searchParams.get('query') === 'privacy_allowed' ? [allowed] : [denied];
+        }
+        if (url.pathname === '/api/users/1/profile') data = owner;
+        await route.fulfill({ json: data });
+      });
+
+      const activate = locator => devices[name].hasTouch ? locator.tap() : locator.click();
+      await page.goto('/settings');
+      await activate(page.getByRole('button', { name: 'Конфиденциальность' }));
+      for (const [index, [field, label]] of fields.entries()) {
+        await activate(page.getByRole('button', { name: new RegExp(label) }));
+        const audience = ['Все', 'Контакты', 'Никто'][index % 3];
+        await page.getByRole('radio', { name: audience }).check();
+        await activate(page.getByRole('button', { name: /Всегда разрешать/ }));
+        await page.getByRole('textbox', { name: 'Найти по @publicId' }).fill('privacy_allowed');
+        await activate(page.getByRole('button', { name: 'Найти' }));
+        await activate(page.getByRole('button', { name: /Allowed Person/ }));
+        await activate(page.getByRole('button', { name: /Никогда не разрешать/ }));
+        await page.getByRole('textbox', { name: 'Найти по @publicId' }).fill('privacy_denied');
+        await activate(page.getByRole('button', { name: 'Найти' }));
+        await activate(page.getByRole('button', { name: /Denied Person/ }));
+        await activate(page.getByRole('button', { name: 'Сохранить' }));
+        await expect(page.getByRole('button', { name: new RegExp(`${label} ${audience}`) })).toBeVisible();
+        expect(rules[field]).toEqual({
+          audience: ['EVERYONE', 'CONTACTS', 'NOBODY'][index % 3], allow: [3], deny: [4],
+        });
+      }
+      expect(saved).toEqual(fields.map(([field]) => field));
+    });
   });
 }

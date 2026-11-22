@@ -43,7 +43,8 @@ try {
   await b.goto(`${fixture.origin}/users/${aAccount.user.id}`);
   const response = await publicResponse; assert.equal(response.status(), 200);
   const profile = await response.json(); assert.equal(profile.email ?? null, null);
-  for (const text of ['Profile updated','profile_updated','Synthetic profile biography','1999-02-03']) await expect(b.getByText(text, { exact: true })).toBeVisible();
+  for (const text of ['Profile updated','Synthetic profile biography','1999-02-03']) await expect(b.getByText(text, { exact: true })).toBeVisible();
+  await expect(b.getByRole('button', { name: '@profile_updated', exact: true })).toBeVisible();
   await expect(b.getByText('profilea@test.invalid', { exact: true })).toHaveCount(0);
   // Request-context negative probes do not create intentional console errors in the UI.
   for (const method of ['GET','PATCH']) {

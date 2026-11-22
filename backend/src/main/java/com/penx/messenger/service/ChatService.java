@@ -487,6 +487,9 @@ public class ChatService {
                 .stream().map(this::toAttachmentResponse).toList());
             if (message.getForwardedAuthorId() != null && permittedAuthors.contains(message.getForwardedAuthorId())) {
                 response.setForwardedAuthorId(message.getForwardedAuthorId());
+            } else if (message.isForwarded()) {
+                response.setForwardedAuthorId(null);
+                response.setForwardedAuthorName(null);
             }
             Long replyId = message.getReplyToMessageId();
             if (replyId != null) response.setReply(quote(replyId, targets.get(replyId)));
@@ -1160,11 +1163,14 @@ public class ChatService {
             copy.setText(original.getText());
             copy.setForwarded();
             if (!hideAuthor) {
-                // An unattributed forward stays unattributed when forwarded again.
-                copy.setForwardedAuthorName(original.isForwarded()
-                    ? original.getForwardedAuthorName() : original.getSender().getUsername());
+                // Carry attribution only when the forwarder can currently see the original author.
+                // A hidden or legacy unattributed forward must never regain a name on another hop.
                 Long author = original.isForwarded() ? original.getForwardedAuthorId() : original.getSender().getId();
-                if (author != null && permittedAuthors.contains(author)) copy.setForwardedAuthorId(author);
+                if (author != null && permittedAuthors.contains(author)) {
+                    copy.setForwardedAuthorId(author);
+                    copy.setForwardedAuthorName(original.isForwarded()
+                        ? original.getForwardedAuthorName() : original.getSender().getUsername());
+                }
             }
             copies.add(messageRepository.save(copy));
             for (Attachment file : filesByMessage.getOrDefault(id, List.of())) {

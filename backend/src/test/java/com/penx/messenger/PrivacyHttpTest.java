@@ -4,6 +4,7 @@ import com.penx.messenger.dto.*;
 import com.penx.messenger.entity.User;
 import com.penx.messenger.repository.UserRepository;
 import com.penx.messenger.service.ChatService;
+import com.penx.messenger.service.PrivacyService;
 import com.penx.messenger.service.TokenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +26,7 @@ class PrivacyHttpTest {
     @Autowired ChatService chats;
     @Autowired UserRepository users;
     @Autowired TokenService tokens;
+    @Autowired PrivacyService privacy;
 
     @Test void profilePresenceAndForwardLinkRespectAudienceAndDenyPrecedence() throws Exception {
         User owner = user("privacy_owner"), peer = user("privacy_peer"), stranger = user("privacy_stranger");
@@ -64,7 +66,80 @@ class PrivacyHttpTest {
         assertEquals(owner.getId(), copied.getForwardedAuthorId());
         var projected = chats.getChatMessages(destination, stranger.getId()).getFirst();
         assertNull(projected.getForwardedAuthorId());
-        assertEquals(owner.getUsername(), projected.getForwardedAuthorName());
+        assertNull(projected.getForwardedAuthorName());
+    }
+
+    @Test void privacyChangesRefreshExistingForwardedMessagesAndKeepHiddenAttributionHidden() throws Exception {
+        User author = user("forward_privacy_author"), forwarder = user("forward_privacy_forwarder");
+        User recipient = user("forward_privacy_recipient"), nextRecipient = user("forward_privacy_next");
+        long source = chats.openPrivateChat(new OpenPrivateChatRequest(author.getId(), forwarder.getPublicId())).getId();
+        long firstDestination = chats.openPrivateChat(new OpenPrivateChatRequest(forwarder.getId(), recipient.getPublicId())).getId();
+        long secondDestination = chats.openPrivateChat(new OpenPrivateChatRequest(recipient.getId(), nextRecipient.getPublicId())).getId();
+
+        var original = chats.sendMessage(new SendMessageRequest(source, author.getId(), "synthetic forward"));
+        var firstCopy = chats.forwardMessages(source, firstDestination, forwarder.getId(),
+            java.util.List.of(original.getId()), UUID.randomUUID().toString()).messages().getFirst();
+        assertEquals(author.getId(), firstCopy.getForwardedAuthorId());
+        assertEquals(author.getUsername(), firstCopy.getForwardedAuthorName());
+
+        var secondCopy = chats.forwardMessages(firstDestination, secondDestination, recipient.getId(),
+            java.util.List.of(firstCopy.getId()), UUID.randomUUID().toString()).messages().getFirst();
+        assertEquals(author.getId(), secondCopy.getForwardedAuthorId());
+        assertEquals(author.getUsername(), secondCopy.getForwardedAuthorName());
+        long beforeFirstRevision = chats.getMessagePage(firstDestination, recipient.getId(), null, null, 50, "").historyRevision();
+        long beforeSecondRevision = chats.getMessagePage(secondDestination, nextRecipient.getId(), null, null, 50, "").historyRevision();
+
+        privacy.update(author.getId(), PrivacyService.FORWARD,
+            new PrivacyService.Rule(PrivacyService.Audience.NOBODY, java.util.List.of(), java.util.List.of()));
+
+        var firstPage = chats.getMessagePage(firstDestination, recipient.getId(), null, null, 50, "");
+        var secondPage = chats.getMessagePage(secondDestination, nextRecipient.getId(), null, null, 50, "");
+        assertTrue(firstPage.historyRevision() > beforeFirstRevision);
+        assertTrue(secondPage.historyRevision() > beforeSecondRevision);
+        assertNull(firstPage.items().getFirst().getForwardedAuthorId());
+        assertNull(firstPage.items().getFirst().getForwardedAuthorName());
+        assertNull(secondPage.items().getFirst().getForwardedAuthorId());
+        assertNull(secondPage.items().getFirst().getForwardedAuthorName());
+
+        var thirdDestination = chats.openPrivateChat(new OpenPrivateChatRequest(nextRecipient.getId(), author.getPublicId())).getId();
+        var hiddenCopy = chats.forwardMessages(secondDestination, thirdDestination, nextRecipient.getId(),
+            java.util.List.of(secondCopy.getId()), UUID.randomUUID().toString()).messages().getFirst();
+        assertNull(hiddenCopy.getForwardedAuthorId());
+        assertNull(hiddenCopy.getForwardedAuthorName());
+    }
+
+    @Test void everyPrivacyFieldPersistsAndHonorsAudienceAllowAndDenyRules() {
+        User owner = user("privacy_matrix_owner"), contact = user("privacy_matrix_contact");
+        User stranger = user("privacy_matrix_stranger");
+        long relationship = chats.openPrivateChat(new OpenPrivateChatRequest(owner.getId(), contact.getPublicId())).getId();
+        chats.sendMessage(new SendMessageRequest(relationship, owner.getId(), "synthetic contact relation"));
+        var fields = java.util.List.of(PrivacyService.PRESENCE, PrivacyService.EMAIL, PrivacyService.BIRTHDAY,
+            PrivacyService.FORWARD, PrivacyService.AVATAR, PrivacyService.BIO);
+
+        for (String field : fields) {
+            privacy.update(owner.getId(), field,
+                new PrivacyService.Rule(PrivacyService.Audience.CONTACTS, java.util.List.of(), java.util.List.of()));
+            assertTrue(privacy.visibleOwners(contact.getId(), java.util.List.of(owner.getId()), field).contains(owner.getId()), field);
+            assertFalse(privacy.visibleOwners(stranger.getId(), java.util.List.of(owner.getId()), field).contains(owner.getId()), field);
+
+            privacy.update(owner.getId(), field,
+                new PrivacyService.Rule(PrivacyService.Audience.EVERYONE, java.util.List.of(), java.util.List.of(contact.getId())));
+            assertFalse(privacy.visibleOwners(contact.getId(), java.util.List.of(owner.getId()), field).contains(owner.getId()), field);
+            assertTrue(privacy.visibleOwners(stranger.getId(), java.util.List.of(owner.getId()), field).contains(owner.getId()), field);
+
+            privacy.update(owner.getId(), field,
+                new PrivacyService.Rule(PrivacyService.Audience.EVERYONE,
+                    java.util.List.of(contact.getId()), java.util.List.of(contact.getId())));
+            assertFalse(privacy.visibleOwners(contact.getId(), java.util.List.of(owner.getId()), field).contains(owner.getId()), field);
+
+            privacy.update(owner.getId(), field,
+                new PrivacyService.Rule(PrivacyService.Audience.NOBODY, java.util.List.of(stranger.getId()), java.util.List.of()));
+            assertFalse(privacy.visibleOwners(contact.getId(), java.util.List.of(owner.getId()), field).contains(owner.getId()), field);
+            assertTrue(privacy.visibleOwners(stranger.getId(), java.util.List.of(owner.getId()), field).contains(owner.getId()), field);
+            assertEquals(new PrivacyService.Rule(PrivacyService.Audience.NOBODY,
+                    java.util.List.of(stranger.getId()), java.util.List.of()),
+                privacy.getSettings(owner.getId()).get(field));
+        }
     }
 
     @Test void chatPreviewsReflectActualAudioAttachmentType() {

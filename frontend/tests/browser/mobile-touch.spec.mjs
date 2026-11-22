@@ -19,6 +19,8 @@ for (const deviceName of ['iPhone 13', 'Pixel 7']) {
       }, owner);
 
       const uploads = [];
+      let emptyMaterials = false;
+      let historyRevision = 1;
       await page.route('**/api/**', async route => {
         const request = route.request();
         const url = new URL(request.url());
@@ -32,18 +34,23 @@ for (const deviceName of ['iPhone 13', 'Pixel 7']) {
         if (url.pathname === '/api/chats/7') data = chat;
         if (url.pathname === '/api/chats/7/messages/page') {
           const category = url.searchParams.get('category');
-          const material = (attachmentType, fileName) => ({
+          if (emptyMaterials) {
+            data = { items: [], hasMore: false, historyRevision, nextBefore: null, clearedThroughMessageId: 0, recipientReadThrough: 0 };
+            await route.fulfill({ json: data });
+            return;
+          }
+          const material = (attachmentType, fileName, attachmentId = 20) => ({
             ...textMessage,
             id: ({ media: 11, files: 12, audio: 13 }[category] || 14),
             text: category === 'links' ? 'https://media.example.test/reference' : '',
-            attachments: attachmentType ? [{ id: 20, fileName, attachmentType, contentType: 'application/octet-stream', url: '/api/chats/files/synthetic.enc' }] : [],
+            attachments: attachmentType ? [{ id: attachmentId, fileName, attachmentType, contentType: 'application/octet-stream', url: '/api/chats/files/synthetic.enc' }] : [],
           });
-          const items = category === 'media' ? [material('IMAGE', 'photo.jpg'), material('VIDEO', 'clip.mp4')]
+          const items = category === 'media' ? [material('IMAGE', 'photo.jpg'), { ...material('VIDEO', 'clip.mp4', 21), id: 15 }]
             : category === 'files' ? [material('FILE', 'document.pdf')]
               : category === 'audio' ? [material('AUDIO', 'voice.webm')]
                 : category === 'links' ? [material()]
                   : [textMessage];
-          data = { items, hasMore: false, historyRevision: 1, nextBefore: 10, clearedThroughMessageId: 0, recipientReadThrough: 0 };
+          data = { items, hasMore: false, historyRevision, nextBefore: 10, clearedThroughMessageId: 0, recipientReadThrough: 0 };
         }
         if (url.pathname === '/api/users/2/public-profile') data = peer;
         if (url.pathname === '/api/users/1/profile') data = owner;
@@ -89,7 +96,50 @@ for (const deviceName of ['iPhone 13', 'Pixel 7']) {
       await expect(page.getByText('Загрузить voice.webm', { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-      await page.getByRole('button', { name: 'Закрыть информацию' }).tap();
+      const profileHistoryPoll = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === '/api/chats/7/messages/page' && url.searchParams.has('after');
+      });
+      await page.getByRole('button', { name: 'Mobile Peer', exact: true }).tap();
+      await expect(page).toHaveURL(/\/users\/2$/);
+      await profileHistoryPoll;
+      for (const label of ['Медиа', 'Файлы', 'Ссылки', 'Голос']) {
+        const tab = page.getByRole('button', { name: label, exact: true });
+        await expect(tab).toBeVisible();
+        await tab.tap();
+      }
+      await page.getByRole('button', { name: 'Медиа', exact: true }).tap();
+      await expect(page.getByText('Загрузить photo.jpg', { exact: true })).toBeVisible();
+      await expect(page.getByText('Загрузить clip.mp4', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Файлы', exact: true }).tap();
+      await expect(page.getByText('Загрузить document.pdf', { exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Ссылки', exact: true }).tap();
+      await expect(page.getByRole('link', { name: 'https://media.example.test/reference' })).toBeVisible();
+      await page.getByRole('button', { name: 'Голос', exact: true }).tap();
+      await expect(page.getByText('Загрузить voice.webm', { exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+      // A peer may edit/delete a message or change forwarded-author visibility
+      // while this separate profile route remains open. The route must poll the
+      // shared history query and discard materials from the old revision.
+      await page.getByRole('button', { name: 'Файлы', exact: true }).tap();
+      historyRevision = 2;
+      emptyMaterials = true;
+      const historyPoll = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === '/api/chats/7/messages/page' && url.searchParams.has('after');
+      });
+      const changedMaterials = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === '/api/chats/7/messages/page' && url.searchParams.get('category') === 'files';
+      });
+      await historyPoll;
+      await changedMaterials;
+      await expect(page.getByText('Пока ничего нет', { exact: true })).toBeVisible({ timeout: 15000 });
+      await expect(page.getByText('Загрузить document.pdf', { exact: true })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Назад' }).tap();
+      await expect(page).toHaveURL(/\/chats\/7$/);
+
       const composer = page.getByRole('textbox', { name: 'Сообщение' });
       await context.grantPermissions(['microphone', 'camera'], { origin: new URL(baseURL).origin });
       await page.getByRole('button', { name: 'Записать голосовое', exact: true }).tap();
@@ -121,6 +171,12 @@ for (const deviceName of ['iPhone 13', 'Pixel 7']) {
       const bounds = await composer.boundingBox();
       expect(bounds.y + bounds.height).toBeLessThanOrEqual(480);
       expect(Number.parseFloat(await composer.evaluate(el => getComputedStyle(el).paddingBottom))).toBeGreaterThan(0);
+
+      emptyMaterials = true;
+      await page.reload();
+      await page.getByRole('button', { name: /Mobile Peer/ }).tap();
+      await page.getByRole('button', { name: 'Голос', exact: true }).tap();
+      await expect(page.getByText('Пока ничего нет', { exact: true })).toBeVisible();
     });
   });
 }

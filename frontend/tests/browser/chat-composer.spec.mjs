@@ -26,21 +26,34 @@ test('groups calendar dates locally and preserves new input during an in-flight 
     let data = {};
     if (url.pathname === '/api/chats/user/1') data = [chat];
     if (url.pathname === '/api/chats/7') data = chat;
-    if (url.pathname === '/api/chats/7/messages/page') data = {
-      items: url.searchParams.has('after') || url.searchParams.has('category') ? [] : creations,
-      hasMore: false,
-    };
+    if (url.pathname === '/api/chats/7/messages/page') {
+      const older = url.searchParams.has('before');
+      data = {
+        items: older ? [creations[0]] : url.searchParams.has('after') || url.searchParams.has('category') ? [] : creations.slice(1),
+        hasMore: !older && !url.searchParams.has('after') && !url.searchParams.has('category'),
+        nextBefore: older ? 10 : 11,
+        historyRevision: 1,
+      };
+    }
     if (url.pathname === '/api/chats/messages') {
       const payload = route.request().postDataJSON();
       sends.push(payload);
       if (sends.length === 1) await firstSend;
-      data = { id: 12 + sends.length, text: payload.text, chatId: 7, sender: owner, attachments: [], createdAt: '2026-11-21T03:49:00Z' };
+      data = { id: 12 + sends.length, text: payload.text, chatId: 7, sender: owner, attachments: [], createdAt: '2026-11-21T18:30:00Z' };
     }
     await route.fulfill({ json: data });
   });
   await page.goto('/chats/7');
-  await expect(page.locator('.penx-chat-day')).toHaveText(['20 ноября', '21 ноября']);
+  await expect(page.locator('.penx-chat-day')).toHaveText(['21 ноября']);
   await expect(page.locator('[data-message-id="11"]')).toContainText('01:31');
+  const olderPage = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/chats/7/messages/page' && url.searchParams.has('before');
+  });
+  await page.getByRole('button', { name: 'Загрузить предыдущие сообщения', exact: true }).click();
+  await olderPage;
+  await expect(page.locator('.penx-chat-day')).toHaveText(['20 ноября', '21 ноября']);
+  await expect(page.locator('[data-message-id="10"]')).toContainText('23:15');
   const composer = page.getByRole('textbox', { name: 'Сообщение' });
   await composer.fill('Первая строка');
   await composer.press('End');
@@ -63,6 +76,7 @@ test('groups calendar dates locally and preserves new input during an in-flight 
   expect(sends[0].text).toBe('Первая строка\nВторая строка');
   expect(sends[1].text).toBe('Следующий черновик');
   expect(sends[1].clientRequestId).not.toBe(sends[0].clientRequestId);
+  await expect(page.locator('.penx-chat-day')).toHaveText(['20 ноября', '21 ноября', '22 ноября']);
   await page.getByRole('button', { name: /Compose Peer/ }).click();
   for (const tab of ['Медиа', 'Файлы', 'Ссылки', 'Голос']) {
     await expect(page.getByRole('button', { name: tab, exact: true })).toBeVisible();

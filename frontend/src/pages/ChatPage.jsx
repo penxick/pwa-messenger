@@ -1163,7 +1163,11 @@ function ChatConversation({ chatId, embedded, isActive }) {
           onClose={() => setInfoOpen(false)}
           onOpenProfile={() => {
             setInfoOpen(false);
-            navigate('/users/' + otherUser.id);
+            navigate('/users/' + otherUser.id, { state: {
+              chatId,
+              historyRevision: history.data?.historyRevision,
+              clearedThrough: history.data?.clearedThroughMessageId || 0,
+            } });
           }}
           onMutedChange={muted => setChatInfo(info => info ? { ...info, notificationsMuted: muted } : info)}
         />

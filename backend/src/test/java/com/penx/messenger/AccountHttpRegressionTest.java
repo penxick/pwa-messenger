@@ -162,6 +162,34 @@ class AccountHttpRegressionTest {
             .content("{\"username\":\"Temporary\",\"email\":\"candidate@gmail.com.example\",\"password\":\"original123\"}"))
             .andExpect(status().isBadRequest());
         verifyNoInteractions(mail);
+        assertFalse(users.existsByEmail("candidate@gmail.com.example"));
+    }
+
+    @Test void registrationAcceptsOnlyTheConfiguredMailProviderDomains() throws Exception {
+        var acceptedDomains = java.util.List.of("gmail.com", "googlemail.com", "yandex.ru", "yandex.com", "ya.ru",
+            "outlook.com", "outlook.ru", "hotmail.com", "live.com", "msn.com", "mail.ru", "inbox.ru", "list.ru", "bk.ru");
+        for (int index = 0; index < acceptedDomains.size(); index++) {
+            String email = "provider" + index + "@" + acceptedDomains.get(index);
+            mvc.perform(post("/api/users/register").contentType("application/json")
+                    .content(json.writeValueAsString(java.util.Map.of("username", "Provider " + index,
+                        "email", email, "password", "synthetic123"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("email").value(email));
+            assertTrue(users.existsByEmail(email));
+        }
+
+        for (String email : java.util.List.of("blocked@gmail.com.example", "blocked@yandex.ru.example",
+                "blocked@icloud.com", "blocked@proton.me", "blocked@example.test")) {
+            mvc.perform(post("/api/users/register").contentType("application/json")
+                    .content(json.writeValueAsString(java.util.Map.of("username", "Blocked " + email.hashCode(),
+                        "email", email, "password", "synthetic123"))))
+                .andExpect(status().isBadRequest());
+            assertFalse(users.existsByEmail(email));
+        }
+
+        var delivered = ArgumentCaptor.forClass(String.class);
+        verify(mail, times(acceptedDomains.size())).sendVerificationCode(delivered.capture(), anyString());
+        assertEquals(acceptedDomains.stream().map(domain -> "provider" + acceptedDomains.indexOf(domain) + "@" + domain).toList(),
+            delivered.getAllValues());
     }
 
     @Test void verifiedAccountCanLoginUpdateProfileAndChangePassword() throws Exception {

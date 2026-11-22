@@ -31,7 +31,7 @@ function OriginalFilePreview({ attachment, active, chatId }) {
   return <a href={url} download={attachment.fileName || "file"} style={{ color: "var(--penx-info-link)" }}>{attachment.fileName || "Скачать файл"}</a>;
 }
 
-export default function ContactInfoPanel({ active = true, clearedThrough = 0, historyRevision, chatId, user, messages = [], muted = false, onClose, onOpenProfile, onMutedChange }) {
+export default function ContactInfoPanel({ active = true, clearedThrough = 0, historyRevision, chatId, user, messages = [], muted = false, onClose, onOpenProfile, onMutedChange, materialsOnly = false }) {
   const [profile, setProfile] = useState(null);
   const [tab, setTab] = useState("Медиа");
   const accountId = JSON.parse(localStorage.getItem('user') || 'null')?.id;
@@ -59,13 +59,13 @@ export default function ContactInfoPanel({ active = true, clearedThrough = 0, hi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    if (!user?.id) return undefined;
+    if (materialsOnly || !user?.id) return undefined;
     const controller = new AbortController();
     authFetch(`/api/users/${encodeURIComponent(user.id)}/public-profile?compact=true`, { signal: controller.signal })
       .then(async response => { if (!response.ok) throw new Error("Не удалось загрузить профиль"); return response.json(); })
       .then(setProfile).catch(() => {});
     return () => controller.abort();
-  }, [user?.id]);
+  }, [user?.id, materialsOnly]);
   const details = profile || user || {};
   const entries = useMemo(() => {
     const result = [];
@@ -88,12 +88,12 @@ export default function ContactInfoPanel({ active = true, clearedThrough = 0, hi
     catch (e) { setError(e.message || "Не удалось изменить уведомления"); }
     finally { setBusy(false); }
   }
-  return <aside style={panel}>
-    <header style={{ display: "flex", alignItems: "center", gap: 16, padding: 18, borderBottom: "1px solid var(--penx-action-border)" }}>
+  return <aside style={materialsOnly ? { ...panel, width: "100%", minWidth: 0, height: "auto", overflowY: "visible", border: 0 } : panel}>
+    {!materialsOnly && <header style={{ display: "flex", alignItems: "center", gap: 16, padding: 18, borderBottom: "1px solid var(--penx-action-border)" }}>
       <button type="button" onClick={onClose} aria-label="Закрыть информацию" style={{ border: 0, background: "transparent", color: "inherit", fontSize: 25, cursor: "pointer" }}>×</button>
       <strong>Информация</strong>
-    </header>
-    <div style={{ textAlign: "center", padding: 22 }}>
+    </header>}
+    {!materialsOnly && <div style={{ textAlign: "center", padding: 22 }}>
       {details.avatarUrl ? <ProtectedImage src={details.avatarUrl} alt="" style={{ width: 90, height: 90, borderRadius: "50%", objectFit: "cover" }} /> : <div style={{ width: 90, height: 90, borderRadius: "50%", background: "linear-gradient(#c35bff,#8611ed)", color: "white", margin: "auto", display: "grid", placeItems: "center", fontSize: 36, fontWeight: 700 }}>{(details.username || "?").charAt(0).toUpperCase()}</div>}
       {onOpenProfile
         ? <button type="button" onClick={onOpenProfile} className="penx-contact-profile">{details.username || "Пользователь"}</button>
@@ -101,13 +101,13 @@ export default function ContactInfoPanel({ active = true, clearedThrough = 0, hi
       {details.publicId && <div style={{ color: "var(--penx-info-muted)", padding: 6 }}>
         <PrivateChatIdentity currentUserId={accountId} targetUserId={user?.id} onOpen={onClose}>@{details.publicId}</PrivateChatIdentity>
       </div>}
-    </div>
-    <div style={{ padding: "0 16px 16px", display: "grid", gap: 12 }}>
+    </div>}
+    {!materialsOnly && <div style={{ padding: "0 16px 16px", display: "grid", gap: 12 }}>
       <div><small style={{ color: "var(--penx-info-muted)" }}>О себе</small><div>{details.bio || details.about || "Не указано"}</div></div>
       <div><small style={{ color: "var(--penx-info-muted)" }}>Дата рождения</small><div>{details.birthDate || "Не указана"}</div></div>
       <button type="button" onClick={toggleMute} disabled={busy} style={{ textAlign: "left", background: "var(--penx-info-item)", border: "1px solid var(--penx-action-border)", borderRadius: 10, padding: 13, color: "inherit", cursor: "pointer" }}>{mutedState ? "🔕 Включить уведомления" : "🔔 Выключить уведомления"}</button>
       {error && <span style={{ color: "var(--penx-action-danger)" }}>{error}</span>}
-    </div>
+    </div>}
     <div style={{ display: "flex", padding: "8px 12px", gap: 6, overflowX: "auto", borderTop: "1px solid var(--penx-action-border)" }}>
       {categories.map(name => <button type="button" key={name} onClick={() => setTab(name)} aria-pressed={tab === name} style={{ padding: "10px 12px", borderRadius: 10, whiteSpace: "nowrap", border: `1px solid ${tab === name ? "var(--penx-action-accent)" : "var(--penx-action-border)"}`, cursor: "pointer", background: tab === name ? "var(--penx-info-selected)" : "var(--penx-info-item)", color: "inherit" }}>{name}</button>)}
     </div>

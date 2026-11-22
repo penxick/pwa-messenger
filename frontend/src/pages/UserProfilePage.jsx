@@ -1,8 +1,10 @@
 import PrivateChatIdentity from "../components/PrivateChatIdentity";
+import ContactInfoPanel from "../components/ContactInfoPanel";
 import { authFetch } from "../api/api";
+import { useChatHistory } from "../api/history";
 import ProtectedImage from "../components/ProtectedImage";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 function getSavedThemeSettings() {
   try {
@@ -71,8 +73,12 @@ function UserProfilePage() {
 
 function PublicUserProfile({ userId }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const chatContext = location.state || {};
+  const chatId = Number(chatContext.chatId) > 0 ? Number(chatContext.chatId) : null;
   let currentUserId;
   try { currentUserId = JSON.parse(localStorage.getItem("user") || "null")?.id; } catch { /* session data unavailable */ }
+  const chatHistory = useChatHistory(currentUserId, chatId, Boolean(chatId));
 
   const [themeSettings] = useState(getSavedThemeSettings());
   const palette = useMemo(
@@ -141,11 +147,12 @@ function PublicUserProfile({ userId }) {
         style={{
           width: "100%",
           maxWidth: 390,
-          minHeight: "100vh",
+        height: "100dvh",
           background: palette.pageBg,
           color: palette.text,
           borderRadius: 32,
-          overflow: "hidden",
+          overflowY: "auto",
+          overscrollBehavior: "contain",
           boxSizing: "border-box",
           border: `1px solid ${palette.border}`,
         }}
@@ -236,6 +243,14 @@ function PublicUserProfile({ userId }) {
                 value={profile?.birthDate || "Не указана"}
               />
             </div>
+            {chatId && <ContactInfoPanel
+              active
+              materialsOnly
+              chatId={chatId}
+              user={profile}
+              historyRevision={chatHistory.data?.historyRevision ?? (Number.isFinite(chatContext.historyRevision) ? chatContext.historyRevision : undefined)}
+              clearedThrough={Math.max(Number(chatContext.clearedThrough) || 0, chatHistory.data?.clearedThroughMessageId || 0)}
+            />}
           </>
         )}
       </div>

@@ -54,6 +54,12 @@ public class PrivacyService {
         row.allowIds = encode(allow);
         row.denyIds = encode(deny);
         if (create) em.persist(row);
+        if (FORWARD.equals(field)) {
+            em.createQuery("update ChatMember member set member.historyRevision = coalesce(member.historyRevision, 0) + 1"
+                    + " where member.chat.id in (select forwarded.chat.id from Message forwarded"
+                    + " where forwarded.forwardedAuthorId = :owner)")
+                .setParameter("owner", owner).executeUpdate();
+        }
         return new Rule(request.audience(), allow, deny);
     }
 

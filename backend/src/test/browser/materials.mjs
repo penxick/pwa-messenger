@@ -49,7 +49,8 @@ try {
   const a = await session('PENX_UI_A_JSON');
   await a.bringToFront();
   const mediaResponse = categoryResponse(a, 'media');
-  await a.getByRole('button', { name: /materialsb @materialsb/ }).click();
+  await a.locator('button.penx-chat-contact-profile').click();
+  await expect(a.getByRole('complementary')).toBeVisible();
   const firstMedia = await data(await mediaResponse);
   assert.equal(firstMedia.items.length, 1); assert.equal(firstMedia.items[0].attachments[0].url, media.imageUrl);
   const panel = a.getByRole('complementary');
@@ -104,7 +105,8 @@ try {
   revokedBlob = blob;
   await expect.poll(() => a.evaluate(url => fetch(url).then(() => false, () => true), blob)).toBe(true);
   await b.bringToFront(); const peerMedia = categoryResponse(b, 'media');
-  await b.getByRole('button', { name: /materialsa @materialsa/ }).click();
+  await b.locator('button.penx-chat-contact-profile').click();
+  await expect(b.getByRole('complementary')).toBeVisible();
   assert.equal((await data(await peerMedia)).items.length, 1);
   await expect(b.getByRole('complementary').getByAltText('catalog-image.png')).toBeVisible();
   await expect.poll(() => b.getByRole('complementary').getByAltText('catalog-image.png').evaluate(element => element.naturalWidth)).toBe(1);
