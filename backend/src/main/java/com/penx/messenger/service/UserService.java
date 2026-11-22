@@ -233,6 +233,10 @@ public class UserService {
             throw new BadRequestException("PublicId обязателен");
         }
 
+        if (birthDate != null && birthDate.isAfter(java.time.LocalDate.now())) {
+            throw new BadRequestException("Дата рождения не может быть в будущем");
+        }
+
         String normalizedPublicId = normalizePublicId(publicId);
 
         User existingUser = userRepository.findByPublicId(normalizedPublicId).orElse(null);

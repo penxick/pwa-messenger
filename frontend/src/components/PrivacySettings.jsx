@@ -12,8 +12,17 @@ const fields = [
   ['avatar', 'Фотография профиля'],
   ['bio', 'О себе'],
 ];
-const audiences = { EVERYONE: 'Все', CONTACTS: 'Контакты', NOBODY: 'Никто' };
+const audiences = { EVERYONE: 'Все', NOBODY: 'Никто' };
 const endpoint = '/api/users/me/privacy';
+
+function normalizeRule(rule) {
+  if (!rule || rule.audience !== 'CONTACTS') return rule;
+  return { ...rule, audience: 'NOBODY' };
+}
+
+function normalizeSettings(settings) {
+  return Object.fromEntries(Object.entries(settings || {}).map(([field, rule]) => [field, normalizeRule(rule)]));
+}
 
 export default function PrivacySettings({ userId, palette, onBack }) {
   const key = accountKey(userId, 'privacy');
@@ -21,13 +30,14 @@ export default function PrivacySettings({ userId, palette, onBack }) {
   const { data, isPending, error, refetch } = useQuery({
     queryKey: key, queryFn: ({ signal }) => request(endpoint, { signal }),
   });
+  const settings = data ? normalizeSettings(data) : null;
   const [field, setField] = useState(null);
   const descriptor = fields.find(([id]) => id === field);
   async function save(draft) {
     const result = await request(endpoint + '/' + field, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft),
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(normalizeRule(draft)),
     });
-    client.setQueryData(key, previous => ({ ...previous, [field]: result }));
+    client.setQueryData(key, previous => ({ ...normalizeSettings(previous), [field]: normalizeRule(result) }));
     void client.invalidateQueries({ queryKey: key });
     setField(null);
   }
@@ -43,11 +53,11 @@ export default function PrivacySettings({ userId, palette, onBack }) {
       </header>
       {isPending && <p role="status">Загрузка настроек…</p>}
       {error && !data && <><p role="alert">{error.message}</p><button type="button" onClick={() => refetch()}>Повторить</button></>}
-      {data && (field ? <PrivacyRule key={field} field={field} rule={data[field]} userId={userId} save={save} /> :
+      {settings && (field ? <PrivacyRule key={field} field={field} rule={settings[field]} userId={userId} save={save} /> :
         <div className="penx-privacy-card">
           {fields.map(([id, label]) => <button type="button" key={id} className="penx-privacy-row"
-            onClick={() => setField(id)} disabled={!data[id]}>
-            <span>{label}</span><span className="penx-privacy-value">{audiences[data[id]?.audience]} <span aria-hidden="true">›</span></span>
+            onClick={() => setField(id)} disabled={!settings[id]}>
+            <span>{label}</span><span className="penx-privacy-value">{audiences[settings[id]?.audience]} <span aria-hidden="true">›</span></span>
           </button>)}
         </div>)}
     </section>
@@ -100,7 +110,7 @@ function PrivacyRule({ field, rule, userId, save }) {
           onChange={() => setDraft(previous => ({ ...previous, audience: id }))} />
       </label>)}
     </fieldset>
-    <p className="penx-privacy-help">Контакты — собеседники, которым вы уже отправили сообщение.</p>
+    <p className="penx-privacy-help">Явный запрет всегда имеет приоритет над разрешением.</p>
     <div className="penx-privacy-card">
       <h2>Исключения</h2>
       {Object.entries({ allow: 'Всегда разрешать', deny: 'Никогда не разрешать' }).map(([id, title]) =>

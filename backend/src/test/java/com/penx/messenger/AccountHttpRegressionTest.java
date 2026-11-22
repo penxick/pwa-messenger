@@ -221,6 +221,34 @@ class AccountHttpRegressionTest {
         login("original123").andExpect(status().isBadRequest());
         login("replacement123").andExpect(status().isOk());
     }
+
+    @Test void validLeapBirthDateSavesButFutureAndImpossibleDatesLeavePreviousValue() throws Exception {
+        var owner = verificationUser("birthdate_validation");
+        owner.setBirthDate(java.time.LocalDate.of(2000, 2, 29));
+        users.saveAndFlush(owner);
+        String bearer = "Bearer " + tokens.create(owner);
+        String endpoint = "/api/users/" + owner.getId() + "/profile";
+        java.util.function.Function<String, String> body = birthDate ->
+            "{\"username\":\"Birthday Owner\",\"publicId\":\"birthdate_validation\","
+                + "\"bio\":\"Synthetic biography\",\"birthDate\":\"" + birthDate + "\",\"avatarUrl\":null}";
+
+        mvc.perform(patch(endpoint).header("Authorization", bearer).contentType("application/json")
+                .content(body.apply("2024-02-29")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.birthDate").value("2024-02-29"));
+        assertEquals(java.time.LocalDate.of(2024, 2, 29), users.findById(owner.getId()).orElseThrow().getBirthDate());
+
+        mvc.perform(patch(endpoint).header("Authorization", bearer).contentType("application/json")
+                .content(body.apply(java.time.LocalDate.now().plusDays(1).toString())))
+            .andExpect(status().isBadRequest());
+        assertEquals(java.time.LocalDate.of(2024, 2, 29), users.findById(owner.getId()).orElseThrow().getBirthDate());
+
+        mvc.perform(patch(endpoint).header("Authorization", bearer).contentType("application/json")
+                .content(body.apply("2025-02-29")))
+            .andExpect(status().isBadRequest());
+        assertEquals(java.time.LocalDate.of(2024, 2, 29), users.findById(owner.getId()).orElseThrow().getBirthDate());
+    }
+
     private org.springframework.test.web.servlet.ResultActions login(String password) throws Exception {
         return mvc.perform(post("/api/users/login").contentType("application/json")
             .content(json.writeValueAsString(java.util.Map.of("publicId", "accountregression", "password", password))));

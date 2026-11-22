@@ -32,7 +32,7 @@ class HistoryPlanTest {
         var statements = CAPTURE.get().stream().filter(sql -> sql.contains(" from messages ")).toList();
         assertEquals(1, statements.size(), "Exactly one message selection expected");
         String sql = statements.getFirst();
-        long[] bindings = ascending ? new long[]{chat, 0, 0, 51} : new long[]{chat, 0, 51};
+        long[] bindings = ascending ? new long[]{chat, 0, user, 0, 51} : new long[]{chat, 0, user, 51};
         assertEquals(bindings.length, sql.chars().filter(character -> character == '?').count());
         for (long binding : bindings) sql = sql.replaceFirst("\\?", Long.toString(binding));
         return sql;
@@ -146,7 +146,7 @@ class HistoryPlanTest {
         queries.put("memberships",new Query(memberSql,java.util.List.of(owner.getId()),12));
         queries.put("latest-correlated-control",new Query(correlatedSql,new java.util.ArrayList<Object>(ids),12));
         queries.put("latest",new Query(latestSql,new java.util.ArrayList<Object>(ids),12));
-        queries.put("unread",new Query(unreadSql,java.util.List.of(owner.getId(),owner.getId()),11));
+        queries.put("unread",new Query(unreadSql,java.util.List.of(owner.getId(),owner.getId(),owner.getId()),11));
         queries.put("public-id-exact",new Query(exactSql,java.util.List.of(peers.getFirst().getPublicId()),1));
         var prefixBindings=new java.util.ArrayList<Object>(java.util.List.of("rareplan",owner.getId()));if(prefixSql.contains("offset ?"))prefixBindings.add(0);prefixBindings.add(20);
         queries.put("public-id-prefix",new Query(prefixSql,prefixBindings,20));

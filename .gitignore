@@ -19,6 +19,7 @@ backend/src/main/resources/application-local.yml
 # Backups
 *.backup
 *.sql
+!scripts/sql/Migrate-PrivacyContactsToNobody.sql
 
 # Misc
 coverage/

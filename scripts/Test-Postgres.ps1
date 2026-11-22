@@ -1,5 +1,5 @@
 # Disposable PostgreSQL only. Never accepts a production URL, credentials or volume.
-param([string]$Image = 'postgres:18.6', [switch]$MeasureIndex, [switch]$MeasureChatLoad)
+param([string]$Image = 'postgres:18.6', [switch]$MeasureIndex, [switch]$MeasureChatLoad, [switch]$FunctionalOnly)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $invocation = [Guid]::NewGuid().ToString('N')
@@ -43,8 +43,28 @@ try {
     if ($LASTEXITCODE -ne 0 -or $binding -notmatch '^127\.0\.0\.1:(\d+)$') { throw 'Unexpected test port binding' }
     $port = $Matches[1]
     $url = "jdbc:postgresql://127.0.0.1:${port}/penx_fixture"
-    & .\mvnw.cmd -B -ntp '-Dtest=ChatRegressionTest,ChatConcurrencyTest,HistoryPlanTest,AuthenticatedChatTest,AttachmentPreviewHttpTest,TwoClientHttpTest,AccountHttpRegressionTest,MessengerApplicationTests' '-DargLine=-Xmx256m -Djava.awt.headless=true' '-Dspring.jpa.hibernate.ddl-auto=create' "-Dspring.datasource.url=$url" '-Dspring.datasource.driver-class-name=org.postgresql.Driver' '-Dspring.datasource.username=penx_fixture' "-Dspring.datasource.password=$password" test
+    $testClasses = 'ChatRegressionTest,ChatConcurrencyTest,HistoryPlanTest,AuthenticatedChatTest,AttachmentPreviewHttpTest,TwoClientHttpTest,AccountHttpRegressionTest,PrivacyHttpTest,MessengerApplicationTests'
+    if ($FunctionalOnly) { $testClasses = $testClasses.Replace(',HistoryPlanTest', '') }
+    & .\mvnw.cmd -B -ntp "-Dtest=$testClasses" '-DargLine=-Xmx256m -Djava.awt.headless=true' '-Dspring.jpa.hibernate.ddl-auto=create' "-Dspring.datasource.url=$url" '-Dspring.datasource.driver-class-name=org.postgresql.Driver' '-Dspring.datasource.username=penx_fixture' "-Dspring.datasource.password=$password" test
     if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL regression failed' }
+    # Verify the privacy audience backfill against a synthetic legacy row, preserving the
+    # explicit allow/deny lists and rejecting CONTACTS after a repeatable application.
+    $privacyFixture = $invocation.Substring(0, 12)
+    $privacyUserId = & docker exec $name psql -U penx_fixture -d penx_fixture -qAt -v ON_ERROR_STOP=1 -c "INSERT INTO public.users(public_id,username,email,password,created_at,email_verified) VALUES ('privacy_$privacyFixture','Privacy fixture','privacy_$privacyFixture@test.invalid','synthetic',now(),false) RETURNING id"
+    if ($LASTEXITCODE -ne 0 -or !$privacyUserId) { throw 'Privacy migration fixture user creation failed' }
+    & docker exec $name psql -U penx_fixture -d penx_fixture -v ON_ERROR_STOP=1 -c "INSERT INTO public.user_privacy_rules(user_id,field,audience,allow_ids,deny_ids) VALUES ($privacyUserId,'birthday','CONTACTS','101,102','102')"
+    if ($LASTEXITCODE -ne 0) { throw 'Privacy migration fixture row creation failed' }
+    $privacySql = Get-Content (Join-Path $PSScriptRoot 'sql/Migrate-PrivacyContactsToNobody.sql') -Raw
+    foreach ($attempt in 1..2) {
+        $privacySql | & docker exec -i $name psql -U penx_fixture -d penx_fixture -v ON_ERROR_STOP=1
+        if ($LASTEXITCODE -ne 0) { throw 'Privacy backfill or repeat application failed' }
+    }
+    $privacyState = & docker exec $name psql -U penx_fixture -d penx_fixture -At -v ON_ERROR_STOP=1 -c "SELECT audience || ':' || allow_ids || ':' || deny_ids FROM public.user_privacy_rules WHERE user_id=$privacyUserId AND field='birthday'"
+    if ($LASTEXITCODE -ne 0 -or $privacyState.Trim() -ne 'NOBODY:101,102:102') { throw 'Privacy backfill changed exception lists or failed to set NOBODY' }
+    $rejectProbe = "DO `$`$ BEGIN BEGIN INSERT INTO public.user_privacy_rules(user_id,field,audience,allow_ids,deny_ids) VALUES ($privacyUserId,'presence','CONTACTS','',''); RAISE EXCEPTION 'CONTACTS unexpectedly accepted'; EXCEPTION WHEN check_violation THEN NULL; END; END `$`$;"
+    & docker exec $name psql -U penx_fixture -d penx_fixture -v ON_ERROR_STOP=1 -c $rejectProbe
+    if ($LASTEXITCODE -ne 0) { throw 'Privacy audience check still accepts CONTACTS' }
+    Write-Output 'PRIVACY MIGRATION OK: legacy CONTACTS mapped to NOBODY, exceptions preserved, repeatable, and CONTACTS rejected'
     # Only in our disposable database: reproduce the old schema after the JVM has exited.
     & docker exec $name psql -U penx_fixture -d penx_fixture -v ON_ERROR_STOP=1 -c 'ALTER TABLE public.messages DROP COLUMN client_request_id'
     if ($LASTEXITCODE -ne 0) { throw 'Legacy schema fixture failed' }
@@ -131,8 +151,15 @@ FROM fixture_chat c CROSS JOIN generate_series(1,100) n;
     if (!$created) {
         # A failed run may still have created a stopped container. Only our nonce
         # permits cleanup; never remove an unrelated container on name collision.
-        $owner = & docker inspect --format '{{index .Config.Labels "penx.test-invocation"}}' $name 2>$null
-        $created = $LASTEXITCODE -eq 0 -and $owner -eq $invocation
+        $labelsJson = & docker inspect --format '{{json .Config.Labels}}' $name 2>$null
+        if ($LASTEXITCODE -eq 0 -and $labelsJson) {
+            try {
+                $labels = $labelsJson | ConvertFrom-Json -ErrorAction Stop
+                $created = $labels.'penx.test-invocation' -eq $invocation
+            } catch {
+                $created = $false
+            }
+        }
     }
     if ($created) {
         # Only this invocation's random container, no volumes and no compose operations.

@@ -132,7 +132,7 @@ class AttachmentPreviewHttpTest {
         mvc.perform(get(path).param("preview", "true").header("Authorization", fixture.peerBearer()))
             .andExpect(status().isForbidden());
         mvc.perform(get(path).param("preview", "true").header("Authorization", fixture.ownerBearer()))
-            .andExpect(status().isInternalServerError());
+            .andExpect(status().isUnprocessableEntity());
     }
 
     @Test void unsupportedSmallAndOversizeImagesDoNotAdvertisePreview() throws Exception {
@@ -181,11 +181,14 @@ class AttachmentPreviewHttpTest {
         JsonNode valid = upload(fixture, "valid.txt", "text/plain", plain);
         for (String mime : new String[]{"invalid", "*/*", "image/*"}) {
             JsonNode malformed = upload(fixture, "invalid-type.bin", mime, new byte[]{1, 2, 3});
+            assertEquals("application/octet-stream", malformed.path("contentType").asText());
             for (boolean preview : new boolean[]{false, true}) {
                 for (int attempt = 0; attempt < 9; attempt++) {
                     mvc.perform(get(malformed.path("url").asText()).param("preview", Boolean.toString(preview))
                             .header("Authorization", fixture.peerBearer()))
-                        .andExpect(status().isInternalServerError());
+                        .andExpect(status().isOk())
+                        .andExpect(content().contentType("application/octet-stream"))
+                        .andExpect(content().bytes(new byte[]{1, 2, 3}));
                 }
                 for (int attempt = 0; attempt < 9; attempt++) {
                     mvc.perform(get(valid.path("url").asText()).header("Authorization", fixture.peerBearer()))
@@ -193,6 +196,68 @@ class AttachmentPreviewHttpTest {
                 }
             }
         }
+    }
+
+    @Test void roundVideoCodecMimeIsNormalizedAndEncryptedBytesCanBeDownloadedByChatPeer() throws Exception {
+        var fixture = conversation();
+        byte[] original = new byte[]{0x1a, 0x45, (byte) 0xdf, (byte) 0xa3, 0x01, 0x02, 0x03};
+        var file = new MockMultipartFile("file", "round-video.webm", "video/webm;codecs=vp8,opus", original);
+
+        var response = mvc.perform(multipart("/api/chats/{chatId}/attachments", fixture.chatId())
+                .file(file)
+                .param("senderId", fixture.owner().getId().toString())
+                .header("Authorization", fixture.ownerBearer()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("attachments[0].attachmentType").value("VIDEO"))
+            .andExpect(jsonPath("attachments[0].contentType").value("video/webm"))
+            .andReturn();
+
+        JsonNode message = json.readTree(response.getResponse().getContentAsByteArray());
+        String path = message.path("attachments").get(0).path("url").asText();
+        createdFiles.add(Path.of(attachments.findByStoredName(message.path("attachments").get(0)
+            .path("storedName").asText()).orElseThrow().getFilePath()));
+        for (boolean preview : new boolean[]{false, true}) {
+            mvc.perform(get(path).param("preview", Boolean.toString(preview))
+                    .header("Authorization", fixture.peerBearer()))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("video/webm"))
+                .andExpect(content().bytes(original));
+        }
+
+        var genericMime = new MockMultipartFile("file", "round-video.webm", "application/octet-stream", original);
+        var inferred = mvc.perform(multipart("/api/chats/{chatId}/attachments", fixture.chatId())
+                .file(genericMime)
+                .param("senderId", fixture.owner().getId().toString())
+                .header("Authorization", fixture.ownerBearer()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("attachments[0].attachmentType").value("VIDEO"))
+            .andExpect(jsonPath("attachments[0].contentType").value("video/webm"))
+            .andReturn();
+        JsonNode inferredMessage = json.readTree(inferred.getResponse().getContentAsByteArray());
+        String inferredPath = inferredMessage.path("attachments").get(0).path("url").asText();
+        createdFiles.add(Path.of(attachments.findByStoredName(inferredMessage.path("attachments").get(0)
+            .path("storedName").asText()).orElseThrow().getFilePath()));
+        mvc.perform(get(inferredPath).header("Authorization", fixture.peerBearer()))
+            .andExpect(status().isOk()).andExpect(content().contentType("video/webm"))
+            .andExpect(content().bytes(original));
+    }
+
+    @Test void legacyVideoCodecMetadataDoesNotBreakChatHistoryOrProtectedDownload() throws Exception {
+        var fixture = conversation();
+        byte[] original = new byte[]{0x01, 0x02, 0x03};
+        JsonNode uploaded = upload(fixture, "round-video.webm", "video/webm", original);
+        var attachment = attachments.findById(uploaded.path("id").asLong()).orElseThrow();
+        attachment.setContentType("video/webm;codecs=vp8,opus");
+        attachments.saveAndFlush(attachment);
+
+        mvc.perform(get("/api/chats/{chatId}/messages/page", fixture.chatId())
+                .header("Authorization", fixture.peerBearer()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("items[?(@.id == " + uploaded.path("messageId").asLong()
+                + ")].attachments[0].contentType").value(org.hamcrest.Matchers.contains("video/webm")));
+        mvc.perform(get(uploaded.path("url").asText()).header("Authorization", fixture.peerBearer()))
+            .andExpect(status().isOk()).andExpect(content().contentType("video/webm"))
+            .andExpect(content().bytes(original));
     }
 
     private void assertOriginal(Conversation fixture, JsonNode uploaded, byte[] original) throws Exception {

@@ -3,7 +3,6 @@ import { sessionSignal } from '../api/session';
 import { canAutoLoadAttachment } from '../api/mediaPolicy';
 import { useProtectedFile } from '../api/useProtectedFile';
 import { getImagePreviewSource } from '../api/mediaPolicy';
-import PreviewAttachmentImage from '../components/PreviewAttachmentImage';
 import ProtectedImage, { DeferredMedia } from "../components/ProtectedImage";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, accountKey } from "../api/queryClient";
@@ -318,10 +317,24 @@ function ChatConversation({ chatId, embedded, isActive }) {
   const [uploading, setUploading] = useState(false);
   const [recording, setRecording] = useState(null);
   const [mediaDraft, setMediaDraft] = useState(null);
+  const [attachmentDrafts, setAttachmentDrafts] = useState([]);
+  const attachmentPreviewUrls = useRef(new Set());
   const draftUrl = mediaDraft?.url;
   useEffect(() => () => {
     if (draftUrl) URL.revokeObjectURL(draftUrl);
   }, [draftUrl]);
+  useEffect(() => () => {
+    attachmentPreviewUrls.current.forEach(url => URL.revokeObjectURL(url));
+    attachmentPreviewUrls.current.clear();
+  }, []);
+  useEffect(() => {
+    const retained = new Set(attachmentDrafts.map(item => item.previewUrl).filter(Boolean));
+    for (const url of attachmentPreviewUrls.current) {
+      if (retained.has(url)) continue;
+      URL.revokeObjectURL(url);
+      attachmentPreviewUrls.current.delete(url);
+    }
+  }, [attachmentDrafts]);
 
   const sendingRef = useRef(false);
   const pendingSendRef = useRef(null);
@@ -557,6 +570,10 @@ function ChatConversation({ chatId, embedded, isActive }) {
       );
       return;
     }
+    if (attachmentDrafts.length) {
+      await sendAttachmentDrafts();
+      return;
+    }
     const messageText = text.trim();
     if (!messageText || sendingRef.current || actionPending.current) return;
     if (editing) {
@@ -599,26 +616,84 @@ function ChatConversation({ chatId, embedded, isActive }) {
     }
   }
 
-  async function handleFileChange(event) {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  function handleFileChange(event) {
+    const files = Array.from(event.target.files || []);
+    if (!files.length) return;
+    const drafts = files.map(file => {
+      const isPreviewable = file.type.startsWith('image/') || file.type.startsWith('video/');
+      const previewUrl = isPreviewable ? URL.createObjectURL(file) : null;
+      if (previewUrl) attachmentPreviewUrls.current.add(previewUrl);
+      return {
+        id: createRequestId(),
+        file,
+        previewUrl,
+        status: 'pending',
+        error: '',
+      };
+    });
+    setAttachmentDrafts(current => [...current, ...drafts]);
+    setError('');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }
 
+  function removeAttachmentDraft(id) {
+    setAttachmentDrafts(current => current.filter(item => item.id !== id));
+  }
+
+  function cancelAttachmentDrafts() {
+    setAttachmentDrafts([]);
+  }
+
+  async function sendAttachmentDrafts() {
+    if (sendingRef.current || uploading) return;
+    const unsent = attachmentDrafts.filter(item => item.status !== 'sent');
+    if (!unsent.length) return;
+    const currentReplyToMessageId = reply?.id ?? null;
+    sendingRef.current = true;
+    setUploading(true);
+    setError('');
+    let sentCount = 0;
     try {
-      setUploading(true);
-      setError("");
-      shouldForceScrollRef.current = true;
-
-      const observedRevision = queryClient.getQueryData(accountKey(userId, 'history', chatId))?.historyRevision;
-      const sent = await uploadAttachment(Number(chatId), user.id, file, reply?.id);
-      history.addSent(sent, observedRevision);
-      setReply(current => current?.id === reply?.id ? null : current);
-    } catch (err) {
-      setError(err.message || "Не удалось отправить файл");
+      for (const draft of unsent) {
+        const replyToMessageId = Object.prototype.hasOwnProperty.call(draft, 'replyToMessageId')
+          ? draft.replyToMessageId
+          : currentReplyToMessageId;
+        setAttachmentDrafts(current => current.map(item => item.id === draft.id
+          ? { ...item, replyToMessageId, status: 'uploading', error: '' }
+          : item));
+        try {
+          const observedRevision = queryClient.getQueryData(accountKey(userId, 'history', chatId))?.historyRevision;
+          const sent = await uploadAttachment(Number(chatId), user.id, draft.file, replyToMessageId);
+          if (sent?.id && String(sent.chatId) === String(chatId)) {
+            history.addSent(sent, observedRevision);
+            shouldForceScrollRef.current = true;
+          }
+          sentCount++;
+          setAttachmentDrafts(current => current.map(item => item.id === draft.id
+            ? { ...item, status: 'sent', error: '' }
+            : item));
+        } catch (err) {
+          const message = err.message || 'Не удалось отправить файл';
+          setError(message);
+          setAttachmentDrafts(current => current.map(item => item.id === draft.id
+            ? { ...item, status: 'failed', error: message }
+            : item));
+        }
+      }
     } finally {
       setUploading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
+      sendingRef.current = false;
+      if (sentCount > 0) {
+        const repliedTo = new Set(unsent.map(item => String(
+          Object.prototype.hasOwnProperty.call(item, 'replyToMessageId') ? item.replyToMessageId : currentReplyToMessageId ?? ''
+        )));
+        setReply(current => current && repliedTo.has(String(current.id)) ? null : current);
       }
+      setAttachmentDrafts(current => {
+        const remaining = current.filter(item => item.status !== 'sent');
+        if (remaining.length === 0) return [];
+        return current;
+      });
     }
   }
 
@@ -1043,8 +1118,15 @@ function ChatConversation({ chatId, embedded, isActive }) {
           preview={messagePreview(editing || reply)}
           onClose={actionBusy ? null : editing ? cancelEdit : () => setReply(null)}
           closeLabel={editing ? 'Отменить редактирование' : 'Отменить ответ'} />}
+        {initialized && !history.denied && !selecting && attachmentDrafts.length > 0 && <AttachmentDraftList
+          items={attachmentDrafts}
+          busy={uploading}
+          onAdd={() => fileInputRef.current?.click()}
+          onRemove={removeAttachmentDraft}
+          onCancel={cancelAttachmentDrafts}
+        />}
         <div className="penx-chat-composer">
-          <input ref={fileInputRef} type="file" onChange={handleFileChange} hidden />
+          <input ref={fileInputRef} type="file" multiple onChange={handleFileChange} hidden />
           {recording ? <LiveRecording recording={recording} />
             : mediaDraft ? <div className="penx-recording penx-recording-draft">
               <button type="button" className="penx-compose-button" disabled={uploading}
@@ -1054,7 +1136,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
                 : <CompactAudioPlayer src={draftUrl} initialDuration={mediaDraft.duration} />}
             </div> : <>
               <button type="button" className="penx-compose-button" onClick={() => fileInputRef.current?.click()}
-                disabled={uploading || actionBusy || Boolean(editing)} title="Прикрепить файл" aria-label="Прикрепить файл">＋</button>
+                disabled={uploading || actionBusy || Boolean(editing) || Boolean(forwardDraft)} title="Прикрепить файл" aria-label="Прикрепить файл">＋</button>
               <textarea ref={composerRef} value={text} rows={1} enterKeyHint="send"
                 onChange={event => {
                   textRevisionRef.current += 1;
@@ -1065,7 +1147,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
             </>}
           {recording ? <button type="button" className="penx-compose-button penx-compose-stop"
             onClick={handleStopRecording} title="Остановить запись" aria-label="Остановить запись"><StopIcon /></button>
-            : !mediaDraft && !editing && !forwardDraft && <>
+            : !mediaDraft && !editing && !forwardDraft && !attachmentDrafts.length && <>
               <button type="button" className="penx-compose-button" onClick={() => handleStartRecording('audio')}
                 disabled={uploading || actionBusy} title="Записать голосовое" aria-label="Записать голосовое"><MicIcon color="currentColor" /></button>
               <button type="button" className="penx-compose-button" onClick={() => handleStartRecording('video')}
@@ -1077,9 +1159,9 @@ function ChatConversation({ chatId, embedded, isActive }) {
               </button>
             </>}
           {!recording && <button type="button" className="penx-compose-button penx-compose-send"
-            onClick={handleSend} disabled={uploading || actionBusy || !(mediaDraft || forwardDraft || text.trim())}
-            aria-label={mediaDraft ? 'Отправить запись' : forwardDraft ? 'Отправить пересылку' : editing ? 'Сохранить' : 'Отправить'}
-            title={mediaDraft ? 'Отправить запись' : forwardDraft ? 'Отправить пересылку' : editing ? 'Сохранить' : 'Отправить'}>
+            onClick={handleSend} disabled={uploading || actionBusy || !(mediaDraft || forwardDraft || attachmentDrafts.length || text.trim())}
+            aria-label={attachmentDrafts.some(item => item.status === 'failed') ? 'Повторить отправку вложений' : attachmentDrafts.length ? 'Отправить вложения' : mediaDraft ? 'Отправить запись' : forwardDraft ? 'Отправить пересылку' : editing ? 'Сохранить' : 'Отправить'}
+            title={attachmentDrafts.some(item => item.status === 'failed') ? 'Повторить отправку вложений' : attachmentDrafts.length ? 'Отправить вложения' : mediaDraft ? 'Отправить запись' : forwardDraft ? 'Отправить пересылку' : editing ? 'Сохранить' : 'Отправить'}>
             {editing ? '✓' : '➤'}
           </button>}
         </div>
@@ -1212,82 +1294,207 @@ function LiveRecording({ recording }) {
   </div>;
 }
 
+function attachmentStatusText(status) {
+  if (status === 'sent') return 'Отправлено';
+  if (status === 'uploading') return 'Отправляется';
+  if (status === 'failed') return 'Ошибка отправки';
+  return 'Ожидает отправки';
+}
+
+function draftFileType(file) {
+  const nameParts = file.name?.split('.') || [];
+  const typeParts = file.type?.split('/') || [];
+  const extension = nameParts.length > 1 ? nameParts[nameParts.length - 1] : '';
+  return (extension || typeParts[typeParts.length - 1] || 'файл').toUpperCase();
+}
+
+function draftFileSize(bytes) {
+  if (bytes < 1024) return `${bytes} Б`;
+  const unit = bytes < 1024 * 1024 ? 'КБ' : 'МБ';
+  const value = bytes < 1024 * 1024 ? bytes / 1024 : bytes / (1024 * 1024);
+  const formatted = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 }).format(value);
+  return `${formatted} ${unit}`;
+}
+
+function AttachmentDraftList({ items, busy, onAdd, onRemove, onCancel }) {
+  return <section className="penx-attachment-draft" aria-label="Черновик вложений">
+    <div className="penx-attachment-draft-list" role="list">
+      {items.map(item => {
+        const isImage = item.file.type.startsWith('image/');
+        const isVideo = item.file.type.startsWith('video/');
+        const isRoundVideo = item.file.name.toLowerCase().startsWith('round-video.');
+        const status = attachmentStatusText(item.status);
+        return <div className="penx-attachment-draft-item" key={item.id} role="listitem"
+          aria-label={`${item.file.name}: ${status}`} data-upload-status={item.status}>
+          {item.previewUrl && isImage && <img className="penx-attachment-draft-image" src={item.previewUrl} alt={item.file.name} />}
+          {item.previewUrl && isVideo && <video className={isRoundVideo ? 'penx-round-video penx-draft-round-video' : 'penx-draft-video'}
+            src={item.previewUrl} playsInline controls preload="metadata" aria-label={`Предпросмотр ${item.file.name}`} />}
+          {!item.previewUrl && <span className="penx-attachment-draft-file-icon" aria-hidden="true">📄</span>}
+          <div className="penx-attachment-draft-info">
+            <strong>{item.file.name}</strong>
+            {!item.previewUrl && <span className="penx-attachment-draft-meta">{draftFileType(item.file)} · {draftFileSize(item.file.size)}</span>}
+            <span>{status}</span>
+            {item.error && <span className="penx-attachment-draft-error" role="alert">{item.error}</span>}
+          </div>
+          {item.status !== 'sent' && <button type="button" className="penx-attachment-draft-remove"
+            aria-label={`Удалить вложение ${item.file.name}`} disabled={busy} onClick={() => onRemove(item.id)}>×</button>}
+        </div>;
+      })}
+    </div>
+    <div className="penx-attachment-draft-actions">
+      <button type="button" disabled={busy} onClick={onAdd}>Добавить файлы</button>
+      <button type="button" aria-label="Отменить вложения" disabled={busy} onClick={onCancel}>Отменить</button>
+    </div>
+  </section>;
+}
+
 function AttachmentView({ attachment, active, chatId }) {
-  if (getImagePreviewSource(attachment)) return <PreviewAttachmentImage attachment={attachment} active={active} chatId={chatId}
-    style={{ width: '100%', maxWidth: 240, borderRadius: 12, display: 'block' }} />;
+  if (!attachment) return null;
+  if (attachment.attachmentType === 'IMAGE') return <ImageAttachmentView attachment={attachment} active={active} chatId={chatId} />;
+  if (attachment.attachmentType === 'VIDEO') return <VideoAttachmentView attachment={attachment} active={active} chatId={chatId} />;
   return <OriginalAttachmentView attachment={attachment} active={active} chatId={chatId} />;
+}
+
+function ImageAttachmentView({ attachment, active, chatId }) {
+  const [requestedOriginal, setRequestedOriginal] = useState(false);
+  const [originalReadyUrl, setOriginalReadyUrl] = useState(null);
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const [waitingForOriginal, setWaitingForOriginal] = useState(false);
+  const [failedImageUrl, setFailedImageUrl] = useState(null);
+  const openWhenReady = useRef(false);
+  const name = attachment.fileName || 'Фото';
+  const previewSource = getImagePreviewSource(attachment);
+  const autoLoadOriginal = !previewSource && canAutoLoadAttachment(attachment);
+  const original = useProtectedFile(attachment.url, active && (autoLoadOriginal || requestedOriginal), chatId);
+  const originalReady = Boolean(original.url && originalReadyUrl === original.url);
+  const preview = useProtectedFile(previewSource, active && Boolean(previewSource) && !originalReady, chatId);
+  const imageSource = previewSource ? (originalReady ? original.url : preview.url) : original.url;
+  const loadError = original.error || (preview.error && !imageSource ? preview.error : null);
+
+  useEffect(() => {
+    if (!viewerOpen) return undefined;
+    const closeOnEscape = event => { if (event.key === 'Escape') setViewerOpen(false); };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [viewerOpen]);
+
+  function requestOriginal() {
+    if (originalReady && original.url) {
+      setViewerOpen(true);
+      return;
+    }
+    openWhenReady.current = true;
+    setWaitingForOriginal(true);
+    if (requestedOriginal && original.error) original.retry();
+    else setRequestedOriginal(true);
+  }
+
+  function decodedOriginal(event) {
+    const image = event.currentTarget;
+    const url = original.url;
+    if (!url) return;
+    Promise.resolve().then(() => image.decode?.()).then(() => {
+      if (!image.isConnected) return;
+      setOriginalReadyUrl(url);
+      setFailedImageUrl(null);
+      if (openWhenReady.current) {
+        openWhenReady.current = false;
+        setWaitingForOriginal(false);
+        setViewerOpen(true);
+      }
+    }).catch(() => {
+      setFailedImageUrl(url);
+      setWaitingForOriginal(false);
+      openWhenReady.current = false;
+    });
+  }
+
+  if (!imageSource && !previewSource && !autoLoadOriginal && !requestedOriginal) {
+    return <button type="button" className="penx-attachment-load" onClick={() => setRequestedOriginal(true)}>
+      Загрузить {name}
+    </button>;
+  }
+
+  if (!imageSource && loadError) return <div className="penx-attachment-load-error" role="alert">
+    <span>{loadError}</span>
+    <button type="button" onClick={() => {
+      if (requestedOriginal) original.retry();
+      else if (preview.error) preview.retry();
+      else setRequestedOriginal(true);
+    }}>Повторить загрузку изображения</button>
+    {previewSource && <button type="button" onClick={() => setRequestedOriginal(true)}>Загрузить оригинал</button>}
+  </div>;
+
+  return <div className="penx-image-attachment">
+    {original.url && !originalReady && <img src={original.url} alt="" aria-hidden="true" className="penx-image-decode-target"
+      onLoad={decodedOriginal} onError={() => setFailedImageUrl(original.url)} />}
+    {imageSource && failedImageUrl !== imageSource ? <button type="button" className="penx-image-open"
+      aria-label={original.error ? `Повторить загрузку оригинала ${name}` : originalReady || previewSource ? `Открыть оригинал ${name}` : `Загрузить оригинал ${name}`}
+      aria-busy={waitingForOriginal && !original.error} disabled={waitingForOriginal && !original.error} onClick={requestOriginal}>
+      <ProtectedImage src={imageSource} alt={name} onError={() => setFailedImageUrl(imageSource)}
+        style={{ width: '100%', maxWidth: 240, height: 'auto', borderRadius: 12, display: 'block', objectFit: 'contain' }} />
+    </button> : imageSource && <span className="penx-attachment-load-error" role="alert">
+      Предпросмотр недоступен. <a href={original.url || imageSource} download={name}>Скачать оригинал</a>
+    </span>}
+    {waitingForOriginal && !original.error && <span className="penx-image-loading">Загружается оригинал…</span>}
+    {(original.error || (failedImageUrl === original.url && original.url)) && <div className="penx-attachment-load-error" role="alert">
+      <span>{original.error || 'Не удалось показать оригинал'}</span>
+      {original.url && <a href={original.url} download={name}>Скачать оригинал</a>}
+      {!original.error && <button type="button" aria-label={`Повторить загрузку оригинала ${name}`} onClick={() => {
+        setFailedImageUrl(null);
+        setWaitingForOriginal(false);
+        openWhenReady.current = false;
+        original.retry();
+      }}>Повторить загрузку оригинала</button>}
+    </div>}
+    {viewerOpen && original.url && <div className="penx-image-viewer" role="dialog" aria-modal="true"
+      aria-label="Оригинал фото" onClick={() => setViewerOpen(false)}>
+      <button type="button" className="penx-image-viewer-close" aria-label="Закрыть оригинал"
+        onClick={event => { event.stopPropagation(); setViewerOpen(false); }}>×</button>
+      <img src={original.url} alt={name} onClick={event => event.stopPropagation()} />
+    </div>}
+  </div>;
+}
+
+function VideoAttachmentView({ attachment, active, chatId }) {
+  const [requested, setRequested] = useState(false);
+  const [failedUrl, setFailedUrl] = useState(null);
+  const name = attachment.fileName || 'видео';
+  const { url, error, retry } = useProtectedFile(attachment.url, active && requested, chatId);
+  const roundVideo = name.toLowerCase().startsWith('round-video.');
+
+  if (!requested) return <button type="button" className="penx-attachment-load" onClick={() => setRequested(true)}>
+    Загрузить {name}
+  </button>;
+  if (error) return <div className="penx-attachment-load-error" role="alert">
+    <span>{error}</span>
+    <button type="button" onClick={retry}>Повторить загрузку видео</button>
+  </div>;
+  if (!url) return <span>Загрузка видео…</span>;
+  if (failedUrl === url) return <div className="penx-video-fallback">
+    <span role="alert">Не удалось воспроизвести видео.</span>
+    <a href={url} download={name}>Скачать {name}</a>
+  </div>;
+
+  return <video key={url} src={url} className={roundVideo ? 'penx-round-video' : 'penx-inline-video'}
+    playsInline controls preload="metadata" onError={() => setFailedUrl(url)} />;
 }
 
 function OriginalAttachmentView({ attachment, active, chatId }) {
   const [requested, setRequested] = useState(false);
-  const [failedImage, setFailedImage] = useState(null);
   const preview = canAutoLoadAttachment(attachment);
-  const { url: blobUrl, error: loadError } = useProtectedFile(attachment?.url, active && (preview || requested), chatId);
-  if (!preview && !requested) return <button type="button" onClick={() => setRequested(true)} style={{ padding: '10px 12px', border: 0, borderRadius: 12, background: 'rgba(0,0,0,0.08)', color: 'inherit', cursor: 'pointer' }}>📄 Загрузить {attachment?.fileName || 'файл'}</button>;
-  if (loadError) return <span style={{ color: "#ef4444" }}>{loadError}</span>;
+  const { url: blobUrl, error: loadError, retry } = useProtectedFile(attachment?.url, active && (preview || requested), chatId);
+  if (!preview && !requested) return <button type="button" className="penx-attachment-load" onClick={() => setRequested(true)}>
+    Загрузить {attachment?.fileName || 'файл'}
+  </button>;
+  if (loadError) return <div className="penx-attachment-load-error" role="alert">
+    <span>{loadError}</span><button type="button" onClick={retry}>Повторить загрузку</button>
+  </div>;
   if (!blobUrl) return <span>Загрузка вложения...</span>;
-
-  if (!attachment) return null;
-
-  if (attachment.attachmentType === "IMAGE") {
-    if (failedImage === blobUrl) return (
-      <span>Предпросмотр недоступен. <a href={blobUrl} download={attachment.fileName}>Скачать оригинал</a></span>
-    );
-    return (
-      <ProtectedImage
-        src={blobUrl}
-        alt={attachment.fileName}
-        onError={() => setFailedImage(blobUrl)}
-        style={{
-          width: "100%",
-          maxWidth: 240,
-          borderRadius: 12,
-          display: "block",
-        }}
-      />
-    );
-  }
-
-  if (attachment.attachmentType === "VIDEO") {
-    return (
-      <video
-        src={blobUrl}
-        className={attachment.fileName?.startsWith('round-video.') ? 'penx-round-video' : undefined}
-        playsInline
-        controls
-        style={{
-          width: "100%",
-          maxWidth: 240,
-          borderRadius: 12,
-          display: "block",
-        }}
-      />
-    );
-  }
-
-  if (attachment.attachmentType === "AUDIO") {
-    return (
-      <CompactAudioPlayer src={blobUrl} />
-    );
-  }
-
-  return (
-    <a
-      href={blobUrl}
-      target="_blank"
-      rel="noreferrer"
-      style={{
-        display: "block",
-        padding: "10px 12px",
-        borderRadius: 12,
-        background: "rgba(0,0,0,0.08)",
-        textDecoration: "none",
-        color: "inherit",
-      }}
-    >
-      📄 {attachment.fileName}
-    </a>
-  );
+  if (attachment.attachmentType === 'AUDIO') return <CompactAudioPlayer src={blobUrl} />;
+  return <a className="penx-attachment-file" href={blobUrl} target="_blank" rel="noreferrer" download={attachment.fileName}>
+    📄 {attachment.fileName}
+  </a>;
 }
 
 function CompactAudioPlayer({ src, initialDuration = 0 }) {

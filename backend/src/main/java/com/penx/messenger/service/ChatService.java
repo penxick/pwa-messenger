@@ -24,6 +24,7 @@ import com.penx.messenger.enums.ChatMemberRole;
 import com.penx.messenger.enums.ChatType;
 import com.penx.messenger.enums.MessageType;
 import com.penx.messenger.exception.BadRequestException;
+import com.penx.messenger.exception.AttachmentUnavailableException;
 import com.penx.messenger.exception.UserNotFoundException;
 import com.penx.messenger.repository.AttachmentRepository;
 import com.penx.messenger.repository.ChatMemberRepository;
@@ -276,10 +277,7 @@ public class ChatService {
             originalFileName = "file";
         }
 
-        String contentType = file.getContentType();
-        if (contentType == null || contentType.isBlank()) {
-            contentType = "application/octet-stream";
-        }
+        String contentType = normalizeAttachmentContentType(file.getContentType(), originalFileName);
 
         // Новые вложения всегда записываются зашифрованными. Старые файлы не изменяем.
         String storedName = UUID.randomUUID() + ".enc";
@@ -306,7 +304,7 @@ public class ChatService {
         var members = chatMemberRepository.findByChatId(normalizedChatId);
         var actor = requireMember(members, normalizedSenderId);
         validateReply(replyToMessageId, actor);
-        AttachmentType attachmentType = detectAttachmentType(contentType);
+        AttachmentType attachmentType = detectAttachmentType(contentType, originalFileName);
 
         Message message = new Message();
         message.setChat(chat);
@@ -367,15 +365,14 @@ public class ChatService {
             }
             return new UrlResource(filePath.toUri());
         } catch (IOException e) {
-            throw new RuntimeException("Ошибка чтения вложения", e);
+            throw new AttachmentUnavailableException(e);
         }
     }
 
     public String getAttachmentContentType(String storedName) {
         Attachment attachment = attachmentRepository.findByStoredName(storedName)
                 .orElseThrow(() -> new BadRequestException("Файл не найден"));
-        String type = attachment.getContentType();
-        return type == null || type.isBlank() ? "application/octet-stream" : type;
+        return normalizeAttachmentContentType(attachment.getContentType(), attachment.getFileName());
     }
 
     public record AttachmentRepresentation(MediaType contentType, Resource resource) {}
@@ -384,8 +381,7 @@ public class ChatService {
     public AttachmentRepresentation loadAttachmentRepresentation(String storedName, boolean preview) {
         Attachment attachment = attachmentRepository.findByStoredName(storedName)
             .orElseThrow(() -> new BadRequestException("Файл не найден"));
-        String contentType = attachment.getContentType();
-        if (contentType == null || contentType.isBlank()) contentType = "application/octet-stream";
+        String contentType = normalizeAttachmentContentType(attachment.getContentType(), attachment.getFileName());
         // Validate response metadata before opening a decrypted stream that HTTP would otherwise never own.
         MediaType parsedContentType = MediaType.parseMediaType(contentType);
         if (!parsedContentType.isConcrete()) throw new IllegalArgumentException("Attachment content type must be concrete");
@@ -706,12 +702,12 @@ public class ChatService {
                 attachment.getId(),
                 attachment.getFileName(),
                 attachment.getStoredName(),
-                attachment.getContentType(),
+                normalizeAttachmentContentType(attachment.getContentType(), attachment.getFileName()),
                 attachment.getFileSize(),
                 attachment.getAttachmentType(),
                 "/api/chats/files/" + attachment.getStoredName()
         );
-        if (AttachmentPreview.eligible(attachment.getAttachmentType(), attachment.getContentType(), attachment.getFileSize())) {
+        if (AttachmentPreview.eligible(attachment.getAttachmentType(), response.getContentType(), attachment.getFileSize())) {
             response.setPreviewUrl(response.getUrl() + "?preview=true");
         }
         return response;
@@ -854,7 +850,16 @@ public class ChatService {
         return false;
     }
 
-    private AttachmentType detectAttachmentType(String contentType) {
+    private AttachmentType detectAttachmentType(String contentType, String fileName) {
+        String inferred = inferAttachmentContentType(fileName);
+        if (fileName != null && fileName.toLowerCase(Locale.ROOT).startsWith("round-video.")
+                && inferred.startsWith("video/")) {
+            return AttachmentType.VIDEO;
+        }
+        if ((contentType == null || "application/octet-stream".equalsIgnoreCase(contentType))
+                && inferred.startsWith("video/")) {
+            return AttachmentType.VIDEO;
+        }
         String lower = contentType.toLowerCase(Locale.ROOT);
 
         if (lower.startsWith("image/")) {
@@ -870,6 +875,81 @@ public class ChatService {
         }
 
         return AttachmentType.FILE;
+    }
+
+    /**
+     * Multipart MediaRecorder MIME values may contain an unquoted codec list (for example
+     * "video/webm;codecs=vp8,opus"), which Spring's response header parser rejects. Store and
+     * expose a concrete base type for video while preserving valid parameters on other media.
+     * Legacy malformed values are normalized at read time as well, so one old row cannot make
+     * a protected attachment response fail before the browser can offer a download fallback.
+     */
+    private String normalizeAttachmentContentType(String contentType, String fileName) {
+        String candidate = contentType == null ? "" : contentType.trim();
+        String inferredType = inferAttachmentContentType(fileName);
+        if (fileName != null && fileName.toLowerCase(Locale.ROOT).startsWith("round-video.")
+                && inferredType.startsWith("video/")) {
+            return inferredType;
+        }
+        if (!candidate.isEmpty()) {
+            try {
+                MediaType parsed = MediaType.parseMediaType(candidate);
+                if (parsed.isConcrete()) {
+                    if ("video".equalsIgnoreCase(parsed.getType())) {
+                        return parsed.getType().toLowerCase(Locale.ROOT) + "/" + parsed.getSubtype().toLowerCase(Locale.ROOT);
+                    }
+                    if ("application".equalsIgnoreCase(parsed.getType())
+                            && "octet-stream".equalsIgnoreCase(parsed.getSubtype())
+                            && !"application/octet-stream".equals(inferredType)) {
+                        return inferredType;
+                    }
+                    return parsed.toString();
+                }
+            } catch (org.springframework.http.InvalidMediaTypeException ignored) {
+                // Retry the valid base media type below; malformed codec parameters are not
+                // needed to select an inline video renderer or decode the protected bytes.
+            }
+
+            int parameterStart = candidate.indexOf(';');
+            if (parameterStart > 0) {
+                String base = candidate.substring(0, parameterStart).trim();
+                try {
+                    MediaType parsedBase = MediaType.parseMediaType(base);
+                    if (parsedBase.isConcrete()) {
+                        return parsedBase.getType().toLowerCase(Locale.ROOT) + "/"
+                            + parsedBase.getSubtype().toLowerCase(Locale.ROOT);
+                    }
+                } catch (org.springframework.http.InvalidMediaTypeException ignored) {
+                    // Fall back to a known extension or an opaque download.
+                }
+            }
+        }
+        return inferredType;
+    }
+
+    private String inferAttachmentContentType(String fileName) {
+        String lowerName = fileName == null ? "" : fileName.toLowerCase(Locale.ROOT);
+        String extension = extractExtension(lowerName);
+        return switch (extension) {
+            case ".jpg", ".jpeg" -> "image/jpeg";
+            case ".png" -> "image/png";
+            case ".gif" -> "image/gif";
+            case ".webp" -> "image/webp";
+            case ".heic" -> "image/heic";
+            case ".heif" -> "image/heif";
+            case ".mp4" -> "video/mp4";
+            case ".mov" -> "video/quicktime";
+            case ".m4v" -> "video/x-m4v";
+            case ".webm" -> "video/webm";
+            case ".mkv" -> "video/x-matroska";
+            case ".avi" -> "video/x-msvideo";
+            case ".3gp" -> "video/3gpp";
+            case ".mp3" -> "audio/mpeg";
+            case ".m4a" -> "audio/mp4";
+            case ".ogg", ".opus" -> "audio/ogg";
+            case ".wav" -> "audio/wav";
+            default -> "application/octet-stream";
+        };
     }
 
     private String extractExtension(String fileName) {

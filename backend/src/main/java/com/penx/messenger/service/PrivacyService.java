@@ -23,7 +23,7 @@ public class PrivacyService {
         FORWARD = "forward", AVATAR = "avatar", BIO = "bio";
     private static final List<String> FIELDS = List.of(PRESENCE, EMAIL, BIRTHDAY, FORWARD, AVATAR, BIO);
 
-    public enum Audience { EVERYONE, CONTACTS, NOBODY }
+    public enum Audience { EVERYONE, NOBODY }
     public record Rule(Audience audience, List<Long> allow, List<Long> deny) {}
 
     @PersistenceContext
@@ -80,7 +80,8 @@ public class PrivacyService {
     }
 
     private static Rule fromRow(UserPrivacyRule row) {
-        return new Rule(Audience.valueOf(row.audience), decode(row.allowIds), decode(row.denyIds));
+        Audience audience = "CONTACTS".equals(row.audience) ? Audience.NOBODY : Audience.valueOf(row.audience);
+        return new Rule(audience, decode(row.allowIds), decode(row.denyIds));
     }
 
     private static Rule defaultRule(String field) {
@@ -118,13 +119,6 @@ public class PrivacyService {
         var rows = owners.isEmpty() ? List.<UserPrivacyRule>of() : findRules(owners, fields);
         var rulesByField = rows.stream().collect(Collectors.groupingBy(r -> r.field,
             Collectors.toMap(r -> r.userId, PrivacyService::fromRow)));
-        Set<Long> contacts = rows.stream().anyMatch(r -> r.audience.equals("CONTACTS"))
-            ? Set.copyOf(em.createQuery("select distinct peer.user.id from ChatMember peer, ChatMember me"
-                + " where peer.chat = me.chat and me.user.id = :viewer and peer.user.id in :owners"
-                + " and peer.chat.type = com.penx.messenger.enums.ChatType.PRIVATE"
-                + " and exists (select m.id from Message m where m.chat = peer.chat"
-                + " and m.sender = peer.user and m.deletedAt is null)", Long.class)
-                .setParameter("viewer", viewer).setParameter("owners", owners).getResultList()) : Set.of();
         Map<String, Set<Long>> allowed = new LinkedHashMap<>();
         for (String field : fields) {
             Map<Long, Rule> byOwner = rulesByField.getOrDefault(field, Map.of());
@@ -132,8 +126,7 @@ public class PrivacyService {
                 if (owner == viewer) return true;
                 Rule rule = byOwner.getOrDefault(owner, defaultRule(field));
                 return !rule.deny().contains(viewer) && (rule.allow().contains(viewer)
-                    || rule.audience() == Audience.EVERYONE
-                    || rule.audience() == Audience.CONTACTS && contacts.contains(owner));
+                    || rule.audience() == Audience.EVERYONE);
             }).collect(Collectors.toSet()));
         }
         return allowed;

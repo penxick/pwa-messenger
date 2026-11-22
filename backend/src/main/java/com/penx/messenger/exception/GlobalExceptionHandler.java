@@ -60,6 +60,11 @@ public class GlobalExceptionHandler {
                 .body(buildResponse(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage()).getBody());
     }
 
+    @ExceptionHandler(AttachmentUnavailableException.class)
+    public ResponseEntity<Map<String, Object>> handleAttachmentUnavailable(AttachmentUnavailableException ex) {
+        return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY, "Вложение повреждено или недоступно");
+    }
+
     @ExceptionHandler({org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
             org.springframework.web.multipart.support.MissingServletRequestPartException.class,
             org.springframework.web.bind.MissingServletRequestParameterException.class})

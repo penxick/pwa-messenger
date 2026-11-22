@@ -87,9 +87,18 @@ function formatBirthDateForInput(value) {
   return value;
 }
 
+function localDateInputValue(date = new Date()) {
+  return [
+    String(date.getFullYear()).padStart(4, "0"),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
 function ProfilePage({ embedded = false, onBack }) {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
+  const birthDateInputRef = useRef(null);
 
   const [themeSettings] = useState(getSavedThemeSettings());
   const palette = useMemo(
@@ -115,6 +124,7 @@ function ProfilePage({ embedded = false, onBack }) {
 
   const user = JSON.parse(localStorage.getItem("user") || "null");
   const userId = user?.id;
+  const maxBirthDate = localDateInputValue();
 
   useEffect(() => {
     document.body.style.margin = "0";
@@ -204,10 +214,19 @@ function ProfilePage({ embedded = false, onBack }) {
   }
 
   async function handleSave() {
+    setError("");
+    setSuccess("");
+    const validity = birthDateInputRef.current?.validity;
+    if (form.birthDate && (form.birthDate > maxBirthDate || validity?.rangeOverflow)) {
+      setError("Дата рождения не может быть в будущем");
+      return;
+    }
+    if (form.birthDate && validity?.valid === false) {
+      setError("Укажите корректную дату рождения");
+      return;
+    }
     try {
       setSaving(true);
-      setError("");
-      setSuccess("");
 
       const response = await authFetch(`/api/users/${user.id}/profile`, {
         method: "PATCH",
@@ -457,6 +476,8 @@ function ProfilePage({ embedded = false, onBack }) {
               <Input
                 type="date"
                 value={form.birthDate}
+                ref={birthDateInputRef}
+                max={maxBirthDate}
                 onChange={(e) => handleChange("birthDate", e.target.value)}
                 disabled={!isEditing}
                 palette={palette}
@@ -464,6 +485,7 @@ function ProfilePage({ embedded = false, onBack }) {
 
               {error && (
                 <div
+                  role="alert"
                   style={{
                     marginTop: 14,
                     color: "#ff5b5b",

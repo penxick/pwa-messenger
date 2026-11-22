@@ -30,18 +30,19 @@ async function fixture(page, failOriginal = false, bodies = { preview: png, orig
   return calls;
 }
 
-test('image loads thumbnail first and original only after keyboard action', async ({ page }) => {
+test('image loads thumbnail first and opens original in full-screen after keyboard action', async ({ page }) => {
   const calls = await fixture(page);
-  const image = page.getByAltText('Preview photo.png');
+  const image = page.locator('.penx-image-attachment .penx-image-open img[alt="Preview photo.png"]');
   await expect(image).toBeVisible();
   await expect.poll(() => calls.preview).toBe(1);
   expect(calls.original).toBe(0);
   const box = await image.boundingBox();
-  const action = page.getByRole('button', { name: 'Загрузить оригинал Preview photo.png', exact: true });
+  const action = page.getByRole('button', { name: 'Открыть оригинал Preview photo.png', exact: true });
   await action.focus(); await action.press('Enter');
   await expect.poll(() => calls.original).toBe(1);
-  await expect(action).toHaveCount(0);
-  await expect.poll(() => image.evaluate(element => element.naturalWidth)).toBe(1);
+  const viewer = page.getByRole('dialog', { name: 'Оригинал фото' });
+  await expect(viewer).toBeVisible();
+  await expect.poll(() => viewer.getByAltText('Preview photo.png').evaluate(element => element.naturalWidth)).toBe(1);
   const fullBox = await image.boundingBox();
   expect(Math.abs(fullBox.width - box.width)).toBeLessThan(1);
   expect(Math.abs(fullBox.height - box.height)).toBeLessThan(1);
@@ -72,11 +73,12 @@ for (const width of [390, 1440]) {
       });
     });
     const calls = await fixture(page, false, { preview: Buffer.from(encoded[0], 'base64'), original: Buffer.from(encoded[1], 'base64') });
-    const image = page.getByAltText('Preview photo.png');
+    const image = page.locator('.penx-image-attachment .penx-image-open img[alt="Preview photo.png"]');
     await expect.poll(() => image.evaluate(element => element.naturalWidth)).toBe(320);
     const before = await image.boundingBox();
     await page.screenshot({ path: testInfo.outputPath('thumbnail.png') });
-    await page.getByRole('button', { name: 'Загрузить оригинал Preview photo.png', exact: true }).click();
+    await page.getByRole('button', { name: 'Открыть оригинал Preview photo.png', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Оригинал фото' })).toBeVisible();
     await expect.poll(() => image.evaluate(element => element.naturalWidth)).toBe(800);
     const after = await image.boundingBox();
     expect(Math.abs(before.width - after.width)).toBeLessThan(1);
@@ -89,9 +91,9 @@ for (const width of [390, 1440]) {
 test('failed original retains thumbnail and an explicit retry succeeds', async ({ page }) => {
   const calls = await fixture(page, true);
   await expect.poll(() => calls.preview).toBe(1);
-  const image = page.getByAltText('Preview photo.png');
+  const image = page.locator('.penx-image-attachment .penx-image-open img[alt="Preview photo.png"]');
   const thumbnail = await image.getAttribute('src');
-  await page.getByRole('button', { name: 'Загрузить оригинал Preview photo.png', exact: true }).click();
+  await page.getByRole('button', { name: 'Открыть оригинал Preview photo.png', exact: true }).click();
   await expect.poll(() => calls.original).toBe(1);
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(image).toHaveAttribute('src', thumbnail);
@@ -111,17 +113,17 @@ test('thumbnail stays visible until the downloaded original is decoded', async (
     };
   });
   const calls = await fixture(page);
-  const image = page.getByAltText('Preview photo.png');
+  const image = page.locator('.penx-image-attachment .penx-image-open img[alt="Preview photo.png"]');
   await expect.poll(() => image.evaluate(element => element.naturalWidth)).toBe(1);
   const thumbnail = await image.getAttribute('src');
-  const action = page.getByRole('button', { name: 'Загрузить оригинал Preview photo.png', exact: true });
+  const action = page.getByRole('button', { name: 'Открыть оригинал Preview photo.png', exact: true });
   await action.click();
   await expect.poll(() => calls.original).toBe(1);
   await expect.poll(() => page.evaluate(() => window.originalDecodeStarted)).toBe(true);
   await expect(image).toHaveAttribute('src', thumbnail);
   await expect(action).toBeDisabled();
   await page.evaluate(() => window.finishOriginalDecode());
-  await expect(action).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Оригинал фото' })).toBeVisible();
   await expect.poll(() => image.getAttribute('src')).not.toBe(thumbnail);
 });
 
@@ -135,11 +137,11 @@ test('decode failure retains thumbnail and retries the original over HTTP', asyn
     };
   });
   const calls = await fixture(page);
-  const image = page.getByAltText('Preview photo.png');
+  const image = page.locator('.penx-image-attachment .penx-image-open img[alt="Preview photo.png"]');
   await expect.poll(() => image.evaluate(element => element.naturalWidth)).toBe(1);
   const thumbnail = await image.getAttribute('src');
-  await page.getByRole('button', { name: 'Загрузить оригинал Preview photo.png', exact: true }).click();
-  await expect(page.getByRole('alert')).toHaveText('Не удалось показать оригинал');
+  await page.getByRole('button', { name: 'Открыть оригинал Preview photo.png', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Не удалось показать оригинал');
   await expect(image).toHaveAttribute('src', thumbnail);
   await page.getByRole('button', { name: 'Повторить загрузку оригинала Preview photo.png', exact: true }).click();
   await expect.poll(() => calls.original).toBe(2);

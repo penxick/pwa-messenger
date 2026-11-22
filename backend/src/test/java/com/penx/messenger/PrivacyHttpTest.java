@@ -2,16 +2,19 @@ package com.penx.messenger;
 
 import com.penx.messenger.dto.*;
 import com.penx.messenger.entity.User;
+import com.penx.messenger.entity.UserPrivacyRule;
 import com.penx.messenger.repository.UserRepository;
 import com.penx.messenger.service.ChatService;
 import com.penx.messenger.service.PrivacyService;
 import com.penx.messenger.service.TokenService;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,6 +30,7 @@ class PrivacyHttpTest {
     @Autowired UserRepository users;
     @Autowired TokenService tokens;
     @Autowired PrivacyService privacy;
+    @Autowired EntityManager entityManager;
 
     @Test void profilePresenceAndForwardLinkRespectAudienceAndDenyPrecedence() throws Exception {
         User owner = user("privacy_owner"), peer = user("privacy_peer"), stranger = user("privacy_stranger");
@@ -36,14 +40,14 @@ class PrivacyHttpTest {
         long source = chats.openPrivateChat(new OpenPrivateChatRequest(peer.getId(), owner.getPublicId())).getId();
         long destination = chats.openPrivateChat(new OpenPrivateChatRequest(peer.getId(), stranger.getPublicId())).getId();
         String profile = "/api/users/" + owner.getId() + "/public-profile";
-        rule(ownerAuth, "email", "CONTACTS", "", "");
+        rule(ownerAuth, "email", "NOBODY", "", "");
         rule(ownerAuth, "bio", "EVERYONE", peer.getId().toString(), peer.getId().toString());
         rule(ownerAuth, "birthday", "NOBODY", "", "");
         rule(ownerAuth, "avatar", "NOBODY", "", "");
         rule(ownerAuth, "presence", "NOBODY", "", "");
-        rule(ownerAuth, "forward", "CONTACTS", "", "");
+        rule(ownerAuth, "forward", "EVERYONE", "", "");
         mvc.perform(get("/api/users/me/privacy").header("Authorization", ownerAuth))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.email.audience").value("CONTACTS"));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.email.audience").value("NOBODY"));
         mvc.perform(get(profile).header("Authorization", peerAuth)).andExpect(status().isOk())
             .andExpect(jsonPath("$.email").isEmpty()).andExpect(jsonPath("$.bio").isEmpty())
             .andExpect(jsonPath("$.birthDate").isEmpty()).andExpect(jsonPath("$.avatarUrl").isEmpty());
@@ -58,15 +62,15 @@ class PrivacyHttpTest {
 
         var original = chats.sendMessage(new SendMessageRequest(source, owner.getId(), "synthetic"));
         mvc.perform(get(profile).header("Authorization", peerAuth)).andExpect(status().isOk())
-            .andExpect(jsonPath("$.email").value(owner.getEmail())).andExpect(jsonPath("$.bio").isEmpty());
+            .andExpect(jsonPath("$.email").isEmpty()).andExpect(jsonPath("$.bio").isEmpty());
         mvc.perform(get(profile).header("Authorization", strangerAuth)).andExpect(status().isOk())
             .andExpect(jsonPath("$.email").isEmpty());
         var copied = chats.forwardMessages(source, destination, peer.getId(), java.util.List.of(original.getId()),
             UUID.randomUUID().toString()).messages().getFirst();
         assertEquals(owner.getId(), copied.getForwardedAuthorId());
         var projected = chats.getChatMessages(destination, stranger.getId()).getFirst();
-        assertNull(projected.getForwardedAuthorId());
-        assertNull(projected.getForwardedAuthorName());
+        assertEquals(owner.getId(), projected.getForwardedAuthorId());
+        assertEquals(owner.getUsername(), projected.getForwardedAuthorName());
     }
 
     @Test void privacyChangesRefreshExistingForwardedMessagesAndKeepHiddenAttributionHidden() throws Exception {
@@ -118,9 +122,9 @@ class PrivacyHttpTest {
 
         for (String field : fields) {
             privacy.update(owner.getId(), field,
-                new PrivacyService.Rule(PrivacyService.Audience.CONTACTS, java.util.List.of(), java.util.List.of()));
+                new PrivacyService.Rule(PrivacyService.Audience.EVERYONE, java.util.List.of(), java.util.List.of()));
             assertTrue(privacy.visibleOwners(contact.getId(), java.util.List.of(owner.getId()), field).contains(owner.getId()), field);
-            assertFalse(privacy.visibleOwners(stranger.getId(), java.util.List.of(owner.getId()), field).contains(owner.getId()), field);
+            assertTrue(privacy.visibleOwners(stranger.getId(), java.util.List.of(owner.getId()), field).contains(owner.getId()), field);
 
             privacy.update(owner.getId(), field,
                 new PrivacyService.Rule(PrivacyService.Audience.EVERYONE, java.util.List.of(), java.util.List.of(contact.getId())));
@@ -151,6 +155,51 @@ class PrivacyHttpTest {
         assertEquals(com.penx.messenger.enums.AttachmentType.AUDIO, chats.getChat(chat, peer.getId()).getLastAttachmentType());
         assertEquals(com.penx.messenger.enums.AttachmentType.AUDIO, chats.getUserChats(peer.getId()).getFirst().getLastAttachmentType());
         chats.deleteChat(chat, sender.getId(), true);
+    }
+
+    @Test void incomingLegacyContactsAudienceIsRejectedWithoutPersistingExceptions() throws Exception {
+        User owner = user("privacy_legacy_input_owner");
+        User allowed = user("privacy_legacy_input_allowed");
+        User denied = user("privacy_legacy_input_denied");
+        String bearer = "Bearer " + tokens.create(owner);
+        String body = "{\"audience\":\"CONTACTS\",\"allow\":[%d,%d],\"deny\":[%d]}"
+            .formatted(allowed.getId(), denied.getId(), denied.getId());
+
+        mvc.perform(put("/api/users/me/privacy/birthday").header("Authorization", bearer)
+                .contentType("application/json").content(body))
+            .andExpect(status().isBadRequest());
+
+        assertEquals(new PrivacyService.Rule(PrivacyService.Audience.EVERYONE, java.util.List.of(), java.util.List.of()),
+            privacy.getSettings(owner.getId()).get(PrivacyService.BIRTHDAY));
+    }
+
+    @Test @Transactional void storedLegacyContactsAudienceReadsAsNobodyWithExceptionsIntact() throws Exception {
+        User owner = user("privacy_legacy_stored_owner"), contact = user("privacy_legacy_stored_contact");
+        User allowed = user("privacy_legacy_stored_allowed"), denied = user("privacy_legacy_stored_denied");
+        long relationship = chats.openPrivateChat(new OpenPrivateChatRequest(owner.getId(), contact.getPublicId())).getId();
+        chats.sendMessage(new SendMessageRequest(relationship, owner.getId(), "synthetic contact history"));
+
+        UserPrivacyRule row = new UserPrivacyRule(owner.getId(), PrivacyService.BIRTHDAY);
+        row.audience = "CONTACTS";
+        row.allowIds = allowed.getId() + "," + denied.getId();
+        row.denyIds = denied.getId().toString();
+        entityManager.persist(row);
+        entityManager.flush();
+        entityManager.clear();
+        String bearer = "Bearer " + tokens.create(owner);
+
+        mvc.perform(get("/api/users/me/privacy").header("Authorization", bearer))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.birthday.audience").value("NOBODY"))
+            .andExpect(jsonPath("$.birthday.allow[0]").value(allowed.getId()))
+            .andExpect(jsonPath("$.birthday.allow[1]").value(denied.getId()))
+            .andExpect(jsonPath("$.birthday.deny[0]").value(denied.getId()));
+        assertFalse(privacy.visibleOwners(contact.getId(), java.util.List.of(owner.getId()),
+            PrivacyService.BIRTHDAY).contains(owner.getId()));
+        assertTrue(privacy.visibleOwners(allowed.getId(), java.util.List.of(owner.getId()),
+            PrivacyService.BIRTHDAY).contains(owner.getId()));
+        assertFalse(privacy.visibleOwners(denied.getId(), java.util.List.of(owner.getId()),
+            PrivacyService.BIRTHDAY).contains(owner.getId()));
     }
 
     private void rule(String bearer, String field, String audience, String allow, String deny) throws Exception {
