@@ -1,4 +1,5 @@
 import { createRequestId } from '../api/requestId';
+import { captureRoundPoster, createRoundPoster } from '../api/mediaPoster';
 import { sessionSignal } from '../api/session';
 import { canAutoLoadAttachment } from '../api/mediaPolicy';
 import { useProtectedFile } from '../api/useProtectedFile';
@@ -14,7 +15,7 @@ import ContactInfoPanel from "../components/ContactInfoPanel";
 import { useSavedTheme } from '../api/theme';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { authFetch, getChatInfo, sendMessage, uploadAttachment, markChatRead } from "../api/api";
+import { authFetch, request, getChatInfo, sendMessage, uploadAttachment, markChatRead } from "../api/api";
 import { ActionDialog, ForwardRecipients, MessageRow, QuoteBar } from '../components/ChatMessageActions';
 import { deleteMessages, editMessage, forwardMessages, pinMessage } from '../api/messageActions';
 import { getCachedChats } from "../api/sessionCache";
@@ -191,6 +192,20 @@ function StopIcon({ color = "#ffffff", size = 14 }) {
 
 const EMPTY_MESSAGES = [];
 
+function isRoundAttachment(attachment) {
+  return attachment?.attachmentType === 'VIDEO' && attachment.fileName?.toLowerCase().startsWith('round-video.');
+}
+
+function isVoiceAttachment(attachment) {
+  return attachment?.attachmentType === 'AUDIO' && attachment.fileName?.toLowerCase().startsWith('voice-message.');
+}
+
+function durationLabel(value) {
+  if (!Number.isFinite(value) || value < 0) return '--:--';
+  const seconds = Math.floor(value);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 function messagePreview(message) {
   return message?.text?.trim() || message?.attachments?.[0]?.fileName || 'Вложение';
 }
@@ -215,6 +230,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
 
   const mediaRecorderRef = useRef(null);
   const mediaStreamRef = useRef(null);
+  const liveVideoRef = useRef(null);
+  const posterPromiseRef = useRef(null);
   const recordingScopeRef = useRef(null);
   const recordingPendingRef = useRef(false);
   useLayoutEffect(() => {
@@ -247,6 +264,24 @@ function ChatConversation({ chatId, embedded, isActive }) {
 
   const history = useChatHistory(userId, chatId, isActive);
   const messages = history.data?.items || EMPTY_MESSAGES;
+  const trackedIds = messages.filter(message => message.attachments?.some(a => isRoundAttachment(a) || isVoiceAttachment(a)))
+    .map(message => message.id).join(',');
+  const mediaKey = accountKey(userId, 'media-views', chatId, trackedIds);
+  const mediaViews = useQuery({
+    queryKey: mediaKey,
+    enabled: Boolean(isActive && userId && chatId && trackedIds && !history.denied),
+    refetchInterval: 10000,
+    queryFn: async ({ signal }) => {
+      const ids = trackedIds.split(',');
+      const results = await Promise.all(Array.from({ length: Math.ceil(ids.length / 100) }, (_, index) =>
+        request(`/api/chats/${chatId}/media-views?ids=${ids.slice(index * 100, (index + 1) * 100).join(',')}`, { signal })));
+      return Object.assign({}, ...results);
+    },
+  });
+  async function markMediaViewed(messageId) {
+    await request(`/api/chats/${chatId}/messages/${messageId}/media-view`, { method: 'PUT' });
+    await queryClient.invalidateQueries({ queryKey: accountKey(userId, 'media-views', chatId) });
+  }
   const loadingMessages = history.isPending;
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [text, setText] = useState("");
@@ -546,7 +581,12 @@ function ChatConversation({ chatId, embedded, isActive }) {
         setError('');
         setUploading(true);
         const observedRevision = queryClient.getQueryData(accountKey(userId, 'history', chatId))?.historyRevision;
-        const sent = await uploadAttachment(Number(chatId), user.id, mediaDraft.file, reply?.id);
+        const lifetime = sessionSignal();
+        const poster = mediaDraft.kind === 'video'
+          ? (await mediaDraft.posterPromise) || await createRoundPoster(mediaDraft.file) : null;
+        if (lifetime.aborted) throw new DOMException('Session changed', 'AbortError');
+        const sent = await uploadAttachment(Number(chatId), user.id, mediaDraft.file, reply?.id,
+          { poster, duration: mediaDraft.duration });
         history.addSent(sent, observedRevision);
         shouldForceScrollRef.current = true;
         setMediaDraft(null);
@@ -663,7 +703,11 @@ function ChatConversation({ chatId, embedded, isActive }) {
           : item));
         try {
           const observedRevision = queryClient.getQueryData(accountKey(userId, 'history', chatId))?.historyRevision;
-          const sent = await uploadAttachment(Number(chatId), user.id, draft.file, replyToMessageId);
+          const lifetime = sessionSignal();
+          const poster = draft.file.name.toLowerCase().startsWith('round-video.')
+            ? await createRoundPoster(draft.file) : null;
+          if (lifetime.aborted) throw new DOMException('Session changed', 'AbortError');
+          const sent = await uploadAttachment(Number(chatId), user.id, draft.file, replyToMessageId, { poster });
           if (sent?.id && String(sent.chatId) === String(chatId)) {
             history.addSent(sent, observedRevision);
             shouldForceScrollRef.current = true;
@@ -721,6 +765,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
       const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
       const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
       const chunks = [];
+      posterPromiseRef.current = null;
       mediaRecorderRef.current = recorder;
       recorder.ondataavailable = event => {
         if (event.data?.size) chunks.push(event.data);
@@ -739,7 +784,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
         const type = recorder.mimeType || mimeType || kind + '/webm';
         const extension = type.includes('ogg') ? 'ogg' : type.includes('mp4') ? (isVideo ? 'mp4' : 'm4a') : 'webm';
         const file = new File(chunks, (isVideo ? 'round-video.' : 'voice-message.') + extension, { type });
-        setMediaDraft({ kind, file, url: URL.createObjectURL(file), duration: Math.max(1, Math.floor((Date.now() - startedAt) / 1000)) });
+        setMediaDraft({ kind, file, url: URL.createObjectURL(file), posterPromise: posterPromiseRef.current,
+          duration: Math.max(1, Math.floor((Date.now() - startedAt) / 1000)) });
       };
       recorder.onerror = () => {
         mediaRecorderRef.current = null;
@@ -760,6 +806,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
 
   function handleStopRecording() {
     const recorder = mediaRecorderRef.current;
+    if (recording?.kind === 'video') posterPromiseRef.current = captureRoundPoster(liveVideoRef.current);
     if (recorder && recorder.state !== 'inactive') recorder.stop();
   }
 
@@ -1000,6 +1047,9 @@ function ChatConversation({ chatId, embedded, isActive }) {
                 const day = chatDay(message.createdAt);
                 const previousDay = chatDay(messages[index - 1]?.createdAt);
                 const isMine = String(message.sender?.id) === String(user.id);
+                const round = message.attachments?.length === 1 && isRoundAttachment(message.attachments[0]);
+                const status = mediaViews.data?.[message.id] || message;
+                const viewed = isMine ? status.mediaViewedByRecipient : status.mediaViewed;
 
                 return (
                   <Fragment key={message.id}>
@@ -1009,22 +1059,22 @@ function ChatConversation({ chatId, embedded, isActive }) {
                     highlighted={jumpTarget?.id === message.id}
                     onSelect={() => toggleSelected(message.id)} onMenu={() => setMenuId(message.id)}>
                     <div
-                      className="penx-chat-message"
+                      className={`penx-chat-message${round ? ' penx-chat-message--round' : ''}`}
                       style={{
                         maxWidth: "78%",
-                        padding: "10px 12px 8px",
+                        padding: round ? 0 : "10px 12px 8px",
                         borderRadius: isMine ? '18px 18px 5px 18px' : '18px 18px 18px 5px',
-                        background: isMine
+                        background: round ? 'transparent' : isMine
                           ? palette.myMessageBg
                           : palette.otherMessageBg,
-                        color: isMine
+                        color: round ? palette.text : isMine
                           ? palette.myMessageText
                           : palette.otherMessageText,
-                        boxShadow: "0 2px 10px rgba(0,0,0,0.12)",
+                        boxShadow: round ? 'none' : "0 2px 10px rgba(0,0,0,0.12)",
                         wordBreak: "break-word",
                       }}
                     >
-                      {!isMine && (
+                      {!isMine && !round && (
                         <div
                           style={{
                             fontSize: 12,
@@ -1068,7 +1118,10 @@ function ChatConversation({ chatId, embedded, isActive }) {
                       {message.attachments?.length > 0 && (
                         <div data-message-media style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                           {message.attachments.map((attachment) => (
-                            <DeferredMedia key={`${attachment.id}-${history.data?.clearedThroughMessageId || 0}`} releaseOffscreen={attachment.attachmentType === "IMAGE"}><AttachmentView attachment={attachment} active={isActive} chatId={chatId} /></DeferredMedia>
+                            <DeferredMedia key={`${attachment.id}-${history.data?.clearedThroughMessageId || 0}`} releaseOffscreen={attachment.attachmentType === "IMAGE"}>
+                              <AttachmentView attachment={attachment} active={isActive} chatId={chatId}
+                                viewed={Boolean(viewed)} mine={isMine} onViewed={() => markMediaViewed(message.id)} />
+                            </DeferredMedia>
                           ))}
                         </div>
                       )}
@@ -1127,7 +1180,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
         />}
         <div className="penx-chat-composer">
           <input ref={fileInputRef} type="file" multiple onChange={handleFileChange} hidden />
-          {recording ? <LiveRecording recording={recording} />
+          {recording ? <LiveRecording recording={recording} videoRef={liveVideoRef} />
             : mediaDraft ? <div className="penx-recording penx-recording-draft">
               <button type="button" className="penx-compose-button" disabled={uploading}
                 onClick={() => setMediaDraft(null)} aria-label="Удалить запись">×</button>
@@ -1273,9 +1326,8 @@ function formatRecordingDuration(seconds) {
   return minutes + ':' + String(seconds % 60).padStart(2, '0');
 }
 
-function LiveRecording({ recording }) {
+function LiveRecording({ recording, videoRef }) {
   const [seconds, setSeconds] = useState(0);
-  const videoRef = useRef(null);
   useEffect(() => {
     const interval = setInterval(() => setSeconds(Math.floor((Date.now() - recording.startedAt) / 1000)), 250);
     return () => clearInterval(interval);
@@ -1285,7 +1337,7 @@ function LiveRecording({ recording }) {
     if (!video) return;
     video.srcObject = recording.stream;
     return () => { video.srcObject = null; };
-  }, [recording.stream]);
+  }, [recording.stream, videoRef]);
   return <div className="penx-recording" role="status">
     {recording.kind === 'video' && <video ref={videoRef} className="penx-round-video" muted autoPlay playsInline />}
     <span className="penx-record-dot" aria-hidden="true" />
@@ -1348,11 +1400,13 @@ function AttachmentDraftList({ items, busy, onAdd, onRemove, onCancel }) {
   </section>;
 }
 
-function AttachmentView({ attachment, active, chatId }) {
+function AttachmentView({ attachment, active, chatId, viewed, mine, onViewed }) {
   if (!attachment) return null;
   if (attachment.attachmentType === 'IMAGE') return <ImageAttachmentView attachment={attachment} active={active} chatId={chatId} />;
-  if (attachment.attachmentType === 'VIDEO') return <VideoAttachmentView attachment={attachment} active={active} chatId={chatId} />;
-  return <OriginalAttachmentView attachment={attachment} active={active} chatId={chatId} />;
+  if (attachment.attachmentType === 'VIDEO') return <VideoAttachmentView attachment={attachment} active={active} chatId={chatId}
+    viewed={viewed} mine={mine} onViewed={onViewed} />;
+  return <OriginalAttachmentView attachment={attachment} active={active} chatId={chatId}
+    viewed={viewed} mine={mine} onViewed={onViewed} />;
 }
 
 function ImageAttachmentView({ attachment, active, chatId }) {
@@ -1456,12 +1510,97 @@ function ImageAttachmentView({ attachment, active, chatId }) {
   </div>;
 }
 
-function VideoAttachmentView({ attachment, active, chatId }) {
+function usePlaybackTracker(onViewed, enabled) {
+  const playback = useRef({ elapsed: 0, lastTime: null, lastWall: null, pending: false, sent: false, failed: false });
+  const [saveError, setSaveError] = useState(false);
+
+  async function save() {
+    const state = playback.current;
+    if (!enabled || state.pending || state.sent) return;
+    state.pending = true;
+    try {
+      await onViewed();
+      state.sent = true;
+      state.failed = false;
+      setSaveError(false);
+    } catch {
+      state.failed = true;
+      setSaveError(true);
+    } finally {
+      state.pending = false;
+    }
+  }
+
+  function playing(event) {
+    playback.current.lastTime = event.currentTarget.currentTime;
+    playback.current.lastWall = performance.now();
+  }
+
+  function progress(event) {
+    if (!enabled) return;
+    if (document.visibilityState !== 'visible') { resetClock(); return; }
+    const media = event.currentTarget;
+    const state = playback.current;
+    const now = performance.now();
+    if (!media.paused && !media.seeking && state.lastWall != null && state.lastTime != null) {
+      const wall = Math.max(0, (now - state.lastWall) / 1000);
+      const advanced = Math.max(0, media.currentTime - state.lastTime);
+      state.elapsed += Math.min(wall, advanced);
+      const threshold = Number.isFinite(media.duration) ? Math.min(1, Math.max(0.2, media.duration / 2)) : 1;
+      if (state.elapsed >= threshold && !state.failed) void save();
+    }
+    state.lastWall = now;
+    state.lastTime = media.currentTime;
+  }
+
+  function resetClock() {
+    playback.current.lastTime = null;
+    playback.current.lastWall = null;
+  }
+
+  return { playing, progress, resetClock, saveError, retry: save };
+}
+
+function MediaDot({ viewed, mine, kind }) {
+  if (viewed) return null;
+  const label = kind === 'video'
+    ? (mine ? 'Не просмотрено получателем' : 'Не просмотрено')
+    : (mine ? 'Не прослушано получателем' : 'Не прослушано');
+  return <span className="penx-media-dot" role="img" aria-label={label} title={label} />;
+}
+
+function VideoAttachmentView({ attachment, active, chatId, viewed, mine, onViewed }) {
   const [requested, setRequested] = useState(false);
   const [failedUrl, setFailedUrl] = useState(null);
+  const [duration, setDuration] = useState(attachment.mediaDurationSeconds ?? NaN);
   const name = attachment.fileName || 'видео';
   const { url, error, retry } = useProtectedFile(attachment.url, active && requested, chatId);
-  const roundVideo = name.toLowerCase().startsWith('round-video.');
+  const roundVideo = isRoundAttachment(attachment);
+  const validPoster = roundVideo && attachment.posterUrl === `${attachment.url}?poster=true`
+    && /^\/api\/chats\/files\/[^/?#]+$/.test(attachment.url || '') ? attachment.posterUrl : null;
+  const poster = useProtectedFile(validPoster, active && Boolean(validPoster), chatId);
+  const tracker = usePlaybackTracker(onViewed, roundVideo && !mine && !viewed);
+
+  if (roundVideo) return <div className="penx-round-message">
+    <div className="penx-round-frame">
+      {url && failedUrl !== url ? <video key={url} src={url} className="penx-round-video" playsInline controls preload="metadata"
+        onLoadedMetadata={event => setDuration(event.currentTarget.duration)}
+        onPlaying={tracker.playing} onTimeUpdate={tracker.progress} onPause={tracker.resetClock}
+        onSeeking={tracker.resetClock} onError={() => setFailedUrl(url)} /> : <>
+        {poster.url && <img src={poster.url} alt="" className="penx-round-poster" />}
+        {!requested && <button type="button" className="penx-round-load" aria-label="Загрузить видеосообщение"
+          onClick={() => setRequested(true)}>↓</button>}
+        {requested && !url && !error && <span className="penx-round-loading" role="status">Загрузка…</span>}
+        {error && <button type="button" className="penx-round-load" aria-label="Повторить загрузку видеосообщения"
+          onClick={retry}>↻</button>}
+        {failedUrl === url && url && <a className="penx-round-load" href={url} download={name} aria-label="Скачать видеосообщение">↓</a>}
+      </>}
+    </div>
+    <div className="penx-round-info"><span>{durationLabel(duration)}</span><MediaDot viewed={viewed} mine={mine} kind="video" /></div>
+    {failedUrl === url && url && <span className="penx-media-error" role="alert">Видео не поддерживается. Скачайте оригинал.</span>}
+    {error && <span className="penx-media-error" role="alert">Не удалось загрузить видео.</span>}
+    {tracker.saveError && <button type="button" className="penx-media-retry" onClick={tracker.retry}>Повторить сохранение просмотра</button>}
+  </div>;
 
   if (!requested) return <button type="button" className="penx-attachment-load" onClick={() => setRequested(true)}>
     Загрузить {name}
@@ -1480,10 +1619,14 @@ function VideoAttachmentView({ attachment, active, chatId }) {
     playsInline controls preload="metadata" onError={() => setFailedUrl(url)} />;
 }
 
-function OriginalAttachmentView({ attachment, active, chatId }) {
+function OriginalAttachmentView({ attachment, active, chatId, viewed, mine, onViewed }) {
   const [requested, setRequested] = useState(false);
-  const preview = canAutoLoadAttachment(attachment);
+  const voice = isVoiceAttachment(attachment);
+  const preview = !voice && canAutoLoadAttachment(attachment);
   const { url: blobUrl, error: loadError, retry } = useProtectedFile(attachment?.url, active && (preview || requested), chatId);
+  if (voice) return <CompactAudioPlayer src={blobUrl} initialDuration={attachment.mediaDurationSeconds ?? 0}
+    requested={requested} loadError={loadError} onRequest={() => setRequested(true)} onRetry={retry}
+    viewed={viewed} mine={mine} onViewed={onViewed} name={attachment.fileName} />;
   if (!preview && !requested) return <button type="button" className="penx-attachment-load" onClick={() => setRequested(true)}>
     Загрузить {attachment?.fileName || 'файл'}
   </button>;
@@ -1497,41 +1640,52 @@ function OriginalAttachmentView({ attachment, active, chatId }) {
   </a>;
 }
 
-function CompactAudioPlayer({ src, initialDuration = 0 }) {
+function CompactAudioPlayer({ src, initialDuration = 0, requested = true, loadError, onRequest, onRetry,
+  viewed = true, mine = false, onViewed, name = 'voice-message' }) {
   const audioRef = useRef(null);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(initialDuration);
   const [current, setCurrent] = useState(0);
+  const [playbackError, setPlaybackError] = useState(false);
+  const tracker = usePlaybackTracker(onViewed, Boolean(onViewed) && !mine && !viewed);
   const clock = value => {
     if (!Number.isFinite(value)) return "0:00";
     const v = Math.floor(value);
     return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`;
   };
   return (
+    <div className="penx-voice-container">
     <div style={{ display: "flex", alignItems: "center", gap: 8, width: "min(230px, 100%)", maxWidth: "100%" }}>
-      <audio ref={audioRef} src={src} preload="metadata"
+      {src && <audio ref={audioRef} src={src} preload="metadata"
         onLoadedMetadata={event => {
           if (Number.isFinite(event.currentTarget.duration)) setDuration(event.currentTarget.duration);
         }}
-        onTimeUpdate={e => setCurrent(e.currentTarget.currentTime)}
+        onTimeUpdate={event => { setCurrent(event.currentTarget.currentTime); tracker.progress(event); }}
         onEnded={() => setPlaying(false)}
-        onPause={() => setPlaying(false)} onPlay={() => setPlaying(true)} />
-      <button type="button" aria-label={playing ? "Пауза" : "Воспроизвести"}
+        onPlaying={tracker.playing} onSeeking={tracker.resetClock} onError={() => setPlaybackError(true)}
+        onPause={() => { setPlaying(false); tracker.resetClock(); }} onPlay={() => setPlaying(true)} />}
+      <button type="button" aria-label={!src ? (loadError ? 'Повторить загрузку голосового' : requested ? 'Загрузка голосового' : 'Загрузить голосовое') : playing ? "Пауза" : "Воспроизвести"}
+        disabled={!src && requested && !loadError}
         onClick={() => {
+          if (!src) { if (loadError) onRetry?.(); else onRequest?.(); return; }
           const el = audioRef.current;
           if (!el) return;
           if (el.paused) el.play().catch(() => setPlaying(false));
           else el.pause();
         }} style={{ border: 0, borderRadius: "50%", width: 35, height: 35, flexShrink: 0,
           background: "rgba(100,100,100,.2)", color: "inherit", cursor: "pointer" }}>
-        {playing ? "❚❚" : "▶"}
+        {!src ? (loadError ? '↻' : '↓') : playing ? "❚❚" : "▶"}
       </button>
       <input type="range" aria-label="Позиция аудио" min="0" max={duration || 1}
-        step="0.1" value={current} onChange={e => {
+        disabled={!src} step="0.1" value={current} onChange={e => {
           if (audioRef.current) audioRef.current.currentTime = Number(e.target.value);
           setCurrent(Number(e.target.value));
         }} style={{ flex: 1, width: 0, minWidth: 35 }} />
-      <span style={{ fontSize: 11, whiteSpace: "nowrap" }}>{clock(current)}/{clock(duration)}</span>
+      <span style={{ fontSize: 11, whiteSpace: "nowrap" }}>{clock(current)}/{clock(duration)} <MediaDot viewed={viewed} mine={mine} kind="audio" /></span>
+    </div>
+    {loadError && <span role="alert" className="penx-media-error">Не удалось загрузить голосовое.</span>}
+    {playbackError && src && <span role="alert" className="penx-media-error">Не удалось воспроизвести. <a href={src} download={name}>Скачать оригинал</a></span>}
+    {tracker.saveError && <button type="button" className="penx-media-retry" onClick={tracker.retry}>Повторить сохранение прослушивания</button>}
     </div>
   );
 }

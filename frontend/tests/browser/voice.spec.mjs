@@ -34,7 +34,7 @@ test.describe('synthetic Chrome voice workflow', () => {
       const body = route.request().postDataBuffer();
       const fileHeader = body.indexOf(Buffer.from('filename="'));
       const start = body.indexOf(Buffer.from('\r\n\r\n'), fileHeader) + 4;
-      const end = body.lastIndexOf(Buffer.from('\r\n--'));
+      const end = body.indexOf(Buffer.from('\r\n--'), start);
       recording = body.subarray(start, end);
       expect(body.subarray(fileHeader, start).toString()).toContain('voice-message.webm');
       expect(recording.length).toBeGreaterThan(100);
@@ -61,6 +61,7 @@ test.describe('synthetic Chrome voice workflow', () => {
     await page.getByRole('button', { name: 'Отправить запись', exact: true }).click();
     await expect.poll(() => uploaded).toBe(true);
     await expect(page.getByRole('button', { name: 'Удалить запись', exact: true })).toBeHidden();
+    await page.getByRole('button', { name: 'Загрузить голосовое', exact: true }).click();
     await expect.poll(() => page.locator('audio').evaluate(el => el.readyState)).toBeGreaterThanOrEqual(1);
     const seek = page.getByRole('slider', { name: 'Позиция аудио' });
     expect(Number.isFinite(Number(await seek.getAttribute('max')))).toBe(true);
@@ -102,7 +103,10 @@ test('camera circle draft can be discarded or sent explicitly', async ({ page, c
   let uploads = 0;
   await page.route('**/api/chats/7/attachments', route => {
     uploads++;
-    expect(route.request().postDataBuffer().toString('latin1')).toContain('filename="round-video.webm"');
+    const body = route.request().postDataBuffer().toString('latin1');
+    expect(body).toContain('filename="round-video.webm"');
+    expect(body).toContain('name="poster"');
+    expect(body).toContain('name="mediaDurationSeconds"');
     return route.fulfill({ json: { id: 40, chatId: 7, sender: { id: 1 }, attachments: [] } });
   });
   await page.goto('/chats/7');

@@ -12,6 +12,8 @@ public class AttachmentResponse {
     private AttachmentType attachmentType;
     private String url;
     private String previewUrl;
+    private String posterUrl;
+    private Integer mediaDurationSeconds;
 
     public AttachmentResponse() {
     }
@@ -58,6 +60,10 @@ public class AttachmentResponse {
     public String getPreviewUrl() {
         return previewUrl;
     }
+    public String getPosterUrl() { return posterUrl; }
+    public void setPosterUrl(String value) { posterUrl = value; }
+    public Integer getMediaDurationSeconds() { return mediaDurationSeconds; }
+    public void setMediaDurationSeconds(Integer value) { mediaDurationSeconds = value; }
 
     public void setId(Long id) {
         this.id = id;

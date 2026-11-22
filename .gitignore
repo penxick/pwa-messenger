@@ -20,6 +20,7 @@ backend/src/main/resources/application-local.yml
 *.backup
 *.sql
 !scripts/sql/Migrate-PrivacyContactsToNobody.sql
+!scripts/sql/Add-MessageMediaView.sql
 
 # Misc
 coverage/

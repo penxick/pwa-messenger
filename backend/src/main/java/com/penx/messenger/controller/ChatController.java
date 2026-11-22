@@ -55,22 +55,28 @@ public class ChatController {
     public MessageResponse uploadAttachment(@PathVariable Long chatId,
                                             @RequestParam("senderId") Long senderId,
                                             @RequestParam("file") MultipartFile file,
+                                            @RequestParam(required = false) MultipartFile poster,
+                                            @RequestParam(required = false) Integer mediaDurationSeconds,
                                             @RequestParam(required = false) Long replyToMessageId) {
         currentUser.require(senderId);
         if (replyToMessageId != null) requireMessageActions();
-        MessageResponse result = chatService.uploadAttachment(chatId, senderId, file, replyToMessageId);
+        MessageResponse result = chatService.uploadAttachment(chatId, senderId, file, replyToMessageId, poster, mediaDurationSeconds);
         notifySafely(chatId, senderId, result.getSender().getUsername(), "📎 " + (file.getOriginalFilename() == null ? "Вложение" : file.getOriginalFilename()));
         return result;
     }
 
     @GetMapping("/files/{storedName}")
     public ResponseEntity<Resource> getFile(@PathVariable String storedName,
-            @RequestParam(defaultValue = "false") boolean preview) {
+            @RequestParam(defaultValue = "false") boolean preview,
+            @RequestParam(defaultValue = "false") boolean poster) {
         chatService.requireAttachmentAccess(storedName, currentUser.id());
         // MIME type comes from the database, not from the encrypted bytes on disk.
         MediaType contentType;
         Resource resource;
-        if (preview) {
+        if (poster) {
+            contentType = MediaType.IMAGE_JPEG;
+            resource = chatService.loadAttachmentPoster(storedName);
+        } else if (preview) {
             var representation = chatService.loadAttachmentRepresentation(storedName, true);
             contentType = representation.contentType();
             resource = representation.resource();
@@ -110,6 +116,18 @@ public class ChatController {
     public java.util.Map<String, Boolean> markRead(@PathVariable long chatId, @PathVariable long messageId) {
         chatService.markRead(chatId, currentUser.id(), messageId);
         return java.util.Map.of("ok", true);
+    }
+
+    @PutMapping("/{chatId}/messages/{messageId}/media-view")
+    public java.util.Map<String, Boolean> markMediaViewed(@PathVariable long chatId, @PathVariable long messageId) {
+        chatService.markMediaViewed(chatId, currentUser.id(), messageId);
+        return java.util.Map.of("ok", true);
+    }
+
+    @GetMapping("/{chatId}/media-views")
+    public java.util.Map<Long, ChatService.MediaViewStatus> getMediaViews(@PathVariable long chatId,
+            @RequestParam List<Long> ids) {
+        return chatService.mediaViews(chatId, currentUser.id(), ids);
     }
 
     @PutMapping("/{chatId}/pin")

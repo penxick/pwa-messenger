@@ -36,6 +36,7 @@ class ApiBearerMatrixTest {
         "PATCH /api/chats/{chatId}/messages/{id}", "POST /api/chats/{chatId}/messages/delete",
         "PUT /api/chats/{chatId}/pinned-message", "POST /api/chats/{chatId}/messages/forward",
         "GET /api/chats/{chatId}/messages/around",
+        "GET /api/chats/{chatId}/media-views", "PUT /api/chats/{chatId}/messages/{messageId}/media-view",
         "POST /api/chats/{chatId}/read/{messageId}", "PUT /api/chats/{chatId}/pin", "PUT /api/chats/{chatId}/mute",
         "DELETE /api/chats/{chatId}", "GET /api/chats/{chatId}", "GET /api/chats/user/{userId}",
         "POST /api/presence/heartbeat", "GET /api/presence/{userId}", "GET /api/presence/batch",
@@ -50,7 +51,7 @@ class ApiBearerMatrixTest {
                     actual.add(method.name() + " " + path);
             }
         });
-        assertEquals(41, ALL.size()); assertEquals(ALL, actual);
+        assertEquals(43, ALL.size()); assertEquals(ALL, actual);
         String expired = expiredToken();
         assertThrows(JwtValidationException.class, () -> decoder.decode(expired));
         int protectedRoutes = 0;
@@ -60,7 +61,7 @@ class ApiBearerMatrixTest {
             for (String bearer : List.of("", "Bearer malformed", "Bearer " + expired))
                 perform(route, bearer, 401);
         }
-        assertEquals(37, protectedRoutes);
+        assertEquals(39, protectedRoutes);
     }
 
     @Test void publicRoutesAllowAnonymousParsingButRejectSuppliedInvalidBearer() throws Exception {

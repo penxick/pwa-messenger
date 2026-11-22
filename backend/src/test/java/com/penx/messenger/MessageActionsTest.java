@@ -138,7 +138,8 @@ class MessageActionsTest {
         jdbc.update("update messages set forwarded_author_id = null where id = ?", visible.getId());
         var legacyCopy = chats.forwardMessages(destination, next, c, List.of(visible.getId()),
             UUID.randomUUID().toString(), false).messages().getFirst();
-        assertEquals(original.getSender().getUsername(), legacyCopy.getForwardedAuthorName());
+        // A legacy forward without an author ID must not expose an unverifiable name.
+        assertNull(legacyCopy.getForwardedAuthorName());
         assertNull(legacyCopy.getForwardedAuthorId());
     }
 

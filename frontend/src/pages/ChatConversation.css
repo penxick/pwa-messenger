@@ -82,6 +82,42 @@
   background: #121426;
 }
 .penx-recording .penx-round-video { width: min(116px, 40%); }
+.penx-chat-message--round { width: min(220px, 60vw); }
+.penx-round-message { width: 100%; }
+.penx-round-frame {
+  position: relative;
+  display: grid;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  place-items: center;
+  border-radius: 50%;
+  background: #25283a;
+}
+.penx-round-frame .penx-round-video,
+.penx-round-poster { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.penx-round-poster { position: absolute; inset: 0; }
+.penx-round-load, .penx-round-loading {
+  z-index: 1;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(0 0 0 / 65%);
+  font: inherit;
+  font-size: 28px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.penx-round-loading { width: auto; height: auto; padding: 8px 12px; border-radius: 14px; font-size: 12px; }
+.penx-round-info { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 12px; }
+.penx-media-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; vertical-align: middle; }
+.penx-media-error { display: block; margin-top: 4px; color: #ef4444; font-size: 12px; }
+.penx-media-retry { min-height: 36px; border: 0; background: transparent; color: inherit; text-decoration: underline; cursor: pointer; }
+.penx-voice-container { max-width: 100%; }
 .penx-attachment-draft {
   flex: 0 0 auto;
   min-width: 0;

@@ -8,6 +8,7 @@ import com.penx.messenger.dto.ChatResponse;
 import com.penx.messenger.dto.MessageResponse;
 import com.penx.messenger.dto.MessagePageResponse;
 import com.penx.messenger.entity.MessageHiddenForUser;
+import com.penx.messenger.entity.MessageMediaView;
 import com.penx.messenger.entity.MessageForwardRequest;
 import com.penx.messenger.exception.MessageConflictException;
 import com.penx.messenger.dto.OpenPrivateChatRequest;
@@ -235,6 +236,11 @@ public class ChatService {
 
     @Transactional
     public MessageResponse uploadAttachment(Long chatId, Long senderId, MultipartFile file, Long replyToMessageId) {
+        return uploadAttachment(chatId, senderId, file, replyToMessageId, null, null);
+    }
+
+    @Transactional
+    public MessageResponse uploadAttachment(Long chatId, Long senderId, MultipartFile file, Long replyToMessageId, MultipartFile poster, Integer mediaDurationSeconds) {
         if (chatId == null) {
             throw new BadRequestException("chatId обязателен");
         }
@@ -278,10 +284,18 @@ public class ChatService {
         }
 
         String contentType = normalizeAttachmentContentType(file.getContentType(), originalFileName);
+        boolean roundVideo = isRoundVideo(originalFileName, detectAttachmentType(contentType, originalFileName));
+        boolean voice = originalFileName.toLowerCase(Locale.ROOT).startsWith("voice-message.")
+            && detectAttachmentType(contentType, originalFileName) == AttachmentType.AUDIO;
+        if (mediaDurationSeconds != null && ((!roundVideo && !voice) || mediaDurationSeconds < 1 || mediaDurationSeconds > 3600)) {
+            throw new BadRequestException("Некорректная длительность записи");
+        }
+        byte[] posterBytes = poster == null || poster.isEmpty() ? null : validatePoster(poster, roundVideo);
 
         // Новые вложения всегда записываются зашифрованными. Старые файлы не изменяем.
         String storedName = UUID.randomUUID() + ".enc";
         Path targetPath = uploadsPath.resolve(storedName);
+        Path posterPath = posterPath(storedName);
 
         try {
             fileEncryptionService.encrypt(file.getInputStream(), targetPath);
@@ -295,9 +309,18 @@ public class ChatService {
                     if (status == STATUS_ROLLED_BACK) {
                         try { Files.deleteIfExists(targetPath); }
                         catch (IOException e) { org.slf4j.LoggerFactory.getLogger(ChatService.class).warn("Attachment rollback cleanup failed"); }
+                        removeFile(posterPath);
                     }
                 }
             });
+
+        if (posterBytes != null) {
+            try {
+                fileEncryptionService.encrypt(new java.io.ByteArrayInputStream(posterBytes), posterPath);
+            } catch (IOException e) {
+                throw new IllegalStateException("Не удалось сохранить миниатюру", e);
+            }
+        }
 
         // Lock only after encryption. Refresh detects a chat deleted while the file was being written.
         entityManager.refresh(chat, LockModeType.PESSIMISTIC_WRITE);
@@ -323,6 +346,7 @@ public class ChatService {
         attachment.setFileSize(file.getSize());
         attachment.setAttachmentType(attachmentType);
         attachment.setCreatedAt(LocalDateTime.now());
+        attachment.setMediaDurationSeconds(mediaDurationSeconds);
 
         attachmentRepository.save(attachment);
 
@@ -364,6 +388,49 @@ public class ChatService {
                 return new InputStreamResource(fileEncryptionService.openDecrypted(filePath));
             }
             return new UrlResource(filePath.toUri());
+        } catch (IOException e) {
+            throw new AttachmentUnavailableException(e);
+        }
+    }
+
+    private Path posterPath(String storedName) {
+        return uploadsPath.resolve(storedName + ".poster.enc").normalize();
+    }
+
+    private static boolean isRoundVideo(String fileName, AttachmentType type) {
+        return type == AttachmentType.VIDEO && fileName != null
+            && fileName.toLowerCase(Locale.ROOT).startsWith("round-video.");
+    }
+
+    private byte[] validatePoster(MultipartFile poster, boolean roundVideo) {
+        if (!roundVideo || poster.getSize() > 256 * 1024) throw new BadRequestException("Некорректная миниатюра");
+        try {
+            byte[] bytes = poster.getBytes();
+            try (var input = new javax.imageio.stream.MemoryCacheImageInputStream(new java.io.ByteArrayInputStream(bytes))) {
+                var readers = javax.imageio.ImageIO.getImageReaders(input);
+                if (!readers.hasNext()) throw new BadRequestException("Некорректная миниатюра");
+                var reader = readers.next();
+                try {
+                    reader.setInput(input, true, true);
+                    if (!"JPEG".equalsIgnoreCase(reader.getFormatName()) || reader.getWidth(0) < 1
+                            || reader.getHeight(0) < 1 || reader.getWidth(0) > 512 || reader.getHeight(0) > 512
+                            || reader.read(0) == null) throw new BadRequestException("Некорректная миниатюра");
+                } finally { reader.dispose(); }
+            }
+            return bytes;
+        } catch (IOException e) {
+            throw new BadRequestException("Некорректная миниатюра");
+        }
+    }
+
+    public Resource loadAttachmentPoster(String storedName) {
+        Attachment attachment = attachmentRepository.findByStoredName(storedName)
+            .orElseThrow(() -> new BadRequestException("Файл не найден"));
+        Path path = posterPath(storedName);
+        if (!path.startsWith(uploadsPath) || !isRoundVideo(attachment.getFileName(), attachment.getAttachmentType())
+                || !Files.isRegularFile(path)) throw new BadRequestException("Миниатюра не найдена");
+        try {
+            return new InputStreamResource(fileEncryptionService.openDecrypted(path));
         } catch (IOException e) {
             throw new AttachmentUnavailableException(e);
         }
@@ -424,6 +491,9 @@ public class ChatService {
         entityManager.createQuery("delete from MessageHiddenForUser h where h.messageId in"
                 + " (select m.id from Message m where m.chat.id = :chatId)")
             .setParameter("chatId", chatId).executeUpdate();
+        entityManager.createQuery("delete from MessageMediaView v where v.messageId in"
+                + " (select m.id from Message m where m.chat.id = :chatId)")
+            .setParameter("chatId", chatId).executeUpdate();
         messageRepository.deleteAll(history);
         messageRepository.flush();
         chatMemberRepository.deleteAll(chatMembers);
@@ -437,6 +507,7 @@ public class ChatService {
                             try {
                                 Path path = uploadsPath.resolve(filename).normalize();
                                 if (path.startsWith(uploadsPath)) Files.deleteIfExists(path);
+                                removeFile(posterPath(filename));
                             } catch (IOException ignored) {
                                 org.slf4j.LoggerFactory.getLogger(ChatService.class).warn("Не удалось удалить вложение после удаления чата");
                             }
@@ -473,6 +544,14 @@ public class ChatService {
         Map<Long, List<Attachment>> attachments = attachmentRepository.findByMessageIdIn(
             messages.stream().map(Message::getId).toList()).stream()
             .collect(Collectors.groupingBy(a -> a.getMessage().getId()));
+        List<Long> mediaIds = attachments.entrySet().stream()
+            .filter(entry -> entry.getValue().stream().anyMatch(ChatService::isTrackedMedia))
+            .map(Map.Entry::getKey).toList();
+        var mediaViews = mediaIds.isEmpty() ? List.<MessageMediaView>of()
+            : entityManager.createQuery("select v from MessageMediaView v where v.messageId in :ids", MessageMediaView.class)
+                .setParameter("ids", mediaIds).getResultList();
+        var viewsByMessage = mediaViews.stream().collect(Collectors.groupingBy(MessageMediaView::getMessageId,
+            Collectors.mapping(MessageMediaView::getUserId, Collectors.toSet())));
         Set<Long> replies = messages.stream().map(Message::getReplyToMessageId)
             .filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, Message> targets = visibleTargets(viewer, replies);
@@ -481,6 +560,9 @@ public class ChatService {
         return messages.stream().map(message -> {
             var response = toMessageResponse(message, members, attachments.getOrDefault(message.getId(), List.of())
                 .stream().map(this::toAttachmentResponse).toList());
+            var viewedBy = viewsByMessage.getOrDefault(message.getId(), Set.of());
+            response.setMediaViewed(viewedBy.contains(viewer.getUser().getId()));
+            response.setMediaViewedByRecipient(viewedBy.stream().anyMatch(id -> !id.equals(message.getSender().getId())));
             if (message.getForwardedAuthorId() != null && permittedAuthors.contains(message.getForwardedAuthorId())) {
                 response.setForwardedAuthorId(message.getForwardedAuthorId());
             } else if (message.isForwarded()) {
@@ -589,6 +671,53 @@ public class ChatService {
             member.setLastReadMessageId(messageId);
             chatMemberRepository.save(member);
         }
+    }
+
+    private static boolean isTrackedMedia(Attachment attachment) {
+        String name = attachment.getFileName().toLowerCase(Locale.ROOT);
+        return isRoundVideo(name, attachment.getAttachmentType())
+            || (attachment.getAttachmentType() == AttachmentType.AUDIO && name.startsWith("voice-message."));
+    }
+
+    @Transactional
+    public void markMediaViewed(long chatId, long userId, long messageId) {
+        lockChat(chatId);
+        var members = chatMemberRepository.findByChatId(chatId);
+        var viewer = requireMember(members, userId);
+        Message message = requireVisibleTarget(viewer, messageId);
+        if (message.getSender().getId().equals(userId)) throw new AccessDeniedException("Нет доступа");
+        if (attachmentRepository.findByMessageId(messageId).stream().noneMatch(ChatService::isTrackedMedia)) {
+            throw new BadRequestException("Медиасообщение не найдено");
+        }
+        var key = new MessageMediaView.Key(messageId, userId);
+        if (entityManager.find(MessageMediaView.class, key) == null) {
+            entityManager.persist(new MessageMediaView(messageId, userId));
+        }
+    }
+
+    public record MediaViewStatus(boolean mediaViewed, boolean mediaViewedByRecipient) {}
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public Map<Long, MediaViewStatus> mediaViews(long chatId, long userId, List<Long> requestedIds) {
+        List<Long> ids = actionIds(requestedIds);
+        var viewer = requireMember(chatMemberRepository.findByChatId(chatId), userId);
+        var visible = visibleTargets(viewer, ids);
+        if (visible.isEmpty()) return Map.of();
+        var mediaIds = attachmentRepository.findByMessageIdIn(visible.keySet()).stream()
+            .filter(ChatService::isTrackedMedia).map(a -> a.getMessage().getId()).collect(Collectors.toSet());
+        if (mediaIds.isEmpty()) return Map.of();
+        var rows = entityManager.createQuery("select v from MessageMediaView v where v.messageId in :ids", MessageMediaView.class)
+            .setParameter("ids", mediaIds).getResultList();
+        var views = rows.stream().collect(Collectors.groupingBy(MessageMediaView::getMessageId,
+            Collectors.mapping(MessageMediaView::getUserId, Collectors.toSet())));
+        Map<Long, MediaViewStatus> result = new HashMap<>();
+        for (long id : mediaIds) {
+            var seen = views.getOrDefault(id, Set.of());
+            boolean mine = seen.contains(userId);
+            boolean recipient = seen.stream().anyMatch(seenUser -> !seenUser.equals(visible.get(id).getSender().getId()));
+            result.put(id, new MediaViewStatus(mine, recipient));
+        }
+        return result;
     }
 
     @org.springframework.transaction.annotation.Transactional
@@ -707,8 +836,13 @@ public class ChatService {
                 attachment.getAttachmentType(),
                 "/api/chats/files/" + attachment.getStoredName()
         );
+        response.setMediaDurationSeconds(attachment.getMediaDurationSeconds());
         if (AttachmentPreview.eligible(attachment.getAttachmentType(), response.getContentType(), attachment.getFileSize())) {
             response.setPreviewUrl(response.getUrl() + "?preview=true");
+        }
+        if (isRoundVideo(attachment.getFileName(), attachment.getAttachmentType())
+                && Files.isRegularFile(posterPath(attachment.getStoredName()))) {
+            response.setPosterUrl(response.getUrl() + "?poster=true");
         }
         return response;
     }
@@ -1130,6 +1264,8 @@ public class ChatService {
         if (chat.getPinnedMessageId() != null && deletedIds.contains(chat.getPinnedMessageId())) chat.setPinnedMessageId(null);
         var files = attachmentRepository.findByMessageIdIn(deletedIds);
         attachmentRepository.deleteAll(files);
+        entityManager.createQuery("delete from MessageMediaView v where v.messageId in :ids")
+            .setParameter("ids", deletedIds).executeUpdate();
         deleteFilesAfterCommit(files.stream().map(Attachment::getStoredName).toList());
         LocalDateTime now = LocalDateTime.now();
         changed.forEach(message -> {
@@ -1160,7 +1296,10 @@ public class ChatService {
         if (filenames.isEmpty()) return;
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void afterCommit() {
-                filenames.forEach(filename -> removeFile(uploadsPath.resolve(filename).normalize()));
+                filenames.forEach(filename -> {
+                    removeFile(uploadsPath.resolve(filename).normalize());
+                    removeFile(posterPath(filename));
+                });
             }
         });
     }
@@ -1268,6 +1407,14 @@ public class ChatService {
         staged.add(path);
         try (var plain = loadAttachmentAsResource(original.getStoredName()).getInputStream()) {
             fileEncryptionService.encrypt(plain, path);
+            Path sourcePoster = posterPath(original.getStoredName());
+            if (Files.isRegularFile(sourcePoster)) {
+                Path destinationPoster = posterPath(storedName);
+                staged.add(destinationPoster);
+                try (var poster = fileEncryptionService.openDecrypted(sourcePoster)) {
+                    fileEncryptionService.encrypt(poster, destinationPoster);
+                }
+            }
         } catch (IOException e) {
             throw new IllegalStateException("Не удалось переслать вложение", e);
         }
@@ -1280,6 +1427,7 @@ public class ChatService {
         forwarded.setFileSize(original.getFileSize());
         forwarded.setAttachmentType(original.getAttachmentType());
         forwarded.setCreatedAt(LocalDateTime.now());
+        forwarded.setMediaDurationSeconds(original.getMediaDurationSeconds());
         attachmentRepository.save(forwarded);
     }
 }

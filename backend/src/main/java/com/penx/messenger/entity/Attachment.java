@@ -41,6 +41,10 @@ public class Attachment {
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
+    private Integer mediaDurationSeconds;
+    public Integer getMediaDurationSeconds() { return mediaDurationSeconds; }
+    public void setMediaDurationSeconds(Integer value) { mediaDurationSeconds = value; }
+
     public Attachment() {
     }
 

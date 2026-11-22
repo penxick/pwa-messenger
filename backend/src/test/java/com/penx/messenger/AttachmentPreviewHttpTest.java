@@ -260,6 +260,81 @@ class AttachmentPreviewHttpTest {
             .andExpect(content().bytes(original));
     }
 
+    @Test void roundVideoPosterAndMediaStatusArePrivateAndIndependentOfDownloads() throws Exception {
+        var fixture = conversation();
+        byte[] video = new byte[]{0x1a, 0x45, (byte) 0xdf, (byte) 0xa3, 0x01};
+        byte[] poster = image(40, 40, "jpeg");
+        var result = mvc.perform(multipart("/api/chats/{chatId}/attachments", fixture.chatId())
+                .file(new MockMultipartFile("file", "round-video.webm", "video/webm", video))
+                .file(new MockMultipartFile("poster", "poster.jpg", "image/jpeg", poster))
+                .param("senderId", fixture.owner().getId().toString())
+                .param("mediaDurationSeconds", "4")
+                .header("Authorization", fixture.ownerBearer()))
+            .andExpect(status().isOk()).andReturn();
+        var message = json.readTree(result.getResponse().getContentAsByteArray());
+        long messageId = message.path("id").asLong();
+        var attachment = message.path("attachments").get(0);
+        assertEquals(4, attachment.path("mediaDurationSeconds").asInt());
+        String url = attachment.path("url").asText();
+        String posterUrl = attachment.path("posterUrl").asText();
+        assertFalse(posterUrl.isBlank());
+        Path original = Path.of(attachments.findById(attachment.path("id").asLong()).orElseThrow().getFilePath());
+        createdFiles.add(original);
+        createdFiles.add(Path.of(original + ".poster.enc"));
+        mvc.perform(get(posterUrl)).andExpect(status().isUnauthorized());
+        mvc.perform(get(posterUrl).header("Authorization", bearer(user()))).andExpect(status().isForbidden());
+        mvc.perform(get(posterUrl).header("Authorization", fixture.peerBearer()))
+            .andExpect(status().isOk()).andExpect(content().contentType("image/jpeg"))
+            .andExpect(content().bytes(poster));
+        assertFalse(java.util.Arrays.equals(poster, Files.readAllBytes(Path.of(original + ".poster.enc"))));
+        mvc.perform(get(url).header("Authorization", fixture.peerBearer())).andExpect(status().isOk())
+            .andExpect(content().bytes(video));
+        String page = "/api/chats/" + fixture.chatId() + "/messages/page";
+        mvc.perform(get(page).header("Authorization", fixture.peerBearer()))
+            .andExpect(jsonPath("items[0].mediaViewed").value(false));
+        String statuses = "/api/chats/" + fixture.chatId() + "/media-views";
+        mvc.perform(get(statuses).param("ids", Long.toString(messageId)).header("Authorization", fixture.peerBearer()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$." + messageId + ".mediaViewed").value(false));
+        mvc.perform(get(statuses).param("ids", Long.toString(messageId)).header("Authorization", bearer(user())))
+            .andExpect(status().isForbidden());
+        String viewed = "/api/chats/" + fixture.chatId() + "/messages/" + messageId + "/media-view";
+        mvc.perform(put(viewed)).andExpect(status().isUnauthorized());
+        mvc.perform(put(viewed).header("Authorization", bearer(user()))).andExpect(status().isForbidden());
+        mvc.perform(put(viewed).header("Authorization", fixture.ownerBearer())).andExpect(status().isForbidden());
+        mvc.perform(put(viewed).header("Authorization", fixture.peerBearer())).andExpect(status().isOk());
+        mvc.perform(put(viewed).header("Authorization", fixture.peerBearer())).andExpect(status().isOk());
+        mvc.perform(get(page).header("Authorization", fixture.peerBearer()))
+            .andExpect(jsonPath("items[0].mediaViewed").value(true));
+        mvc.perform(get(page).header("Authorization", fixture.ownerBearer()))
+            .andExpect(jsonPath("items[0].mediaViewedByRecipient").value(true));
+        mvc.perform(get(statuses).param("ids", Long.toString(messageId)).header("Authorization", fixture.ownerBearer()))
+            .andExpect(status().isOk()).andExpect(jsonPath("$." + messageId + ".mediaViewedByRecipient").value(true));
+    }
+
+    @Test void voiceStatusIsIndependentOfChatReadAndDownloadAndRespectsDeletion() throws Exception {
+        var fixture = conversation();
+        var uploaded = upload(fixture, "voice-message.webm", "audio/webm", new byte[]{1, 2, 3, 4});
+        long messageId = uploaded.path("messageId").asLong();
+        String page = "/api/chats/" + fixture.chatId() + "/messages/page";
+        String status = "/api/chats/" + fixture.chatId() + "/messages/" + messageId + "/media-view";
+        mvc.perform(post("/api/chats/{chatId}/read/{messageId}", fixture.chatId(), messageId)
+                .header("Authorization", fixture.peerBearer())).andExpect(status().isOk());
+        mvc.perform(get(uploaded.path("url").asText()).header("Authorization", fixture.peerBearer()))
+            .andExpect(status().isOk());
+        mvc.perform(get(page).header("Authorization", fixture.peerBearer()))
+            .andExpect(jsonPath("items[0].mediaViewed").value(false));
+        mvc.perform(put(status).header("Authorization", fixture.peerBearer())).andExpect(status().isOk());
+        mvc.perform(get(page).header("Authorization", fixture.peerBearer()))
+            .andExpect(jsonPath("items[0].mediaViewed").value(true));
+        mvc.perform(get(page).header("Authorization", fixture.ownerBearer()))
+            .andExpect(jsonPath("items[0].mediaViewedByRecipient").value(true));
+        chats.deleteChat(fixture.chatId(), fixture.peer().getId(), false);
+        mvc.perform(put(status).header("Authorization", fixture.peerBearer())).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/chats/{chatId}/media-views", fixture.chatId())
+                .param("ids", Long.toString(messageId)).header("Authorization", fixture.peerBearer()))
+            .andExpect(status().isOk()).andExpect(content().json("{}"));
+    }
+
     private void assertOriginal(Conversation fixture, JsonNode uploaded, byte[] original) throws Exception {
         mvc.perform(get(uploaded.path("url").asText()).param("preview", "true")
                 .header("Authorization", fixture.peerBearer()))

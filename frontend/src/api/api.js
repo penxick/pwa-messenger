@@ -191,7 +191,8 @@ export async function uploadAttachment(
   chatId,
   senderId,
   file,
-  replyToMessageId
+  replyToMessageId,
+  media = {}
 ) {
   // Reject oversized files before sending them to the server.
   const mib = 1024 * 1024;
@@ -217,6 +218,8 @@ export async function uploadAttachment(
 
   formData.append("senderId", String(senderId));
   formData.append("file", file);
+    if (media.poster) formData.append("poster", media.poster, "poster.jpg");
+    if (media.duration) formData.append("mediaDurationSeconds", String(media.duration));
   if (replyToMessageId != null) formData.append("replyToMessageId", String(replyToMessageId));
 
   const uploadSession = sessionSignal();

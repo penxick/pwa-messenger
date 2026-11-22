@@ -7,7 +7,7 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 
 test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } });
 
-async function openChat(page, { messages = [], onUpload = async () => ({}) , onFile = async () => ({ body: png, contentType: 'image/png' }) } = {}) {
+async function openChat(page, { messages = [], onUpload = async () => ({}), onStatus, onFile = async () => ({ body: png, contentType: 'image/png' }) } = {}) {
   await page.addInitScript(user => {
     localStorage.setItem('user', JSON.stringify(user));
     localStorage.setItem('authToken', 'synthetic-chat-media-session');
@@ -18,6 +18,7 @@ async function openChat(page, { messages = [], onUpload = async () => ({}) , onF
     const path = url.pathname;
     if (!path.startsWith('/api/')) return route.continue();
     if (path === '/api/chats/7/attachments') return onUpload(route);
+    if (onStatus && (path === '/api/chats/7/media-views' || path.endsWith('/media-view'))) return onStatus(route);
     if (path.startsWith('/api/chats/files/')) {
       const result = await onFile(route);
       return route.fulfill({ status: result.status || 200, contentType: result.contentType || 'application/octet-stream', body: result.body || '' });
@@ -209,7 +210,7 @@ const imageOriginalViewer = async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Оригинал фото' })).toHaveCount(0);
 };
 
-const videoPlaybackAndFallback = async ({ page, context, baseURL }) => {
+const videoPlaybackAndFallback = async ({ page, context, baseURL }, testInfo) => {
   await context.grantPermissions(['microphone', 'camera'], { origin: new URL(baseURL).origin });
   await page.goto('/');
   const videoFixture = await page.evaluate(async () => {
@@ -230,23 +231,44 @@ const videoPlaybackAndFallback = async ({ page, context, baseURL }) => {
     return complete;
   });
   const videoBytes = Buffer.from(videoFixture.bytes);
+  let viewed = false;
+  let marks = 0;
+  let videoDownloads = 0;
   const messages = [
     {
       id: 1, chatId: 7, sender: peer, text: '', createdAt: '2026-11-21T12:00:00Z',
-      attachments: [{ id: 10, fileName: 'round-video.webm', contentType: 'video/webm', fileSize: 128, attachmentType: 'VIDEO', url: '/api/chats/files/round-video.enc' }],
+      attachments: [{ id: 10, fileName: 'round-video.webm', contentType: 'video/webm', fileSize: 128, attachmentType: 'VIDEO', url: '/api/chats/files/round-video.enc', posterUrl: '/api/chats/files/round-video.enc?poster=true', mediaDurationSeconds: 1 }],
     },
     {
       id: 2, chatId: 7, sender: peer, text: '', createdAt: '2026-11-21T12:01:00Z',
       attachments: [{ id: 11, fileName: 'clip.mp4', contentType: 'video/mp4', fileSize: 128, attachmentType: 'VIDEO', url: '/api/chats/files/clip.enc' }],
     },
   ];
-  await openChat(page, { messages, onFile: async () => ({ body: videoBytes, contentType: videoFixture.type }) });
+  await openChat(page, { messages, onFile: async route => {
+    if (new URL(route.request().url()).searchParams.has('poster')) return { body: png, contentType: 'image/png' };
+    videoDownloads += 1;
+    return { body: videoBytes, contentType: videoFixture.type };
+  }, onStatus: route => {
+    if (route.request().method() === 'PUT') { viewed = true; marks += 1; return route.fulfill({ json: { ok: true } }); }
+    return route.fulfill({ json: { 1: { mediaViewed: viewed, mediaViewedByRecipient: false } } });
+  } });
 
-  await page.getByRole('button', { name: 'Загрузить round-video.webm' }).click();
+  const bubble = page.locator('[data-message-id="1"] .penx-chat-message');
+  await expect(bubble).toHaveClass(/penx-chat-message--round/);
+  expect(await bubble.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  await expect(page.locator('.penx-round-poster')).toBeVisible();
+  await expect(page.getByLabel('Не просмотрено', { exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('round-before-download.png') });
+  expect(videoDownloads).toBe(0);
+  expect(marks).toBe(0);
+
+  await page.getByRole('button', { name: 'Загрузить видеосообщение' }).click();
   const roundVideo = page.locator('.penx-round-video');
   await expect(roundVideo).toBeVisible();
   await expect(roundVideo).toHaveAttribute('playsinline', '');
   await expect.poll(() => roundVideo.evaluate(video => video.readyState)).toBeGreaterThanOrEqual(1);
+  await page.screenshot({ path: testInfo.outputPath('round-ready.png') });
+  expect(marks).toBe(0);
   const roundBounds = await roundVideo.boundingBox();
   expect(Math.abs(roundBounds.width - roundBounds.height)).toBeLessThan(1);
   expect(await roundVideo.evaluate(video => getComputedStyle(video).borderRadius)).toBe('50%');
@@ -255,10 +277,12 @@ const videoPlaybackAndFallback = async ({ page, context, baseURL }) => {
     await video.play();
   });
   await expect.poll(() => roundVideo.evaluate(video => video.currentTime)).toBeGreaterThan(0);
+  await expect.poll(() => marks, { timeout: 5000 }).toBe(1);
+  await expect(page.getByLabel('Не просмотрено', { exact: true })).toHaveCount(0);
   await roundVideo.evaluate(video => video.pause());
   await roundVideo.evaluate(video => video.dispatchEvent(new Event('error')));
-  await expect(page.getByRole('alert')).toContainText('Не удалось воспроизвести видео');
-  await expect(page.getByRole('link', { name: 'Скачать round-video.webm' })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Видео не поддерживается');
+  await expect(page.getByRole('link', { name: 'Скачать видеосообщение' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Загрузить clip.mp4' }).click();
   const ordinaryVideo = page.locator('video.penx-inline-video');
@@ -266,6 +290,46 @@ const videoPlaybackAndFallback = async ({ page, context, baseURL }) => {
   await expect(ordinaryVideo).toHaveAttribute('controls', '');
   await expect(ordinaryVideo).toHaveAttribute('playsinline', '');
   expect(await ordinaryVideo.evaluate(video => getComputedStyle(video).borderRadius)).not.toBe('50%');
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Загрузить видеосообщение' })).toBeVisible();
+  await expect(page.getByLabel('Не просмотрено', { exact: true })).toHaveCount(0);
+};
+
+const voicePlaybackStatus = async ({ page }) => {
+  const sampleRate = 8000;
+  const samples = sampleRate * 2;
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24); wav.writeUInt32LE(sampleRate * 2, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(samples * 2, 40);
+  let viewed = false;
+  let marks = 0;
+  let downloads = 0;
+  const messages = [{ id: 1, chatId: 7, sender: peer, text: '', createdAt: '2026-11-21T12:00:00Z',
+    attachments: [{ id: 20, fileName: 'voice-message.wav', contentType: 'audio/wav', fileSize: wav.length,
+      attachmentType: 'AUDIO', mediaDurationSeconds: 2, url: '/api/chats/files/voice.enc' }] }];
+  await openChat(page, { messages, onFile: async () => {
+    downloads += 1;
+    return downloads === 1 ? { status: 503 } : { body: wav, contentType: 'audio/wav' };
+  }, onStatus: route => {
+    if (route.request().method() === 'PUT') { viewed = true; marks += 1; return route.fulfill({ json: { ok: true } }); }
+    return route.fulfill({ json: { 1: { mediaViewed: viewed, mediaViewedByRecipient: false } } });
+  } });
+  await expect(page.getByLabel('Не прослушано', { exact: true })).toBeVisible();
+  expect(downloads).toBe(0);
+  await page.getByRole('button', { name: 'Загрузить голосовое' }).click();
+  await expect(page.getByRole('button', { name: 'Повторить загрузку голосового' })).toBeVisible();
+  expect(marks).toBe(0);
+  await page.getByRole('button', { name: 'Повторить загрузку голосового' }).click();
+  await expect(page.getByRole('button', { name: 'Воспроизвести', exact: true })).toBeVisible();
+  expect(marks).toBe(0);
+  await page.getByRole('button', { name: 'Воспроизвести', exact: true }).click();
+  await expect.poll(() => marks, { timeout: 5000 }).toBe(1);
+  await expect(page.getByLabel('Не прослушано', { exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Загрузить голосовое' })).toBeVisible();
+  await expect(page.getByLabel('Не прослушано', { exact: true })).toHaveCount(0);
 };
 
 const scenarios = [
@@ -274,6 +338,7 @@ const scenarios = [
   ['partial attachment failure keeps only failed files retryable and preserves reply and text drafts', partialUploadRetry],
   ['images stay compact inline and open their original in a full-screen viewer', imageOriginalViewer],
   ['videos play inline, round recordings are circular, and decode errors offer a download', videoPlaybackAndFallback],
+  ['voice downloads only on request and listening persists after a playback and reload', voicePlaybackStatus],
 ];
 
 const browserContexts = [

@@ -16,6 +16,8 @@ public class MessageResponse {
     private LocalDateTime createdAt;
     private List<AttachmentResponse> attachments;
     private boolean readByRecipient;
+    private boolean mediaViewed;
+    private boolean mediaViewedByRecipient;
 
     public MessageResponse() {
     }
@@ -33,6 +35,10 @@ public class MessageResponse {
 
     public boolean isReadByRecipient() { return readByRecipient; }
     public void setReadByRecipient(boolean value) { readByRecipient = value; }
+    public boolean isMediaViewed() { return mediaViewed; }
+    public void setMediaViewed(boolean value) { mediaViewed = value; }
+    public boolean isMediaViewedByRecipient() { return mediaViewedByRecipient; }
+    public void setMediaViewedByRecipient(boolean value) { mediaViewedByRecipient = value; }
 
     public Long getId() {
         return id;
