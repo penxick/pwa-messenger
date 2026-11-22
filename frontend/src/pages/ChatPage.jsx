@@ -8,6 +8,7 @@ import ProtectedImage, { DeferredMedia } from "../components/ProtectedImage";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient, accountKey } from "../api/queryClient";
 import { useChatHistory } from "../api/history";
+import { usePendingRoundUploads, sendPendingRound, retryPendingRound, removeFailedPendingRound } from '../api/pendingRoundUploads';
 import { formatMessageTime, parseServerTime } from "../api/messageTime";
 import PrivateChatIdentity from "../components/PrivateChatIdentity";
 import './ChatConversation.css';
@@ -266,6 +267,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
   );
 
   const history = useChatHistory(userId, chatId, isActive);
+  const pendingRounds = usePendingRoundUploads(userId, chatId);
   const messages = history.data?.items || EMPTY_MESSAGES;
   const trackedIds = messages.filter(message => message.attachments?.some(a => isRoundAttachment(a) || isVoiceAttachment(a)))
     .map(message => message.id).join(',');
@@ -378,6 +380,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
   }, [attachmentDrafts]);
 
   const sendingRef = useRef(false);
+  const queuedRoundDraftRef = useRef(new WeakSet());
   const pendingSendRef = useRef(null);
   const mountedRef = useRef(false);
   const messagesBoxRef = useRef(null);
@@ -424,7 +427,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
       initialLoadDoneRef.current = true;
       shouldForceScrollRef.current = false;
     }
-  }, [messages, loadingMessages]);
+  }, [messages, loadingMessages, pendingRounds]);
 
   const stopMediaTracks = useCallback(() => {
     const capture = roundCaptureRef.current;
@@ -592,6 +595,27 @@ function ChatConversation({ chatId, embedded, isActive }) {
 
   async function handleSend() {
     if (recording || uploading || sendingRef.current || actionPending.current) return;
+    if (mediaDraft?.kind === 'video') {
+      if (queuedRoundDraftRef.current.has(mediaDraft)) return;
+      queuedRoundDraftRef.current.add(mediaDraft);
+      try {
+        const observedRevision = queryClient.getQueryData(accountKey(userId, 'history', chatId))?.historyRevision;
+        const replyId = reply?.id;
+        sendPendingRound({ userId, chatId, draft: mediaDraft, replyId, observedRevision,
+          onSent: (sent, revisionAtSend) => {
+            history.addSent(sent, revisionAtSend);
+            void queryClient.invalidateQueries({ queryKey: accountKey(userId, 'history', chatId), exact: true });
+          } });
+        setError('');
+        setMediaDraft(null);
+        setReply(current => current?.id === replyId ? null : current);
+        shouldForceScrollRef.current = true;
+      } catch (err) {
+        queuedRoundDraftRef.current.delete(mediaDraft);
+        setError(err.message || 'Не удалось подготовить видеосообщение');
+      }
+      return;
+    }
     if (mediaDraft) {
       sendingRef.current = true;
       try {
@@ -1247,7 +1271,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
           >
             {history.data?.hasOlder && <button type="button" onClick={loadOlder} disabled={loadingOlder} style={{ alignSelf: 'center', background: palette.panelBg, color: palette.text, border: 0, padding: 10, borderRadius: 10 }}>{loadingOlder ? 'Загрузка…' : 'Загрузить предыдущие сообщения'}</button>}
             {history.error && <div role="alert" style={{ color: '#ff5b5b' }}>{history.error.message}<button type="button" onClick={() => history.refetch()}>Повторить</button></div>}
-            {messages.length === 0 ? (
+            {messages.length === 0 && pendingRounds.length === 0 ? (
               <div
                 style={{
                   textAlign: "center",
@@ -1364,6 +1388,9 @@ function ChatConversation({ chatId, embedded, isActive }) {
                 );
               })
             )}
+            {pendingRounds.map(item => <PendingRoundMessage key={item.id} item={item}
+              onRetry={() => retryPendingRound(userId, chatId, item.id)}
+              onRemove={() => removeFailedPendingRound(userId, chatId, item.id)} />)}
           </div>
         </div>
 
@@ -1862,6 +1889,31 @@ function MediaDot({ viewed, mine, kind }) {
     ? (mine ? 'Не просмотрено получателем' : 'Не просмотрено')
     : (mine ? 'Не прослушано получателем' : 'Не прослушано');
   return <span className="penx-media-dot" role="img" aria-label={label} title={label} />;
+}
+
+function PendingRoundMessage({ item, onRetry, onRemove }) {
+  const sending = item.status === 'uploading';
+  return <div className="penx-message-row penx-message-row--mine" data-pending-round>
+    <div className="penx-chat-message penx-chat-message--round penx-pending-round">
+      <div className="penx-round-frame">
+        {item.posterUrl
+          ? <img className="penx-round-poster" src={item.posterUrl} alt="Предпросмотр видеосообщения" />
+          : <video className="penx-round-video" src={item.url} muted playsInline preload="auto" aria-label="Предпросмотр видеосообщения" />}
+        {sending ? <span className="penx-pending-round-indicator" role="status" aria-label="Отправка видеосообщения">
+          <span className="penx-pending-round-spinner" aria-hidden="true" />
+        </span> : <button type="button" className="penx-pending-round-indicator"
+          aria-label="Повторить отправку видеосообщения" title="Повторить отправку" onClick={onRetry}>↻</button>}
+      </div>
+      <div className="penx-round-info">
+        <span>{durationLabel(item.duration)}</span>
+        <time className="penx-pending-round-time">{formatTime(item.createdAt)}</time>
+      </div>
+      {!sending && <div className="penx-pending-round-error">
+        <span role="alert">Не удалось отправить</span>
+        <button type="button" aria-label="Удалить видеосообщение" onClick={onRemove}>Удалить</button>
+      </div>}
+    </div>
+  </div>;
 }
 
 function VideoAttachmentView({ attachment, active, chatId, viewed, mine, onViewed }) {
