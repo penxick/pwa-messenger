@@ -81,6 +81,7 @@
   border-radius: 50% !important;
   background: #121426;
 }
+.penx-round-video.penx-round-flip { transform: scaleX(-1); }
 .penx-recording .penx-round-video { width: min(116px, 40%); }
 .penx-video-recorder.penx-recording {
   position: fixed;

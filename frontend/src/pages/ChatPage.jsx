@@ -1,5 +1,5 @@
 import { createRequestId } from '../api/requestId';
-import { captureRoundPoster, createRoundPoster } from '../api/mediaPoster';
+import { captureRoundPoster, createRoundPoster, needsRoundVideoFlip } from '../api/mediaPoster';
 import { sessionSignal } from '../api/session';
 import { canAutoLoadAttachment } from '../api/mediaPolicy';
 import { useProtectedFile } from '../api/useProtectedFile';
@@ -233,6 +233,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
   const mediaRecorderRef = useRef(null);
   const mediaStreamRef = useRef(null);
   const roundCaptureRef = useRef(null);
+  const recordingFacingRef = useRef('user');
   const liveVideoRef = useRef(null);
   const posterPromiseRef = useRef(null);
   const recordingScopeRef = useRef(null);
@@ -442,6 +443,12 @@ function ChatConversation({ chatId, embedded, isActive }) {
       mediaStreamRef.current.getTracks().forEach((track) => track.stop());
       mediaStreamRef.current = null;
     }
+  }, []);
+
+  const captureVideoPoster = useCallback(() => {
+    const capture = roundCaptureRef.current;
+    if (capture?.hasFrame) return captureRoundPoster(capture.canvas);
+    return captureRoundPoster(liveVideoRef.current, { mirror: recordingFacingRef.current === 'user' });
   }, []);
 
   useEffect(() => {
@@ -807,6 +814,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
         return;
       }
       mediaStreamRef.current = stream;
+      const initialFacing = isVideo && stream.getVideoTracks()[0]?.getSettings?.().facingMode === 'environment' ? 'environment' : 'user';
+      if (isVideo) recordingFacingRef.current = initialFacing;
       let recordedStream = stream;
       let canSwitchCamera = false;
       if (isVideo) {
@@ -822,18 +831,25 @@ function ChatConversation({ chatId, embedded, isActive }) {
         if (canvasStream) {
           const videoTrack = canvasStream.getVideoTracks()[0];
           if (videoTrack) {
-            const facing = stream.getVideoTracks()[0]?.getSettings?.().facingMode === 'environment' ? 'environment' : 'user';
-            const capture = { active: true, cameraStream: stream, canvasStream, frame: 0, facing, switching: false };
+            const capture = { active: true, cameraStream: stream, canvasStream, canvas, hasFrame: false,
+              frame: 0, facing: initialFacing, switching: false };
             roundCaptureRef.current = capture;
             recordedStream = new MediaStream([videoTrack, ...stream.getAudioTracks()]);
             canSwitchCamera = true;
             const draw = () => {
               if (!capture.active) return;
               const video = liveVideoRef.current;
-              if (video?.readyState >= 2 && video.videoWidth && video.videoHeight) {
+              if (!capture.switching && video?.srcObject === capture.cameraStream
+                && video?.readyState >= 2 && video.videoWidth && video.videoHeight) {
                 const side = Math.min(video.videoWidth, video.videoHeight);
-                try { context.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, 480, 480); }
+                context.save();
+                try {
+                  if (capture.facing === 'user') { context.translate(480, 0); context.scale(-1, 1); }
+                  context.drawImage(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, 0, 0, 480, 480);
+                  capture.hasFrame = true;
+                }
                 catch { /* A camera may be temporarily unavailable while switching. */ }
+                finally { context.restore(); }
               }
               capture.frame = requestAnimationFrame(draw);
             };
@@ -884,7 +900,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
         }
         const type = recorder.mimeType || mimeType || kind + '/webm';
         const extension = type.includes('ogg') ? 'ogg' : type.includes('mp4') ? (isVideo ? 'mp4' : 'm4a') : 'webm';
-        const file = new File(chunks, (isVideo ? 'round-video.' : 'voice-message.') + extension, { type });
+        const videoPrefix = !canSwitchCamera && recordingFacingRef.current === 'user' ? 'round-video.flip.' : 'round-video.';
+        const file = new File(chunks, (isVideo ? videoPrefix : 'voice-message.') + extension, { type });
         setMediaDraft({ kind, file, url: URL.createObjectURL(file), posterPromise: posterPromiseRef.current,
           duration: Math.max(1, Math.floor((Date.now() - startedAt) / 1000)) });
       };
@@ -897,7 +914,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
           setError('Не удалось записать сообщение');
           return;
         }
-        posterPromiseRef.current = captureRoundPoster(liveVideoRef.current);
+        posterPromiseRef.current = captureVideoPoster();
         setRecordingStopping(true);
         setError('Запись прервана. Сохраняем записанный фрагмент для просмотра.');
         // MediaRecorder emits its final dataavailable before stop after an error.
@@ -911,7 +928,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
           if (capture && (!capture.active || (event.target?.kind === 'video'
             && !capture.cameraStream?.getVideoTracks().includes(event.target)))) return;
           if (mediaRecorderRef.current === recorder && recorder.state === 'recording') {
-            posterPromiseRef.current = captureRoundPoster(liveVideoRef.current);
+            posterPromiseRef.current = captureVideoPoster();
             setRecordingStopping(true);
             recorder.stop();
             stopMediaTracks();
@@ -922,7 +939,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
         if (capture) capture.onDeviceLoss = stopOnDeviceLoss;
       }
       setVideoOpening(false);
-      setRecording({ kind, startedAt, stream, canSwitchCamera });
+      setRecording({ kind, startedAt, stream, canSwitchCamera, facing: isVideo ? initialFacing : null });
     } catch (err) {
       if (generation === recordingGenerationRef.current) {
         mediaRecorderRef.current = null;
@@ -940,13 +957,13 @@ function ChatConversation({ chatId, embedded, isActive }) {
 
   const handleStopRecording = useCallback(() => {
     const recorder = mediaRecorderRef.current;
-    if (recording?.kind === 'video') posterPromiseRef.current = captureRoundPoster(liveVideoRef.current);
+    if (recording?.kind === 'video') posterPromiseRef.current = captureVideoPoster();
     if (recorder && recorder.state !== 'inactive') {
       if (recording?.kind === 'video') setRecordingStopping(true);
       recorder.stop();
       if (recording?.kind === 'video') stopMediaTracks();
     }
-  }, [recording?.kind, stopMediaTracks]);
+  }, [recording?.kind, stopMediaTracks, captureVideoPoster]);
 
   function handleCancelVideoRecording() {
     if (uploading) return;
@@ -1006,11 +1023,12 @@ function ChatConversation({ chatId, embedded, isActive }) {
       }
       capture.cameraStream = next;
       capture.facing = facing;
+      recordingFacingRef.current = facing;
       next.getVideoTracks().forEach(track => track.addEventListener('ended', capture.onDeviceLoss, { once: true }));
-      setRecording(current => current?.kind === 'video' ? { ...current, stream: next } : current);
+      setRecording(current => current?.kind === 'video' ? { ...current, stream: next, facing } : current);
     } catch {
       if (capture.active && mediaRecorderRef.current === recorder && recorder.state === 'recording') {
-        posterPromiseRef.current = captureRoundPoster(liveVideoRef.current);
+        posterPromiseRef.current = captureVideoPoster();
         setRecordingStopping(true);
         recorder.stop();
         stopMediaTracks();
@@ -1428,7 +1446,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
               <button type="button" className="penx-compose-button" disabled={uploading}
                 onClick={() => setMediaDraft(null)} aria-label="Удалить запись">×</button>
               {mediaDraft.kind === 'video'
-                ? <video className="penx-round-video" src={draftUrl} playsInline controls />
+                ? <video className={`penx-round-video${needsRoundVideoFlip(mediaDraft.file.name) ? ' penx-round-flip' : ''}`} src={draftUrl} playsInline controls />
                 : <CompactAudioPlayer src={draftUrl} initialDuration={mediaDraft.duration} />}
             </div> : <>
               <button type="button" className="penx-compose-button" onClick={() => fileInputRef.current?.click()}
@@ -1619,8 +1637,8 @@ function RoundVideoRecorder({ recording, draft, videoRef, opening, switching, st
     className={`penx-video-recorder penx-recording${draft ? ' penx-recording-draft' : ''}`}>
     <div className="penx-video-recorder-stage">
       <div className="penx-video-recorder-circle">
-        {recording && <video ref={videoRef} className="penx-round-video penx-recording-video" muted autoPlay playsInline aria-label="Камера" />}
-        {draft && <video className="penx-round-video penx-recording-video" src={draft.url} playsInline controls preload="metadata" aria-label="Предпросмотр записи" />}
+        {recording && <video ref={videoRef} className={`penx-round-video penx-recording-video${recording.facing === 'user' ? ' penx-round-flip' : ''}`} muted autoPlay playsInline aria-label="Камера" />}
+        {draft && <video className={`penx-round-video penx-recording-video${needsRoundVideoFlip(draft.file.name) ? ' penx-round-flip' : ''}`} src={draft.url} playsInline controls preload="metadata" aria-label="Предпросмотр записи" />}
         {opening && <span className="penx-video-recorder-opening" role="status">Включаем камеру…</span>}
       </div>
     </div>
@@ -1701,7 +1719,7 @@ function AttachmentDraftList({ items, busy, onAdd, onRemove, onCancel }) {
         return <div className="penx-attachment-draft-item" key={item.id} role="listitem"
           aria-label={`${item.file.name}: ${status}`} data-upload-status={item.status}>
           {item.previewUrl && isImage && <img className="penx-attachment-draft-image" src={item.previewUrl} alt={item.file.name} />}
-          {item.previewUrl && isVideo && <video className={isRoundVideo ? 'penx-round-video penx-draft-round-video' : 'penx-draft-video'}
+          {item.previewUrl && isVideo && <video className={isRoundVideo ? `penx-round-video penx-draft-round-video${needsRoundVideoFlip(item.file.name) ? ' penx-round-flip' : ''}` : 'penx-draft-video'}
             src={item.previewUrl} playsInline controls preload="metadata" aria-label={`Предпросмотр ${item.file.name}`} />}
           {!item.previewUrl && <span className="penx-attachment-draft-file-icon" aria-hidden="true">📄</span>}
           <div className="penx-attachment-draft-info">
@@ -1898,7 +1916,7 @@ function PendingRoundMessage({ item, onRetry, onRemove }) {
       <div className="penx-round-frame">
         {item.posterUrl
           ? <img className="penx-round-poster" src={item.posterUrl} alt="Предпросмотр видеосообщения" />
-          : <video className="penx-round-video" src={item.url} muted playsInline preload="auto" aria-label="Предпросмотр видеосообщения" />}
+          : <video className={`penx-round-video${needsRoundVideoFlip(item.file.name) ? ' penx-round-flip' : ''}`} src={item.url} muted playsInline preload="auto" aria-label="Предпросмотр видеосообщения" />}
         {sending ? <span className="penx-pending-round-indicator" role="status" aria-label="Отправка видеосообщения">
           <span className="penx-pending-round-spinner" aria-hidden="true" />
         </span> : <button type="button" className="penx-pending-round-indicator"
@@ -1930,7 +1948,7 @@ function VideoAttachmentView({ attachment, active, chatId, viewed, mine, onViewe
 
   if (roundVideo) return <div className="penx-round-message">
     <div className="penx-round-frame">
-      {url && failedUrl !== url ? <video key={url} src={url} className="penx-round-video" playsInline controls preload="metadata"
+      {url && failedUrl !== url ? <video key={url} src={url} className={`penx-round-video${needsRoundVideoFlip(attachment.fileName) ? ' penx-round-flip' : ''}`} playsInline controls preload="metadata"
         onLoadedMetadata={event => setDuration(event.currentTarget.duration)}
         onPlaying={tracker.playing} onTimeUpdate={tracker.progress} onPause={tracker.resetClock}
         onSeeking={tracker.resetClock} onError={() => setFailedUrl(url)} /> : <>
