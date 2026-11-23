@@ -228,7 +228,6 @@ function ChatPage({ embedded = false, embeddedChatId = null, isActive = true }) 
 function ChatConversation({ chatId, embedded, isActive }) {
   const navigate = useNavigate();
   const composerRef = useRef(null);
-  const chatViewportRef = useRef(null);
   const contactPanelRef = useRef(null);
   const fileInputRef = useRef(null);
 
@@ -347,49 +346,6 @@ function ChatConversation({ chatId, embedded, isActive }) {
     mql.addEventListener("change", update);
     return () => mql.removeEventListener("change", update);
   }, []);
-  useEffect(() => {
-    if (embedded || !isActive || !window.visualViewport) return;
-    const viewport = window.visualViewport;
-    const container = chatViewportRef.current;
-    const mobile = window.matchMedia('(max-width: 849px)');
-    let baseline = viewport.height;
-    const resize = () => {
-      if (!container || viewport.scale !== 1) return;
-      if (!mobile.matches) {
-        container.style.removeProperty('--penx-mobile-chat-height');
-        container.style.removeProperty('position');
-        container.style.removeProperty('top');
-        container.style.removeProperty('left');
-        container.style.removeProperty('width');
-        container.classList.remove('penx-keyboard-open');
-        return;
-      }
-      const focused = container.contains(document.activeElement) && /^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName || '');
-      if (!focused) baseline = viewport.height;
-      container.classList.toggle('penx-keyboard-open', focused && baseline - viewport.height > 100);
-      container.style.setProperty('--penx-mobile-chat-height', viewport.height + 'px');
-      container.style.position = 'fixed';
-      container.style.top = viewport.offsetTop + 'px';
-      container.style.left = viewport.offsetLeft + 'px';
-      container.style.width = viewport.width + 'px';
-    };
-    resize();
-    viewport.addEventListener('resize', resize);
-    viewport.addEventListener('scroll', resize);
-    window.addEventListener('resize', resize);
-    document.addEventListener('focusin', resize);
-    document.addEventListener('focusout', resize);
-    return () => {
-      viewport.removeEventListener('resize', resize);
-      viewport.removeEventListener('scroll', resize);
-      window.removeEventListener('resize', resize);
-      document.removeEventListener('focusin', resize);
-      document.removeEventListener('focusout', resize);
-      container?.style.removeProperty('--penx-mobile-chat-height');
-      container?.classList.remove('penx-keyboard-open');
-      for (const property of ['position', 'top', 'left', 'width']) container?.style.removeProperty(property);
-    };
-  }, [embedded, isActive]);
 
   useLayoutEffect(() => {
     if (!desktop && infoOpen) contactPanelRef.current?.querySelector('button')?.focus();
@@ -448,6 +404,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
       if (nearBottomRef.current) box.scrollTop = box.scrollHeight;
     });
     observer.observe(content);
+    observer.observe(box);
     return () => observer.disconnect();
   }, [loadingMessages]);
   const scrollToBottom = useCallback((behavior = "smooth") => {
@@ -626,7 +583,12 @@ function ChatConversation({ chatId, embedded, isActive }) {
     if (!jumpTarget || !isActive) return;
     const row = messagesBoxRef.current?.querySelector('[data-message-id="' + Number(jumpTarget.id) + '"]');
     if (!row) return;
-    row.scrollIntoView({ block: 'center' });
+    const box = messagesBoxRef.current;
+    if (box) {
+      const rowRect = row.getBoundingClientRect();
+      const boxRect = box.getBoundingClientRect();
+      box.scrollTop += rowRect.top - boxRect.top - (box.clientHeight - rowRect.height) / 2;
+    }
     const timer = setTimeout(() => setJumpTarget(null), 1600);
     return () => clearTimeout(timer);
   }, [jumpTarget, isActive, messages]);
@@ -1174,7 +1136,6 @@ function ChatConversation({ chatId, embedded, isActive }) {
 
   return (
     <div
-      ref={chatViewportRef}
       style={{
         position: 'relative',
         '--penx-action-panel': palette.panelBg,
@@ -1187,7 +1148,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
         '--penx-info-item': palette.cardBg,
         '--penx-info-muted': palette.muted,
         '--penx-action-danger': themeSettings.mode === 'white' ? '#b42335' : '#ff8995',
-        height: embedded ? '100%' : 'var(--penx-mobile-chat-height, 100dvh)',
+        height: '100%',
         minHeight: 0,
         background: palette.pageBg,
         display: "flex",
@@ -1201,7 +1162,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
           width: "100%",
           minWidth: 0,
           maxWidth: "100%",
-          height: embedded ? '100%' : 'var(--penx-mobile-chat-height, 100dvh)',
+          height: '100%',
           minHeight: 0,
           background: palette.pageBg,
           color: palette.text,
@@ -1312,6 +1273,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
           onScroll={event => { const box = event.currentTarget; nearBottomRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 120; }}
           style={{
             flex: 1,
+            minHeight: 0,
             overflowY: "auto",
             padding: "16px 12px",
             position: "relative",
@@ -1558,7 +1520,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
               setForwardDraft(null);
               setReply(menuMessage);
               setMenuId(null);
-              requestAnimationFrame(() => composerRef.current?.focus());
+              requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
             }}>Ответить</button>
             {String(menuMessage.sender?.id) === String(userId) && menuMessage.text && !menuMessage.attachments?.length &&
               <button type="button" onClick={() => {
@@ -1566,7 +1528,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
                 setEditing({ ...menuMessage, draft: editing?.draft ?? text });
                 setText(menuMessage.text);
                 setMenuId(null);
-                requestAnimationFrame(() => composerRef.current?.focus());
+                requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
               }}>Изменить</button>}
             {menuMessage.text && <button type="button" onClick={() => copyMessage(menuMessage.text)}>Копировать текст</button>}
             <button type="button" disabled={actionBusy} onClick={() => {

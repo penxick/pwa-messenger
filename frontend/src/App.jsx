@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { subscribeSession, sessionSnapshot } from './api/session';
 import { useLocation } from "react-router-dom";
 import { authFetch } from "./api/api";
@@ -54,6 +54,7 @@ function PresenceHeartbeat() {
 }
 
 function AppShell() {
+  const shellRef = useRef(null);
   const { pathname } = useLocation();
   const routeChatId = pathname.match(/^\/chats\/(\d+)$/)?.[1] || null;
   const [selectedChat, setSelectedChat] = useState(routeChatId);
@@ -69,7 +70,62 @@ function AppShell() {
   const showChats = pathname === '/chats' || Boolean(routeChatId && desktop);
   const showSettings = pathname === '/settings';
   const showChat = Boolean(chatId && (desktop || routeChatId));
-  return <div style={{ display: 'flex', position: 'fixed', inset: 0, height: '100dvh', overflow: 'hidden' }}>
+  useLayoutEffect(() => {
+    if (desktop || !routeChatId) return;
+    const body = document.body;
+    const html = document.documentElement;
+    const properties = ['position', 'inset', 'width', 'height', 'overflow', 'overscroll-behavior'];
+    const savedBody = properties.map(property => [property, body.style.getPropertyValue(property)]);
+    const savedHtml = ['height', 'overflow', 'overscroll-behavior'].map(property => [property, html.style.getPropertyValue(property)]);
+    body.style.position = 'fixed';
+    body.style.inset = '0';
+    body.style.width = '100%';
+    body.style.height = '100%';
+    body.style.overflow = 'hidden';
+    body.style.overscrollBehavior = 'none';
+    html.style.height = '100%';
+    html.style.overflow = 'hidden';
+    html.style.overscrollBehavior = 'none';
+    return () => {
+      for (const [property, value] of savedBody) value ? body.style.setProperty(property, value) : body.style.removeProperty(property);
+      for (const [property, value] of savedHtml) value ? html.style.setProperty(property, value) : html.style.removeProperty(property);
+    };
+  }, [desktop, routeChatId]);
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    const viewport = window.visualViewport;
+    if (!shell || !viewport || desktop || !routeChatId) return;
+    let baseline = viewport.height;
+    const update = () => {
+      if (viewport.scale !== 1) return;
+      const focused = shell.contains(document.activeElement) && /^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName || '');
+      if (!focused) baseline = viewport.height;
+      shell.classList.toggle('penx-keyboard-open', focused && baseline - viewport.height > 100);
+      shell.style.top = `${viewport.offsetTop}px`;
+      shell.style.left = `${viewport.offsetLeft}px`;
+      shell.style.width = `${viewport.width}px`;
+      shell.style.height = `${viewport.height}px`;
+      shell.style.right = 'auto';
+      shell.style.bottom = 'auto';
+    };
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    document.addEventListener('focusin', update);
+    document.addEventListener('focusout', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      document.removeEventListener('focusin', update);
+      document.removeEventListener('focusout', update);
+      shell.classList.remove('penx-keyboard-open');
+      for (const property of ['top', 'left', 'width', 'height', 'right', 'bottom']) shell.style.removeProperty(property);
+      shell.style.height = '100dvh';
+    };
+  }, [desktop, routeChatId]);
+  return <div ref={shellRef} style={{ display: 'flex', position: 'fixed', inset: 0, height: '100dvh', overflow: 'hidden' }}>
     <PresenceHeartbeat />
     <div style={{ width: desktop ? 420 : '100%', flexShrink: 0, minWidth: 0, display: desktop || !routeChatId ? 'block' : 'none', height: '100%' }}>
       <div style={{ display: showChats ? 'block' : 'none', height: '100%' }}><ChatsPage isActive={showChats} /></div>
