@@ -394,6 +394,12 @@ function ChatConversation({ chatId, embedded, isActive }) {
   }, [palette]);
 
   const nearBottomRef = useRef(true);
+  const [showScrollDown, setShowScrollDown] = useState(false);
+  const updateBottomState = useCallback((box) => {
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight <= 8;
+    nearBottomRef.current = atBottom;
+    setShowScrollDown(!atBottom);
+  }, []);
   const olderScrollRef = useRef(null);
   const messagesContentRef = useRef(null);
   useEffect(() => {
@@ -402,11 +408,12 @@ function ChatConversation({ chatId, embedded, isActive }) {
     if (!content || !box) return;
     const observer = new ResizeObserver(() => {
       if (nearBottomRef.current) box.scrollTop = box.scrollHeight;
+      updateBottomState(box);
     });
     observer.observe(content);
     observer.observe(box);
     return () => observer.disconnect();
-  }, [loadingMessages]);
+  }, [loadingMessages, updateBottomState]);
   const scrollToBottom = useCallback((behavior = "smooth") => {
     const box = messagesBoxRef.current;
     if (!box) return;
@@ -1268,14 +1275,15 @@ function ChatConversation({ chatId, embedded, isActive }) {
           </div>
         )}
 
+        <div className="penx-chat-history-frame">
         <div
           ref={messagesBoxRef}
-          onScroll={event => { const box = event.currentTarget; nearBottomRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 120; }}
+          onScroll={event => updateBottomState(event.currentTarget)}
           style={{
-            flex: 1,
+            height: '100%',
             minHeight: 0,
             overflowY: "auto",
-            padding: "16px 12px",
+            padding: '16px 12px',
             position: "relative",
             ...chatBackgroundStyle,
           }}
@@ -1426,6 +1434,11 @@ function ChatConversation({ chatId, embedded, isActive }) {
               onRemove={() => removeFailedPendingRound(userId, chatId, item.id)} />)}
           </div>
         </div>
+        </div>
+        {showScrollDown && <div className="penx-scroll-down-slot"><button type="button" className="penx-scroll-down" aria-label="К последним сообщениям"
+          title="К последним сообщениям" onClick={() => scrollToBottom('smooth')}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button></div>}
 
         {selecting ? <div className="penx-selection-bar">
           <button type="button" onClick={() => setSelectedIds(null)}>Отмена</button>
