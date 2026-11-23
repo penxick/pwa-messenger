@@ -50,6 +50,9 @@ for (const name of ['iPhone 13', 'Pixel 7']) {
       const openedInput = await input.boundingBox();
       expect(Math.abs(openedHeader.y - originalHeader.y)).toBeLessThan(2);
       expect(openedInput.y + openedInput.height).toBeLessThanOrEqual(viewport.height - 300);
+      expect(viewport.height - 300 - openedInput.y - openedInput.height).toBeLessThan(32);
+      expect(await page.evaluate(() => document.scrollingElement.scrollTop)).toBe(0);
+      await page.evaluate(() => { document.scrollingElement.scrollTop = 120; });
       expect(await page.evaluate(() => document.scrollingElement.scrollTop)).toBe(0);
       await expect.poll(async () => {
         const last = await page.getByText('Synthetic history 59', { exact: true }).boundingBox();

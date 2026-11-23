@@ -76,13 +76,16 @@ function AppShell() {
     const html = document.documentElement;
     const properties = ['position', 'inset', 'width', 'height', 'overflow', 'overscroll-behavior'];
     const savedBody = properties.map(property => [property, body.style.getPropertyValue(property)]);
-    const savedHtml = ['height', 'overflow', 'overscroll-behavior'].map(property => [property, html.style.getPropertyValue(property)]);
+    const savedHtml = properties.map(property => [property, html.style.getPropertyValue(property)]);
     body.style.position = 'fixed';
     body.style.inset = '0';
     body.style.width = '100%';
     body.style.height = '100%';
     body.style.overflow = 'hidden';
     body.style.overscrollBehavior = 'none';
+    html.style.position = 'fixed';
+    html.style.inset = '0';
+    html.style.width = '100%';
     html.style.height = '100%';
     html.style.overflow = 'hidden';
     html.style.overscrollBehavior = 'none';
@@ -95,6 +98,7 @@ function AppShell() {
     const shell = shellRef.current;
     const viewport = window.visualViewport;
     if (!shell || !viewport || desktop || !routeChatId) return;
+    const originalStyle = shell.style.cssText;
     let baseline = viewport.height;
     const update = () => {
       if (viewport.scale !== 1) return;
@@ -121,8 +125,7 @@ function AppShell() {
       document.removeEventListener('focusin', update);
       document.removeEventListener('focusout', update);
       shell.classList.remove('penx-keyboard-open');
-      for (const property of ['top', 'left', 'width', 'height', 'right', 'bottom']) shell.style.removeProperty(property);
-      shell.style.height = '100dvh';
+      shell.style.cssText = originalStyle;
     };
   }, [desktop, routeChatId]);
   return <div ref={shellRef} style={{ display: 'flex', position: 'fixed', inset: 0, height: '100dvh', overflow: 'hidden' }}>
