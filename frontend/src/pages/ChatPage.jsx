@@ -1434,11 +1434,11 @@ function ChatConversation({ chatId, embedded, isActive }) {
               onRemove={() => removeFailedPendingRound(userId, chatId, item.id)} />)}
           </div>
         </div>
-        </div>
-        {showScrollDown && <div className="penx-scroll-down-slot"><button type="button" className="penx-scroll-down" aria-label="К последним сообщениям"
+        {showScrollDown && <button type="button" className="penx-scroll-down" aria-label="К последним сообщениям"
           title="К последним сообщениям" onClick={() => scrollToBottom('smooth')}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </button></div>}
+        </button>}
+        </div>
 
         {selecting ? <div className="penx-selection-bar">
           <button type="button" onClick={() => setSelectedIds(null)}>Отмена</button>

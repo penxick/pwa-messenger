@@ -1,7 +1,9 @@
 import { test, expect, devices } from '@playwright/test';
 
 const { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor } = devices['iPhone 13'];
-for (const [name, settings] of [['mobile', { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor }], ['desktop', { viewport: { width: 1440, height: 900 } }]]) {
+const { defaultBrowserType: unusedBrowser, ...android } = devices['Pixel 7'];
+void unusedBrowser;
+for (const [name, settings] of [['mobile', { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor }], ['android', android], ['desktop', { viewport: { width: 1440, height: 900 } }]]) {
   test.describe(name, () => {
     test.use(settings);
     test('scroll down control preserves reading position and follows new messages only at bottom', async ({ page }) => {
@@ -25,8 +27,17 @@ for (const [name, settings] of [['mobile', { viewport, userAgent, isMobile, hasT
       const jump = page.getByRole('button', { name: 'К последним сообщениям' });
       await expect(page.getByText('History 69', { exact: true })).toBeVisible();
       await expect(jump).toHaveCount(0);
+      const beforeFrame = await box.boundingBox();
+      const composer = page.getByRole('textbox', { name: 'Сообщение' });
+      const beforeComposer = await composer.boundingBox();
       await box.evaluate(element => { element.scrollTop = 100; });
       await expect(jump).toBeVisible();
+      const afterFrame = await box.boundingBox();
+      const afterComposer = await composer.boundingBox();
+      const button = await jump.boundingBox();
+      expect(Math.abs(afterFrame.height - beforeFrame.height)).toBeLessThan(1);
+      expect(Math.abs(afterComposer.y - beforeComposer.y)).toBeLessThan(1);
+      expect(button.y + button.height).toBeLessThanOrEqual(afterFrame.y + afterFrame.height);
       const before = await box.evaluate(element => element.scrollTop);
       await page.evaluate(async peerValue => {
         const { queryClient, accountKey } = await import('/src/api/queryClient.js');
@@ -36,7 +47,7 @@ for (const [name, settings] of [['mobile', { viewport, userAgent, isMobile, hasT
       await expect(page.getByText('Incoming', { exact: true })).toHaveCount(1);
       expect(Math.abs(await box.evaluate(element => element.scrollTop) - before)).toBeLessThan(3);
       await expect(jump).toBeVisible();
-      if (name === 'mobile') {
+      if (name !== 'desktop') {
         await page.getByRole('textbox', { name: 'Сообщение' }).focus();
         await page.evaluate(() => { const vv = window.visualViewport; Object.defineProperty(vv, 'height', { configurable: true, value: vv.height - 250 }); vv.dispatchEvent(new Event('resize')); });
         await expect(jump).toBeVisible();
