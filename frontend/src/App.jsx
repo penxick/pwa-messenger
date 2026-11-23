@@ -13,6 +13,7 @@ import ProfilePage from "./pages/ProfilePage";
 import ThemePage from "./pages/ThemePage";
 import ChatThemePage from "./pages/ChatThemePage";
 import UserProfilePage from "./pages/UserProfilePage";
+import EdgeBackNavigation from './components/EdgeBackNavigation';
 
 function PresenceHeartbeat() {
   const location = useLocation();
@@ -129,6 +130,7 @@ function AppShell() {
     };
   }, [desktop, routeChatId]);
   return <div ref={shellRef} style={{ display: 'flex', position: 'fixed', inset: 0, height: '100dvh', overflow: 'hidden' }}>
+    <EdgeBackNavigation />
     <PresenceHeartbeat />
     <div style={{ width: desktop ? 420 : '100%', flexShrink: 0, minWidth: 0, display: desktop || !routeChatId ? 'block' : 'none', height: '100%' }}>
       <div style={{ display: showChats ? 'block' : 'none', height: '100%' }}><ChatsPage isActive={showChats} /></div>

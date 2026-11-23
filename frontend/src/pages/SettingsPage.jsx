@@ -226,7 +226,7 @@ function SettingsPage({ isActive = true, shell = false }) {
           {settingsSection === "profile" && <ProfilePage embedded onBack={() => setSettingsSection("menu")} />}
           {settingsSection === "theme" && <ThemePage embedded onBack={() => setSettingsSection("menu")} />}
           {settingsSection === "chat-theme" && <ChatThemePage embedded onBack={() => setSettingsSection("menu")} />}
-          {settingsSection === "privacy" && <PrivacySettings userId={userId} palette={palette} onBack={() => setSettingsSection("menu")} />}
+          {settingsSection === "privacy" && <PrivacySettings userId={userId} palette={palette} active={isActive} onBack={() => setSettingsSection("menu")} />}
         </div>
       ) : <div key="settings-menu"
         style={{
@@ -257,7 +257,7 @@ function SettingsPage({ isActive = true, shell = false }) {
           }}
         >
           <button
-            onClick={() => navigate("/chats")}
+            onClick={() => navigate("/chats", { replace: true })}
             style={{
               background: "transparent",
               border: "none",

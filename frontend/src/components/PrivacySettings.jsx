@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { request, searchUsersByPublicId } from '../api/api';
 import { accountKey } from '../api/queryClient';
@@ -24,7 +24,7 @@ function normalizeSettings(settings) {
   return Object.fromEntries(Object.entries(settings || {}).map(([field, rule]) => [field, normalizeRule(rule)]));
 }
 
-export default function PrivacySettings({ userId, palette, onBack }) {
+export default function PrivacySettings({ userId, palette, onBack, active = true }) {
   const key = accountKey(userId, 'privacy');
   const client = useQueryClient();
   const { data, isPending, error, refetch } = useQuery({
@@ -32,6 +32,14 @@ export default function PrivacySettings({ userId, palette, onBack }) {
   });
   const settings = data ? normalizeSettings(data) : null;
   const [field, setField] = useState(null);
+  useEffect(() => {
+    if (!active) return;
+    const canBack = event => event.preventDefault();
+    const back = event => { event.preventDefault(); if (field) setField(null); else onBack(); };
+    document.addEventListener('penx:edge-can-back', canBack);
+    document.addEventListener('penx:edge-back', back);
+    return () => { document.removeEventListener('penx:edge-can-back', canBack); document.removeEventListener('penx:edge-back', back); };
+  }, [active, field, onBack]);
   const descriptor = fields.find(([id]) => id === field);
   async function save(draft) {
     const result = await request(endpoint + '/' + field, {

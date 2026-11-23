@@ -194,6 +194,27 @@ function ProfilePage({ embedded = false, onBack }) {
     loadProfile();
   }
 
+  function handleBack() {
+    if (cropSource) setCropSource(null);
+    else if (isEditing) handleCancelEdit();
+    else if (embedded) onBack?.();
+    else navigate('/settings');
+  }
+
+  useEffect(() => {
+    if (embedded) return;
+    const canBack = event => event.preventDefault();
+    const back = event => {
+      event.preventDefault();
+      if (cropSource) setCropSource(null);
+      else if (isEditing) { setIsEditing(false); setError(''); setSuccess(''); void loadProfile(); }
+      else navigate('/settings');
+    };
+    document.addEventListener('penx:edge-can-back', canBack);
+    document.addEventListener('penx:edge-back', back);
+    return () => { document.removeEventListener('penx:edge-can-back', canBack); document.removeEventListener('penx:edge-back', back); };
+  }, [embedded, cropSource, isEditing, loadProfile, navigate]);
+
   function handleAvatarClick() {
     if (!isEditing) return;
     fileInputRef.current?.click();
@@ -322,7 +343,7 @@ function ProfilePage({ embedded = false, onBack }) {
         >
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <button
-              onClick={() => embedded ? onBack?.() : navigate("/settings")}
+              onClick={handleBack}
               style={{
                 background: "transparent",
                 border: "none",

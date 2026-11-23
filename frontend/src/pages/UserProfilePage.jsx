@@ -169,7 +169,7 @@ function PublicUserProfile({ userId }) {
           <button
             type="button"
             aria-label="Назад"
-            onClick={() => navigate(-1)}
+            onClick={() => navigate(chatId ? `/chats/${chatId}` : '/chats', { replace: true })}
             style={{
               background: "transparent",
               border: "none",

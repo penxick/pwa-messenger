@@ -341,6 +341,21 @@ function ChatConversation({ chatId, embedded, isActive }) {
   const [infoOpen, setInfoOpen] = useState(false);
   const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 1100px)").matches);
   useEffect(() => {
+    if (!isActive || desktop || !infoOpen) return;
+    const onEdgeBack = event => {
+      if (event.defaultPrevented) return;
+      event.preventDefault();
+      setInfoOpen(false);
+    };
+    const canEdgeBack = event => event.preventDefault();
+    document.addEventListener('penx:edge-can-back', canEdgeBack);
+    document.addEventListener('penx:edge-back', onEdgeBack);
+    return () => {
+      document.removeEventListener('penx:edge-can-back', canEdgeBack);
+      document.removeEventListener('penx:edge-back', onEdgeBack);
+    };
+  }, [isActive, desktop, infoOpen]);
+  useEffect(() => {
     const mql = window.matchMedia("(min-width: 1100px)");
     const update = () => setDesktop(mql.matches);
     mql.addEventListener("change", update);
@@ -1193,7 +1208,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
           }}
         >
           {!embedded && <button
-            onClick={() => navigate("/chats")}
+            onClick={() => navigate("/chats", { replace: true })}
             style={{
               background: "transparent",
               border: "none",
