@@ -79,6 +79,7 @@ public class ChatService {
     private final Path uploadsPath;
     private final FileEncryptionService fileEncryptionService;
     private final PrivacyService privacy;
+    private final MessageRateLimiter messageRateLimiter = new MessageRateLimiter();
 
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
@@ -212,6 +213,7 @@ public class ChatService {
         }
 
         validateReply(request.getReplyToMessageId(), actor);
+        messageRateLimiter.acquire(senderId);
         Message message = new Message();
         message.setReplyToMessageId(request.getReplyToMessageId());
         if (requestId != null) {

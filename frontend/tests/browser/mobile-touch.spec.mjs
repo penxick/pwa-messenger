@@ -12,6 +12,46 @@ for (const deviceName of ['iPhone 13', 'Pixel 7']) {
     const { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor } = devices[deviceName];
     test.use({ viewport, userAgent, isMobile, hasTouch, deviceScaleFactor });
 
+    test('composer follows a shifted visual viewport and restores after keyboard closes', async ({ page }) => {
+      await page.addInitScript(user => {
+        localStorage.setItem('user', JSON.stringify(user));
+        localStorage.setItem('authToken', 'synthetic-mobile-session');
+      }, owner);
+      await page.route('**/api/**', async route => {
+        const path = new URL(route.request().url()).pathname;
+        if (!path.startsWith('/api/')) return route.continue();
+        const data = path === '/api/users/1/profile' ? owner : path === '/api/users/2/public-profile' ? peer
+          : path === '/api/chats/user/1' ? [chat] : path === '/api/chats/7' ? chat
+          : path === '/api/chats/7/messages/page' ? { items: [textMessage], hasMore: false, historyRevision: 1 } : {};
+        await route.fulfill({ json: data });
+      });
+      await page.goto('/chats');
+      await page.getByRole('link', { name: /Mobile Peer/ }).tap();
+      const input = page.getByRole('textbox', { name: 'Сообщение', exact: true });
+      await input.focus();
+      await page.evaluate(() => {
+        const vv = window.visualViewport;
+        window.__originalViewportHeight = vv.height;
+        Object.defineProperty(vv, 'height', { configurable: true, value: vv.height - 300 });
+        Object.defineProperty(vv, 'offsetTop', { configurable: true, value: 24 });
+        vv.dispatchEvent(new Event('resize'));
+      });
+      const shell = page.locator('.penx-keyboard-open');
+      await expect(shell).toHaveCount(1);
+      const shellBox = await shell.boundingBox();
+      const composerBox = await page.locator('.penx-chat-composer').boundingBox();
+      expect(Math.abs(shellBox.y - 24)).toBeLessThan(2);
+      expect(Math.abs(composerBox.y + composerBox.height - (shellBox.y + shellBox.height))).toBeLessThan(2);
+      await page.evaluate(() => {
+        const vv = window.visualViewport;
+        Object.defineProperty(vv, 'height', { configurable: true, value: window.__originalViewportHeight });
+        Object.defineProperty(vv, 'offsetTop', { configurable: true, value: 0 });
+        vv.dispatchEvent(new Event('scroll'));
+      });
+      await expect(shell).toHaveCount(0);
+      expect((await input.boundingBox()).y).toBeGreaterThan(composerBox.y);
+    });
+
     test('touch navigation, long-press actions, profile materials, media drafts and keyboard-safe composer', async ({ page, context, baseURL }) => {
       await page.addInitScript(user => {
         localStorage.setItem('user', JSON.stringify(user));

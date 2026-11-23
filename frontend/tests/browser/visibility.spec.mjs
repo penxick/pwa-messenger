@@ -62,3 +62,19 @@ test('one native observer per root and margin serves a hundred avatars', async (
   const counts = await page.evaluate(() => window.visibilityCounts());
   expect(counts.reduce((n, row) => n + row.targets, 0)).toBeGreaterThanOrEqual(100);
 });
+
+test('avatar keeps a valid placeholder while its protected image loads', async ({ page }) => {
+  await setup(page, true);
+  let release;
+  const wait = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/users/*/avatar**', async route => {
+    await wait;
+    await route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7WQAAAAASUVORK5CYII=', 'base64') });
+  });
+  await page.goto('/chats');
+  const avatar = page.getByText('Visibility 0', { exact: true }).locator('..').locator('..').locator('img').first();
+  await expect(avatar).toHaveAttribute('src', /^data:image\/svg\+xml/);
+  await expect.poll(() => avatar.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+  release();
+  await expect(avatar).toHaveAttribute('src', /^blob:/);
+});

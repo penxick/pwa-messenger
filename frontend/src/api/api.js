@@ -101,6 +101,12 @@ export async function request(url, options = {}) {
       }
 
       error.status = response.status;
+      if (response.status === 429) {
+        const retryAfter = response.headers.get('Retry-After');
+        const seconds = Number(retryAfter);
+        const delay = retryAfter && Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - Date.now();
+        error.retryAfterMs = Number.isFinite(delay) ? Math.max(1000, Math.min(delay, 60000)) : 2000;
+      }
 
       throw error;
     }

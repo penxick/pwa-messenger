@@ -14,6 +14,11 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(com.penx.messenger.service.MessageRateLimiter.RateLimitException.class)
+    public ResponseEntity<Map<String, Object>> handleRateLimit(com.penx.messenger.service.MessageRateLimiter.RateLimitException ex) {
+        return ResponseEntity.status(429).header("Retry-After", Long.toString(ex.retryAfter()))
+                .body(Map.of("message", "Слишком много сообщений. Попробуйте немного позже."));
+    }
 
     private static final Logger log =
             LoggerFactory.getLogger(GlobalExceptionHandler.class);

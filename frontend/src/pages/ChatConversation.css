@@ -25,6 +25,7 @@
   color: var(--penx-action-text);
   background: var(--penx-action-panel);
 }
+.penx-keyboard-open .penx-chat-composer { padding-bottom: 9px; }
 .penx-chat-input {
   box-sizing: border-box;
   flex: 1;

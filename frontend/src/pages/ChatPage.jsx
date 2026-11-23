@@ -194,6 +194,7 @@ function StopIcon({ color = "#ffffff", size = 14 }) {
 }
 
 const EMPTY_MESSAGES = [];
+const messageRetryByAccount = new Map();
 
 function isRoundAttachment(attachment) {
   return attachment?.attachmentType === 'VIDEO' && attachment.fileName?.toLowerCase().startsWith('round-video.');
@@ -292,6 +293,15 @@ function ChatConversation({ chatId, embedded, isActive }) {
   const loadingMessages = history.isPending;
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [text, setText] = useState("");
+  const [messageRetryUntil, setMessageRetryUntil] = useState(() => messageRetryByAccount.get(userId) || 0);
+  useEffect(() => {
+    if (!messageRetryUntil) return;
+    const timer = setTimeout(() => {
+      if (messageRetryByAccount.get(userId) === messageRetryUntil) messageRetryByAccount.delete(userId);
+      setMessageRetryUntil(0);
+    }, Math.max(0, messageRetryUntil - Date.now()));
+    return () => clearTimeout(timer);
+  }, [messageRetryUntil, userId]);
   const textRevisionRef = useRef(0);
   const [error, setError] = useState("");
   const [menuId, setMenuId] = useState(null);
@@ -341,14 +351,43 @@ function ChatConversation({ chatId, embedded, isActive }) {
     if (embedded || !isActive || !window.visualViewport) return;
     const viewport = window.visualViewport;
     const container = chatViewportRef.current;
+    const mobile = window.matchMedia('(max-width: 849px)');
+    let baseline = viewport.height;
     const resize = () => {
-      if (viewport.scale === 1 && container) container.style.setProperty('--penx-mobile-chat-height', viewport.height + 'px');
+      if (!container || viewport.scale !== 1) return;
+      if (!mobile.matches) {
+        container.style.removeProperty('--penx-mobile-chat-height');
+        container.style.removeProperty('position');
+        container.style.removeProperty('top');
+        container.style.removeProperty('left');
+        container.style.removeProperty('width');
+        container.classList.remove('penx-keyboard-open');
+        return;
+      }
+      const focused = container.contains(document.activeElement) && /^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName || '');
+      if (!focused) baseline = viewport.height;
+      container.classList.toggle('penx-keyboard-open', focused && baseline - viewport.height > 100);
+      container.style.setProperty('--penx-mobile-chat-height', viewport.height + 'px');
+      container.style.position = 'fixed';
+      container.style.top = viewport.offsetTop + 'px';
+      container.style.left = viewport.offsetLeft + 'px';
+      container.style.width = viewport.width + 'px';
     };
     resize();
     viewport.addEventListener('resize', resize);
+    viewport.addEventListener('scroll', resize);
+    window.addEventListener('resize', resize);
+    document.addEventListener('focusin', resize);
+    document.addEventListener('focusout', resize);
     return () => {
       viewport.removeEventListener('resize', resize);
+      viewport.removeEventListener('scroll', resize);
+      window.removeEventListener('resize', resize);
+      document.removeEventListener('focusin', resize);
+      document.removeEventListener('focusout', resize);
       container?.style.removeProperty('--penx-mobile-chat-height');
+      container?.classList.remove('penx-keyboard-open');
+      for (const property of ['position', 'top', 'left', 'width']) container?.style.removeProperty(property);
     };
   }, [embedded, isActive]);
 
@@ -669,6 +708,10 @@ function ChatConversation({ chatId, embedded, isActive }) {
       await runAction(() => editMessage(chatId, editing.id, messageText, editing.version), cancelEdit);
       return;
     }
+    if (Date.now() < Math.max(messageRetryUntil, messageRetryByAccount.get(userId) || 0)) {
+      setError('Слишком много сообщений. Подождите немного и попробуйте снова.');
+      return;
+    }
     sendingRef.current = true;
     const sentRevision = textRevisionRef.current;
     setText('');
@@ -698,8 +741,16 @@ function ChatConversation({ chatId, embedded, isActive }) {
       setReply(current => current?.id === attempt.replyId ? null : current);
       // Следующий обычный polling синхронизирует историю.
     } catch (err) {
-      if (textRevisionRef.current === sentRevision) setText(previous => previous || text);
-      setError(err.message || "Не удалось отправить сообщение");
+      if (err.status === 429) {
+        const until = Date.now() + (err.retryAfterMs || 2000);
+        messageRetryByAccount.set(userId, until);
+        setMessageRetryUntil(until);
+        setText(previous => previous ? `${text}\n${previous}` : text);
+        setError('Слишком много сообщений. Подождите немного и попробуйте снова.');
+      } else {
+        if (textRevisionRef.current === sentRevision) setText(previous => previous || text);
+        setError(err.message || "Не удалось отправить сообщение");
+      }
     } finally {
       sendingRef.current = false;
     }
@@ -1475,7 +1526,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
               </button>
             </>}
           {!recording && <button type="button" className="penx-compose-button penx-compose-send"
-            onClick={handleSend} disabled={uploading || actionBusy || !(mediaDraft || forwardDraft || attachmentDrafts.length || text.trim())}
+            onClick={handleSend} disabled={uploading || actionBusy || !(mediaDraft || forwardDraft || attachmentDrafts.length || text.trim()) ||
+              (messageRetryUntil > Date.now() && !mediaDraft && !forwardDraft && !attachmentDrafts.length && !editing)}
             aria-label={attachmentDrafts.some(item => item.status === 'failed') ? 'Повторить отправку вложений' : attachmentDrafts.length ? 'Отправить вложения' : mediaDraft ? 'Отправить запись' : forwardDraft ? 'Отправить пересылку' : editing ? 'Сохранить' : 'Отправить'}
             title={attachmentDrafts.some(item => item.status === 'failed') ? 'Повторить отправку вложений' : attachmentDrafts.length ? 'Отправить вложения' : mediaDraft ? 'Отправить запись' : forwardDraft ? 'Отправить пересылку' : editing ? 'Сохранить' : 'Отправить'}>
             {editing ? '✓' : '➤'}

@@ -4,9 +4,14 @@ import { isProtectedAvatarSource } from '../api/mediaPolicy';
 import { useProtectedFile } from '../api/useProtectedFile';
 import { visibilityPool } from '../api/visibilityPool';
 
+// Keep a valid image source while the authenticated avatar is loading or unavailable.
+const avatarPlaceholder = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Ccircle cx=%2224%22 cy=%2224%22 r=%2224%22 fill=%22%238a27dc%22/%3E%3Ccircle cx=%2224%22 cy=%2219%22 r=%228%22 fill=%22%23fff%22 opacity=%22.85%22/%3E%3Cpath d=%22M10 41c1-9 7-13 14-13s13 4 14 13%22 fill=%22%23fff%22 opacity=%22.85%22/%3E%3C/svg%3E';
+
 function AvatarImage({ src, alt, ref, ...props }) {
   const { url } = useProtectedFile(src, true, undefined, downloadProtectedAvatar);
-  return <img {...props} ref={ref} alt={alt} src={url || undefined} />;
+  const [failedUrl, setFailedUrl] = useState(null);
+  return <img {...props} ref={ref} alt={alt} src={url && failedUrl !== url ? url : avatarPlaceholder}
+    onError={() => setFailedUrl(url)} />;
 }
 
 export default function ProtectedImage({ src, alt = '', ref, ...props }) {
@@ -28,7 +33,7 @@ export default function ProtectedImage({ src, alt = '', ref, ...props }) {
     });
   }, [protectedSource, element, canObserve]);
   if (protectedSource && (!canObserve || nearViewport)) return <AvatarImage {...props} ref={imageRef} alt={alt} src={src} />;
-  return <img {...props} ref={imageRef} alt={alt} src={protectedSource ? undefined : src} />;
+  return <img {...props} ref={imageRef} alt={alt} src={protectedSource ? avatarPlaceholder : src} />;
 }
 
 export function DeferredMedia({ children, releaseOffscreen = false }) {
