@@ -156,7 +156,7 @@ for (const deviceName of ['iPhone 13', 'Pixel 7']) {
       const liveVideo = page.locator('.penx-recording video');
       await expect.poll(() => liveVideo.evaluate(video => video.readyState)).toBeGreaterThanOrEqual(2);
       await page.waitForTimeout(1200);
-      await page.getByRole('button', { name: 'Остановить запись', exact: true }).tap();
+      await page.getByRole('button', { name: 'Пауза записи', exact: true }).tap();
       await expect(page.locator('.penx-recording-draft video')).toBeVisible();
       expect(uploads).toHaveLength(1);
       await page.getByRole('button', { name: 'Отправить запись', exact: true }).tap();

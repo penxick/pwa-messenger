@@ -111,7 +111,7 @@ test('camera circle draft can be discarded or sent explicitly', async ({ page, c
   });
   await page.goto('/chats/7');
   const record = page.getByRole('button', { name: 'Записать видеокружок', exact: true });
-  const stop = page.getByRole('button', { name: 'Остановить запись', exact: true });
+  const stop = page.getByRole('button', { name: 'Пауза записи', exact: true });
   const send = page.getByRole('button', { name: 'Отправить запись', exact: true });
   for (const discard of [true, false]) {
     await record.click();

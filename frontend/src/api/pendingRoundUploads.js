@@ -64,7 +64,8 @@ async function upload(scope, item) {
   attempts.set(item.id, attempt);
   const isCurrent = () => !lifetime.aborted && attempts.get(item.id) === attempt;
   try {
-    const poster = (await item.posterPromise) || await createRoundPoster(item.file);
+    const poster = item.trim ? await createRoundPoster(item.file, { at: item.trim.start + Math.min(0.1, (item.trim.end - item.trim.start) / 4) })
+      : (await item.posterPromise) || await createRoundPoster(item.file);
     if (!isCurrent()) return;
     if (poster) {
       const posterUrl = URL.createObjectURL(poster);
@@ -75,7 +76,7 @@ async function upload(scope, item) {
     }
     if (!isCurrent()) return;
     const sent = await uploadAttachment(Number(item.chatId), item.userId, item.file, item.replyId,
-      { poster, duration: item.duration });
+      { poster, duration: item.duration, trim: item.trim });
     if (!isCurrent()) return;
     try { item.onSent(sent, item.observedRevision); }
     finally { remove(scope, item.id); }
@@ -90,7 +91,8 @@ export function sendPendingRound({ userId, chatId, draft, replyId, observedRevis
   const scope = scopeKey(userId, chatId);
   const item = {
     id: createRequestId(), userId, chatId, file: draft.file, url: URL.createObjectURL(draft.file),
-    posterPromise: draft.posterPromise, duration: draft.duration, replyId, observedRevision, onSent,
+    posterPromise: draft.posterPromise, duration: draft.trim ? Math.max(1, Math.ceil(draft.trim.end - draft.trim.start)) : draft.duration,
+    trim: draft.trim, replyId, observedRevision, onSent,
     createdAt: new Date().toISOString(), status: 'uploading', posterUrl: null, error: '',
   };
   queues.set(scope, [...(queues.get(scope) || empty), item]);

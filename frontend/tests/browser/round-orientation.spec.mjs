@@ -193,7 +193,7 @@ async function recordStart(page) {
 }
 
 async function finishAndPlay(modal) {
-  await modal.getByRole('button', { name: 'Остановить запись', exact: true }).tap();
+  await modal.getByRole('button', { name: 'Пауза записи', exact: true }).tap();
   const preview = modal.getByLabel('Предпросмотр записи', { exact: true });
   await expect(preview).toBeVisible();
   const file = Buffer.from(await preview.evaluate(async video => {

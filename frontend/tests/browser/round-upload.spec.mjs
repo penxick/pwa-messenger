@@ -96,7 +96,7 @@ async function recordDraft(page) {
   const camera = dialog.getByLabel('Камера', { exact: true });
   await expect.poll(() => camera.evaluate(video => video.readyState)).toBeGreaterThanOrEqual(2);
   await expect(dialog.getByLabel('Длительность записи')).toHaveText(/00:0[1-9]/, { timeout: 3500 });
-  await dialog.getByRole('button', { name: 'Остановить запись', exact: true }).tap();
+  await dialog.getByRole('button', { name: 'Пауза записи', exact: true }).tap();
   await expect(dialog.getByLabel('Предпросмотр записи', { exact: true })).toBeVisible();
   return dialog;
 }

@@ -25,7 +25,7 @@ export function captureRoundPoster(video, { mirror = false } = {}) {
 }
 
 // Capture a small JPEG from the recorded file. Failure leaves a usable placeholder.
-export async function createRoundPoster(file) {
+export async function createRoundPoster(file, { at } = {}) {
   const url = URL.createObjectURL(file);
   const video = document.createElement('video');
   video.muted = true;
@@ -52,8 +52,9 @@ export async function createRoundPoster(file) {
           video.onseeked = null;
           captureRoundPoster(video, { mirror: needsRoundVideoFlip(file.name) }).then(finish, () => finish(null));
         };
+        const desired = Number.isFinite(at) && at >= 0 ? at : 0.4;
         const target = Number.isFinite(video.duration) && video.duration > 0
-          ? Math.min(0.4, video.duration / 2) : 0.4;
+          ? Math.min(desired, Math.max(0, video.duration - 0.05)) : desired;
         video.onseeked = capture;
         seekTimer = setTimeout(capture, 1200);
         try { video.currentTime = target; }

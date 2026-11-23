@@ -220,6 +220,10 @@ export async function uploadAttachment(
   formData.append("file", file);
     if (media.poster) formData.append("poster", media.poster, "poster.jpg");
     if (media.duration) formData.append("mediaDurationSeconds", String(media.duration));
+    if (media.trim) {
+      formData.append('trimStart', String(media.trim.start));
+      formData.append('trimEnd', String(media.trim.end));
+    }
   if (replyToMessageId != null) formData.append("replyToMessageId", String(replyToMessageId));
 
   const uploadSession = sessionSignal();

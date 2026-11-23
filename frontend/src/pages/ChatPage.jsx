@@ -13,6 +13,7 @@ import { formatMessageTime, parseServerTime } from "../api/messageTime";
 import PrivateChatIdentity from "../components/PrivateChatIdentity";
 import './ChatConversation.css';
 import ContactInfoPanel from "../components/ContactInfoPanel";
+import RoundVideoTrim from '../components/RoundVideoTrim';
 import { useSavedTheme } from '../api/theme';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from 'react-dom';
@@ -902,8 +903,9 @@ function ChatConversation({ chatId, embedded, isActive }) {
         const extension = type.includes('ogg') ? 'ogg' : type.includes('mp4') ? (isVideo ? 'mp4' : 'm4a') : 'webm';
         const videoPrefix = !canSwitchCamera && recordingFacingRef.current === 'user' ? 'round-video.flip.' : 'round-video.';
         const file = new File(chunks, (isVideo ? videoPrefix : 'voice-message.') + extension, { type });
+        const actualDuration = Math.max(0.2, (Date.now() - startedAt) / 1000);
         setMediaDraft({ kind, file, url: URL.createObjectURL(file), posterPromise: posterPromiseRef.current,
-          duration: Math.max(1, Math.floor((Date.now() - startedAt) / 1000)) });
+          duration: Math.max(1, Math.floor(actualDuration)), timelineDuration: actualDuration, trimStart: 0, trimEnd: actualDuration, trim: null });
       };
       recorder.onerror = () => {
         if (mediaRecorderRef.current !== recorder) return;
@@ -1484,6 +1486,15 @@ function ChatConversation({ chatId, embedded, isActive }) {
             opening={videoOpening} switching={switchingCamera} stopping={recordingStopping}
             uploading={uploading} error={error} onCancel={handleCancelVideoRecording}
             onSwitch={handleSwitchCamera} onStop={handleStopRecording}
+            onTrimChange={({ start, end }) => setMediaDraft(current => current ? { ...current, trimStart: start, trimEnd: end,
+              trim: start > 0.02 || end < current.timelineDuration - 0.02 ? { start, end } : null } : current)}
+            onDurationChange={duration => setMediaDraft(current => {
+              if (!current || !Number.isFinite(duration) || duration <= 0) return current;
+              const start = Math.min(current.trimStart, Math.max(0, duration - Math.min(0.2, duration)));
+              const end = current.trim ? Math.max(start + Math.min(0.2, duration), Math.min(current.trimEnd, duration)) : duration;
+              return { ...current, timelineDuration: duration, trimStart: start, trimEnd: end,
+                trim: current.trim ? { start, end } : null };
+            })}
             onRerecord={() => handleStartRecording('video', true)} onSend={handleSend} />,
           document.body
         )}
@@ -1595,8 +1606,10 @@ function formatRecordingDuration(seconds) {
   return minutes + ':' + String(seconds % 60).padStart(2, '0');
 }
 
-function RoundVideoRecorder({ recording, draft, videoRef, opening, switching, stopping, uploading, error, onCancel, onSwitch, onStop, onRerecord, onSend }) {
+function RoundVideoRecorder({ recording, draft, videoRef, opening, switching, stopping, uploading, error, onCancel, onSwitch, onStop, onRerecord, onSend, onTrimChange, onDurationChange }) {
   const [seconds, setSeconds] = useState(0);
+  const [previewTime, setPreviewTime] = useState(0);
+  const previewRef = useRef(null);
   const dialogRef = useRef(null);
   const cancelRef = useRef(onCancel);
   useEffect(() => { cancelRef.current = onCancel; }, [onCancel]);
@@ -1638,12 +1651,18 @@ function RoundVideoRecorder({ recording, draft, videoRef, opening, switching, st
     <div className="penx-video-recorder-stage">
       <div className="penx-video-recorder-circle">
         {recording && <video ref={videoRef} className={`penx-round-video penx-recording-video${recording.facing === 'user' ? ' penx-round-flip' : ''}`} muted autoPlay playsInline aria-label="Камера" />}
-        {draft && <video className={`penx-round-video penx-recording-video${needsRoundVideoFlip(draft.file.name) ? ' penx-round-flip' : ''}`} src={draft.url} playsInline controls preload="metadata" aria-label="Предпросмотр записи" />}
+        {draft && <video ref={previewRef} className={`penx-round-video penx-recording-video${needsRoundVideoFlip(draft.file.name) ? ' penx-round-flip' : ''}`} src={draft.url} playsInline controls preload="metadata" aria-label="Предпросмотр записи"
+          onPlay={event => { if (event.currentTarget.currentTime < draft.trimStart || event.currentTarget.currentTime >= draft.trimEnd) event.currentTarget.currentTime = draft.trimStart; }}
+          onTimeUpdate={event => { const video = event.currentTarget; if (!video.paused && (video.currentTime < draft.trimStart || video.currentTime >= draft.trimEnd)) video.currentTime = draft.trimStart; setPreviewTime(video.currentTime); }} />}
         {opening && <span className="penx-video-recorder-opening" role="status">Включаем камеру…</span>}
       </div>
     </div>
     <div className="penx-video-recorder-controls">
       {error && <p className="penx-video-recorder-error" role="alert">{error}</p>}
+      {draft && <RoundVideoTrim src={draft.url} duration={draft.timelineDuration} start={draft.trimStart} end={draft.trimEnd}
+        onChange={onTrimChange} onDurationChange={onDurationChange} currentTime={previewTime}
+        onSeek={time => { if (previewRef.current) previewRef.current.currentTime = time; setPreviewTime(time); }}
+        mirror={needsRoundVideoFlip(draft.file.name)} disabled={uploading} />}
       <div className="penx-video-recorder-actions">
         {recording?.canSwitchCamera && <button type="button" className="penx-video-recorder-icon"
           disabled={switching || stopping} onClick={onSwitch} aria-label="Переключить камеру" title="Переключить камеру">
@@ -1651,7 +1670,7 @@ function RoundVideoRecorder({ recording, draft, videoRef, opening, switching, st
         </button>}
         {draft && <button type="button" className="penx-video-recorder-rerecord" disabled={uploading} onClick={onRerecord}>Записать заново</button>}
         {recording && <button type="button" className="penx-video-recorder-stop" disabled={stopping}
-          onClick={onStop} aria-label="Остановить запись" title="Остановить запись"><StopIcon /></button>}
+          onClick={onStop} aria-label="Пауза записи" title="Пауза записи"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="2"/><rect x="14" y="4" width="5" height="16" rx="2"/></svg></button>}
         {draft && <button type="button" className="penx-video-recorder-send" disabled={uploading}
           onClick={onSend} aria-label="Отправить запись" title="Отправить запись">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/></svg>

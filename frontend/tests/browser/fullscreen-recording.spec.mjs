@@ -138,7 +138,7 @@ for (const deviceName of ['iPhone 13', 'Pixel 7']) {
       expect(circle.width).toBeGreaterThan(viewport.width * 0.7);
       expect(await video.evaluate(element => getComputedStyle(element).objectFit)).toBe('cover');
       expect(await video.evaluate(element => getComputedStyle(element).borderRadius)).toBe('50%');
-      for (const name of ['Отменить запись', 'Остановить запись', 'Переключить камеру']) {
+      for (const name of ['Отменить запись', 'Пауза записи', 'Переключить камеру']) {
         const control = modal.getByRole('button', { name, exact: true });
         await expect(control).toBeVisible();
         const bounds = await control.boundingBox();
@@ -203,7 +203,7 @@ for (const deviceName of ['iPhone 13', 'Pixel 7']) {
       expect(await page.evaluate(() => window.recordingFixture.recorder.state)).toBe('recording');
       await expect.poll(() => page.evaluate(() => window.recordingFixture.streams.flatMap(stream => stream.getVideoTracks()).filter(track => track.readyState === 'live').length)).toBe(1);
       await page.waitForTimeout(1600);
-      await modal.getByRole('button', { name: 'Остановить запись', exact: true }).tap();
+      await modal.getByRole('button', { name: 'Пауза записи', exact: true }).tap();
       const preview = modal.getByLabel('Предпросмотр записи', { exact: true });
       await expect(preview).toBeVisible();
       await expect.poll(() => allCameraAndMicTracksStopped(page)).toBe(true);
@@ -242,7 +242,7 @@ for (const deviceName of ['iPhone 13', 'Pixel 7']) {
       await expect.poll(() => live.evaluate(element => element.readyState)).toBeGreaterThanOrEqual(2);
       expect(uploads).toHaveLength(0);
       await page.waitForTimeout(1200);
-      await modal.getByRole('button', { name: 'Остановить запись', exact: true }).tap();
+      await modal.getByRole('button', { name: 'Пауза записи', exact: true }).tap();
       await expect(preview).toBeVisible();
       expect(uploads).toHaveLength(0);
       await modal.getByRole('button', { name: 'Отправить запись', exact: true }).tap();
@@ -329,7 +329,7 @@ for (const deviceName of ['iPhone 13', 'Pixel 7']) {
       expect(await page.evaluate(() => window.recordingFixture.requests[1].facingMode.exact)).toBe('user');
       await expectCameraColor(live, 'green');
       await page.waitForTimeout(1200);
-      await modal.getByRole('button', { name: 'Остановить запись', exact: true }).tap();
+      await modal.getByRole('button', { name: 'Пауза записи', exact: true }).tap();
       const preview = modal.getByLabel('Предпросмотр записи', { exact: true });
       await expect(preview).toBeVisible();
       await expect.poll(() => allCameraAndMicTracksStopped(page)).toBe(true);
@@ -364,7 +364,7 @@ for (const deviceName of ['iPhone 13', 'Pixel 7']) {
         await expect.poll(() => modal.getByLabel('Камера', { exact: true }).evaluate(video => video.readyState)).toBeGreaterThanOrEqual(2);
         await expect(modal.getByRole('button', { name: 'Переключить камеру' })).toHaveCount(0);
         await expect(modal.getByLabel('Длительность записи')).toHaveText(/00:0[1-9]/, { timeout: 3500 });
-        await modal.getByRole('button', { name: 'Остановить запись', exact: true }).tap();
+        await modal.getByRole('button', { name: 'Пауза записи', exact: true }).tap();
         const preview = modal.getByLabel('Предпросмотр записи', { exact: true });
         await expect(preview).toBeVisible();
         await preview.evaluate(async video => { video.muted = true; await video.play(); });

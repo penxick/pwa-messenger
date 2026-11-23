@@ -21,6 +21,7 @@ import java.util.List;
 public class ChatController {
     private final ChatService chatService;
     private final CurrentUser currentUser;
+    private final com.penx.messenger.service.RoundVideoTrimmer roundVideoTrimmer;
 
     @org.springframework.beans.factory.annotation.Value("${app.message-actions.enabled:true}")
     private boolean messageActionsEnabled = true;
@@ -28,9 +29,17 @@ public class ChatController {
 
     public ChatController(ChatService chatService, CurrentUser currentUser,
                           com.penx.messenger.service.PushNotificationService push) {
+        this(chatService, currentUser, push, new com.penx.messenger.service.RoundVideoTrimmer());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ChatController(ChatService chatService, CurrentUser currentUser,
+                          com.penx.messenger.service.PushNotificationService push,
+                          com.penx.messenger.service.RoundVideoTrimmer roundVideoTrimmer) {
         this.push = push;
         this.chatService = chatService;
         this.currentUser = currentUser;
+        this.roundVideoTrimmer = roundVideoTrimmer;
     }
 
     @PostMapping("/private/open")
@@ -57,10 +66,20 @@ public class ChatController {
                                             @RequestParam("file") MultipartFile file,
                                             @RequestParam(required = false) MultipartFile poster,
                                             @RequestParam(required = false) Integer mediaDurationSeconds,
-                                            @RequestParam(required = false) Long replyToMessageId) {
+                                            @RequestParam(required = false) Long replyToMessageId,
+                                            @RequestParam(required = false) Double trimStart,
+                                            @RequestParam(required = false) Double trimEnd) {
         currentUser.require(senderId);
         if (replyToMessageId != null) requireMessageActions();
-        MessageResponse result = chatService.uploadAttachment(chatId, senderId, file, replyToMessageId, poster, mediaDurationSeconds);
+        if ((trimStart == null) != (trimEnd == null)) throw new com.penx.messenger.exception.BadRequestException("Укажите обе границы обрезки");
+        MessageResponse result;
+        if (trimStart != null) {
+            chatService.requireChatMembership(chatId, senderId);
+            try (var trimmed = roundVideoTrimmer.trim(file, trimStart, trimEnd)) {
+                int duration = Math.max(1, (int) Math.ceil(trimEnd - trimStart));
+                result = chatService.uploadAttachment(chatId, senderId, trimmed.file(), replyToMessageId, trimmed.poster(), duration);
+            }
+        } else result = chatService.uploadAttachment(chatId, senderId, file, replyToMessageId, poster, mediaDurationSeconds);
         notifySafely(chatId, senderId, result.getSender().getUsername(), "📎 " + (file.getOriginalFilename() == null ? "Вложение" : file.getOriginalFilename()));
         return result;
     }
