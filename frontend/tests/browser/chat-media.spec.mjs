@@ -272,6 +272,11 @@ const videoPlaybackAndFallback = async ({ page, context, baseURL }, testInfo) =>
   const roundBounds = await roundVideo.boundingBox();
   expect(Math.abs(roundBounds.width - roundBounds.height)).toBeLessThan(1);
   expect(await roundVideo.evaluate(video => getComputedStyle(video).borderRadius)).toBe('50%');
+  // Simulate a decoder rejecting the compatible version; the original is loaded
+  // automatically and must still report a genuine playback as viewed once.
+  await roundVideo.evaluate(video => video.dispatchEvent(new Event('error')));
+  await expect.poll(() => videoDownloads).toBe(2);
+  await expect.poll(() => roundVideo.evaluate(video => video.readyState)).toBeGreaterThanOrEqual(1);
   await roundVideo.evaluate(async video => {
     video.muted = true;
     await video.play();
@@ -281,7 +286,7 @@ const videoPlaybackAndFallback = async ({ page, context, baseURL }, testInfo) =>
   await expect(page.getByLabel('Не просмотрено', { exact: true })).toHaveCount(0);
   await roundVideo.evaluate(video => video.pause());
   await roundVideo.evaluate(video => video.dispatchEvent(new Event('error')));
-  await expect(page.getByRole('alert')).toContainText('Видео не поддерживается');
+  await expect(page.getByRole('alert')).toContainText('Не удалось воспроизвести видео');
   await expect(page.getByRole('link', { name: 'Скачать видеосообщение' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Загрузить clip.mp4' }).click();
@@ -311,7 +316,7 @@ const voicePlaybackStatus = async ({ page }) => {
       attachmentType: 'AUDIO', mediaDurationSeconds: 2, url: '/api/chats/files/voice.enc' }] }];
   await openChat(page, { messages, onFile: async () => {
     downloads += 1;
-    return downloads === 1 ? { status: 503 } : { body: wav, contentType: 'audio/wav' };
+    return downloads <= 2 ? { status: 503 } : { body: wav, contentType: 'audio/wav' };
   }, onStatus: route => {
     if (route.request().method() === 'PUT') { viewed = true; marks += 1; return route.fulfill({ json: { ok: true } }); }
     return route.fulfill({ json: { 1: { mediaViewed: viewed, mediaViewedByRecipient: false } } });

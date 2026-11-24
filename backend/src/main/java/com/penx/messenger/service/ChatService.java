@@ -80,6 +80,7 @@ public class ChatService {
     private final FileEncryptionService fileEncryptionService;
     private final PrivacyService privacy;
     private final MessageRateLimiter messageRateLimiter = new MessageRateLimiter();
+    private final CompatibleMediaTranscoder compatibleMediaTranscoder = new CompatibleMediaTranscoder();
 
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
@@ -243,6 +244,11 @@ public class ChatService {
 
     @Transactional
     public MessageResponse uploadAttachment(Long chatId, Long senderId, MultipartFile file, Long replyToMessageId, MultipartFile poster, Integer mediaDurationSeconds) {
+        return uploadAttachment(chatId, senderId, file, replyToMessageId, poster, mediaDurationSeconds, null);
+    }
+
+    @Transactional
+    public MessageResponse uploadAttachment(Long chatId, Long senderId, MultipartFile file, Long replyToMessageId, MultipartFile poster, Integer mediaDurationSeconds, MultipartFile source) {
         if (chatId == null) {
             throw new BadRequestException("chatId обязателен");
         }
@@ -287,6 +293,8 @@ public class ChatService {
 
         String contentType = normalizeAttachmentContentType(file.getContentType(), originalFileName);
         boolean roundVideo = isRoundVideo(originalFileName, detectAttachmentType(contentType, originalFileName));
+        if (source != null && (!roundVideo || source.isEmpty() || source.getSize() > 90L * 1024 * 1024))
+            throw new BadRequestException("Некорректный оригинал видеосообщения");
         boolean voice = originalFileName.toLowerCase(Locale.ROOT).startsWith("voice-message.")
             && detectAttachmentType(contentType, originalFileName) == AttachmentType.AUDIO;
         if (mediaDurationSeconds != null && ((!roundVideo && !voice) || mediaDurationSeconds < 1 || mediaDurationSeconds > 3600)) {
@@ -298,6 +306,7 @@ public class ChatService {
         String storedName = UUID.randomUUID() + ".enc";
         Path targetPath = uploadsPath.resolve(storedName);
         Path posterPath = posterPath(storedName);
+        Path sourcePath = sourcePath(storedName);
 
         try {
             fileEncryptionService.encrypt(file.getInputStream(), targetPath);
@@ -312,9 +321,15 @@ public class ChatService {
                         try { Files.deleteIfExists(targetPath); }
                         catch (IOException e) { org.slf4j.LoggerFactory.getLogger(ChatService.class).warn("Attachment rollback cleanup failed"); }
                         removeFile(posterPath);
+                        removeFile(sourcePath);
                     }
                 }
             });
+
+        if (source != null) {
+            try { fileEncryptionService.encrypt(source.getInputStream(), sourcePath); }
+            catch (IOException e) { throw new IllegalStateException("Не удалось сохранить оригинал записи", e); }
+        }
 
         if (posterBytes != null) {
             try {
@@ -395,8 +410,34 @@ public class ChatService {
         }
     }
 
+    public AttachmentRepresentation loadCompatibleMedia(String storedName) {
+        Attachment attachment = attachmentRepository.findByStoredName(storedName)
+            .orElseThrow(() -> new BadRequestException("Файл не найден"));
+        boolean video = attachment.getAttachmentType() == AttachmentType.VIDEO;
+        if (!video && attachment.getAttachmentType() != AttachmentType.AUDIO)
+            throw new BadRequestException("Это вложение не является аудио или видео");
+        Resource converted = compatibleMediaTranscoder.convert(() -> loadAttachmentAsResource(storedName), video, attachment.getFileSize());
+        return new AttachmentRepresentation(MediaType.parseMediaType(video ? "video/mp4" : "audio/mp4"), converted);
+    }
+
     private Path posterPath(String storedName) {
         return uploadsPath.resolve(storedName + ".poster.enc").normalize();
+    }
+
+    private Path sourcePath(String storedName) {
+        return uploadsPath.resolve(storedName + ".source.enc").normalize();
+    }
+
+    @Transactional(readOnly = true)
+    public Resource loadSenderSource(String storedName, long userId) {
+        Attachment attachment = attachmentRepository.findByStoredName(storedName)
+            .orElseThrow(() -> new BadRequestException("Файл не найден"));
+        if (!java.util.Objects.equals(attachment.getMessage().getSender().getId(), userId))
+            throw new org.springframework.security.access.AccessDeniedException("Нет доступа");
+        Path path = sourcePath(storedName);
+        if (!path.startsWith(uploadsPath) || !Files.isRegularFile(path)) throw new BadRequestException("Оригинал недоступен");
+        try { return new InputStreamResource(fileEncryptionService.openDecrypted(path)); }
+        catch (IOException e) { throw new AttachmentUnavailableException(e); }
     }
 
     private static boolean isRoundVideo(String fileName, AttachmentType type) {
@@ -510,6 +551,7 @@ public class ChatService {
                                 Path path = uploadsPath.resolve(filename).normalize();
                                 if (path.startsWith(uploadsPath)) Files.deleteIfExists(path);
                                 removeFile(posterPath(filename));
+                                removeFile(sourcePath(filename));
                             } catch (IOException ignored) {
                                 org.slf4j.LoggerFactory.getLogger(ChatService.class).warn("Не удалось удалить вложение после удаления чата");
                             }
@@ -1301,6 +1343,7 @@ public class ChatService {
                 filenames.forEach(filename -> {
                     removeFile(uploadsPath.resolve(filename).normalize());
                     removeFile(posterPath(filename));
+                    removeFile(sourcePath(filename));
                 });
             }
         });

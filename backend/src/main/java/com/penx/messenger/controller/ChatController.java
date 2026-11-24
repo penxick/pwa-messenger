@@ -77,7 +77,7 @@ public class ChatController {
             chatService.requireChatMembership(chatId, senderId);
             try (var trimmed = roundVideoTrimmer.trim(file, trimStart, trimEnd)) {
                 int duration = Math.max(1, (int) Math.ceil(trimEnd - trimStart));
-                result = chatService.uploadAttachment(chatId, senderId, trimmed.file(), replyToMessageId, trimmed.poster(), duration);
+                result = chatService.uploadAttachment(chatId, senderId, trimmed.file(), replyToMessageId, trimmed.poster(), duration, file);
             }
         } else result = chatService.uploadAttachment(chatId, senderId, file, replyToMessageId, poster, mediaDurationSeconds);
         notifySafely(chatId, senderId, result.getSender().getUsername(), "📎 " + (file.getOriginalFilename() == null ? "Вложение" : file.getOriginalFilename()));
@@ -87,12 +87,23 @@ public class ChatController {
     @GetMapping("/files/{storedName}")
     public ResponseEntity<Resource> getFile(@PathVariable String storedName,
             @RequestParam(defaultValue = "false") boolean preview,
-            @RequestParam(defaultValue = "false") boolean poster) {
+            @RequestParam(defaultValue = "false") boolean poster,
+            @RequestParam(defaultValue = "false") boolean compatible,
+            @RequestParam(defaultValue = "false") boolean source,
+            jakarta.servlet.http.HttpServletRequest request) {
         chatService.requireAttachmentAccess(storedName, currentUser.id());
+        if ((compatible || source) && "HEAD".equals(request.getMethod())) return ResponseEntity.status(405).build();
         // MIME type comes from the database, not from the encrypted bytes on disk.
         MediaType contentType;
         Resource resource;
-        if (poster) {
+        if (source) {
+            contentType = MediaType.APPLICATION_OCTET_STREAM;
+            resource = chatService.loadSenderSource(storedName, currentUser.id());
+        } else if (compatible && !preview && !poster) {
+            var representation = chatService.loadCompatibleMedia(storedName);
+            contentType = representation.contentType();
+            resource = representation.resource();
+        } else if (poster) {
             contentType = MediaType.IMAGE_JPEG;
             resource = chatService.loadAttachmentPoster(storedName);
         } else if (preview) {

@@ -29,23 +29,31 @@ test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-
 test.describe('synthetic Chrome voice workflow', () => {
   test('records sends and plays a voice message with synthetic audio', async ({ page, context, baseURL }) => {
     await context.grantPermissions(['microphone'], { origin: new URL(baseURL).origin });
-    let recording, uploaded = false;
+    let recording, uploaded = false, audioName, audioType, compatibleRequests = 0, originalRequests = 0;
     await page.route('**/api/chats/7/attachments', route => {
       const body = route.request().postDataBuffer();
       const fileHeader = body.indexOf(Buffer.from('filename="'));
       const start = body.indexOf(Buffer.from('\r\n\r\n'), fileHeader) + 4;
       const end = body.indexOf(Buffer.from('\r\n--'), start);
       recording = body.subarray(start, end);
-      expect(body.subarray(fileHeader, start).toString()).toContain('voice-message.webm');
+      const header = body.subarray(fileHeader, start).toString();
+      audioName = /filename="(voice-message\.(?:webm|m4a|ogg))"/.exec(header)?.[1];
+      expect(audioName).toBeTruthy();
+      audioType = audioName.endsWith('.m4a') ? 'audio/mp4' : audioName.endsWith('.ogg') ? 'audio/ogg' : 'audio/webm';
       expect(recording.length).toBeGreaterThan(100);
       uploaded = true;
       return route.fulfill({ json: { id: 2, chatId: 7, sender: { id: 1 }, text: null, attachments: [{
-        id: 1, fileName: 'voice-message.webm', contentType: 'audio/webm', attachmentType: 'AUDIO', fileSize: recording.length, url: '/api/chats/files/voice.enc',
+        id: 1, fileName: audioName, contentType: audioType, attachmentType: 'AUDIO', fileSize: recording.length, url: '/api/chats/files/voice.enc',
       }] } });
     });
-    await page.route('**/api/chats/files/voice.enc', route => {
+    await page.route('**/api/chats/files/voice.enc**', route => {
       expect(route.request().headers().authorization).toBe('Bearer test-session-only');
-      return route.fulfill({ contentType: 'audio/webm', body: recording });
+      if (new URL(route.request().url()).searchParams.has('compatible')) {
+        compatibleRequests++;
+        return route.fulfill({ status: 415, body: 'Synthetic conversion failure' });
+      }
+      originalRequests++;
+      return route.fulfill({ contentType: audioType, body: recording });
     });
     const errors = []; page.on('pageerror', error => errors.push(error.message));
     await page.goto('/chats/7');
@@ -63,6 +71,8 @@ test.describe('synthetic Chrome voice workflow', () => {
     await expect(page.getByRole('button', { name: 'Удалить запись', exact: true })).toBeHidden();
     await page.getByRole('button', { name: 'Загрузить голосовое', exact: true }).click();
     await expect.poll(() => page.locator('audio').evaluate(el => el.readyState)).toBeGreaterThanOrEqual(1);
+    expect(compatibleRequests).toBe(1);
+    expect(originalRequests).toBe(1);
     const seek = page.getByRole('slider', { name: 'Позиция аудио' });
     expect(Number.isFinite(Number(await seek.getAttribute('max')))).toBe(true);
     await seek.focus(); await seek.press('ArrowRight');
@@ -104,7 +114,7 @@ test('camera circle draft can be discarded or sent explicitly', async ({ page, c
   await page.route('**/api/chats/7/attachments', route => {
     uploads++;
     const body = route.request().postDataBuffer().toString('latin1');
-    expect(body).toContain('filename="round-video.webm"');
+    expect(body).toMatch(/filename="round-video\.(?:webm|mp4)"/);
     expect(body).toContain('name="poster"');
     expect(body).toContain('name="mediaDurationSeconds"');
     return route.fulfill({ json: { id: 40, chatId: 7, sender: { id: 1 }, attachments: [] } });

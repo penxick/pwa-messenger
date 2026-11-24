@@ -1,4 +1,5 @@
 import { createRequestId } from '../api/requestId';
+import { recordingMimeType } from '../api/recordingFormat';
 import { captureRoundPoster, createRoundPoster, needsRoundVideoFlip } from '../api/mediaPoster';
 import { sessionSignal } from '../api/session';
 import { canAutoLoadAttachment } from '../api/mediaPolicy';
@@ -895,10 +896,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
           }
         }
       }
-      const candidates = isVideo
-        ? ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
-        : ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg', 'audio/mp4'];
-      const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
+      const mimeType = recordingMimeType(isVideo);
       let recorder;
       try {
         recorder = new MediaRecorder(recordedStream, mimeType ? { mimeType } : undefined);
@@ -1559,6 +1557,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
                 requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
               }}>Изменить</button>}
             {menuMessage.text && <button type="button" onClick={() => copyMessage(menuMessage.text)}>Копировать текст</button>}
+            {menuMessage.attachments?.filter(item => ['VIDEO', 'AUDIO'].includes(item.attachmentType)).map(item =>
+              <OriginalMediaDownload key={item.id} source={item.url} active={isActive} chatId={chatId} name={item.fileName} />)}
             <button type="button" disabled={actionBusy} onClick={() => {
               const id = pinned?.id === menuMessage.id ? null : menuMessage.id;
               setMenuId(null);
@@ -1995,12 +1995,33 @@ function PendingRoundMessage({ item, onRetry, onRemove }) {
   </div>;
 }
 
+function useCompatibleMedia(source, active, chatId, enabled = true) {
+  const [original, setOriginal] = useState(false);
+  const eligible = enabled && /^\/api\/chats\/files\/[^/?#]+$/.test(source || '');
+  const converted = useProtectedFile(eligible ? `${source}?compatible=true` : null, active && eligible && !original, chatId);
+  const compatible = eligible && !original && !converted.error;
+  const raw = useProtectedFile(source, active && !compatible, chatId);
+  const result = compatible ? converted : raw;
+  return { ...result, isCompatible: compatible, fallback: () => setOriginal(true), retryMedia: () => {
+    if (eligible && !compatible) { converted.retry(); setOriginal(false); } else result.retry();
+  } };
+}
+
+function OriginalMediaDownload({ source, active, chatId, name }) {
+  const [requested, setRequested] = useState(false);
+  const { url, error, retry } = useProtectedFile(source, active && requested, chatId);
+  if (url) return <a href={url} download={name}>Скачать оригинал</a>;
+  return <button type="button" onClick={() => error ? retry() : setRequested(true)} disabled={requested && !error}>
+    {error ? 'Повторить загрузку оригинала' : requested ? 'Загрузка оригинала…' : 'Скачать оригинал'}
+  </button>;
+}
+
 function VideoAttachmentView({ attachment, active, chatId, viewed, mine, onViewed }) {
   const [requested, setRequested] = useState(false);
   const [failedUrl, setFailedUrl] = useState(null);
   const [duration, setDuration] = useState(attachment.mediaDurationSeconds ?? NaN);
   const name = attachment.fileName || 'видео';
-  const { url, error, retry } = useProtectedFile(attachment.url, active && requested, chatId);
+  const { url, error, retryMedia: retry, isCompatible, fallback } = useCompatibleMedia(attachment.url, active && requested, chatId);
   const roundVideo = isRoundAttachment(attachment);
   const validPoster = roundVideo && attachment.posterUrl === `${attachment.url}?poster=true`
     && /^\/api\/chats\/files\/[^/?#]+$/.test(attachment.url || '') ? attachment.posterUrl : null;
@@ -2012,7 +2033,7 @@ function VideoAttachmentView({ attachment, active, chatId, viewed, mine, onViewe
       {url && failedUrl !== url ? <video key={url} src={url} className={`penx-round-video${needsRoundVideoFlip(attachment.fileName) ? ' penx-round-flip' : ''}`} playsInline controls preload="metadata"
         onLoadedMetadata={event => setDuration(event.currentTarget.duration)}
         onPlaying={tracker.playing} onTimeUpdate={tracker.progress} onPause={tracker.resetClock}
-        onSeeking={tracker.resetClock} onError={() => setFailedUrl(url)} /> : <>
+        onSeeking={tracker.resetClock} onError={() => { tracker.resetClock(); if (isCompatible) fallback(); else setFailedUrl(url); }} /> : <>
         {poster.url && <img src={poster.url} alt="" className="penx-round-poster" />}
         {!requested && <button type="button" className="penx-round-load" aria-label="Загрузить видеосообщение"
           onClick={() => setRequested(true)}>↓</button>}
@@ -2023,7 +2044,7 @@ function VideoAttachmentView({ attachment, active, chatId, viewed, mine, onViewe
       </>}
     </div>
     <div className="penx-round-info"><span>{durationLabel(duration)}</span><MediaDot viewed={viewed} mine={mine} kind="video" /></div>
-    {failedUrl === url && url && <span className="penx-media-error" role="alert">Видео не поддерживается. Скачайте оригинал.</span>}
+    {failedUrl === url && url && <span className="penx-media-error" role="alert">Не удалось воспроизвести видео. <button type="button" onClick={() => { setFailedUrl(null); retry(); }}>Повторить</button></span>}
     {error && <span className="penx-media-error" role="alert">Не удалось загрузить видео.</span>}
     {tracker.saveError && <button type="button" className="penx-media-retry" onClick={tracker.retry}>Повторить сохранение просмотра</button>}
   </div>;
@@ -2038,21 +2059,21 @@ function VideoAttachmentView({ attachment, active, chatId, viewed, mine, onViewe
   if (!url) return <span>Загрузка видео…</span>;
   if (failedUrl === url) return <div className="penx-video-fallback">
     <span role="alert">Не удалось воспроизвести видео.</span>
-    <a href={url} download={name}>Скачать {name}</a>
+    <button type="button" onClick={() => { setFailedUrl(null); retry(); }}>Повторить</button><a href={url} download={name}>Скачать {name}</a>
   </div>;
 
   return <video key={url} src={url} className={roundVideo ? 'penx-round-video' : 'penx-inline-video'}
-    playsInline controls preload="metadata" onError={() => setFailedUrl(url)} />;
+    playsInline controls preload="metadata" onError={() => { if (isCompatible) fallback(); else setFailedUrl(url); }} />;
 }
 
 function OriginalAttachmentView({ attachment, active, chatId, viewed, mine, onViewed }) {
   const [requested, setRequested] = useState(false);
   const voice = isVoiceAttachment(attachment);
   const preview = !voice && canAutoLoadAttachment(attachment);
-  const { url: blobUrl, error: loadError, retry } = useProtectedFile(attachment?.url, active && (preview || requested), chatId);
-  if (voice) return <CompactAudioPlayer src={blobUrl} initialDuration={attachment.mediaDurationSeconds ?? 0}
+  const { url: blobUrl, error: loadError, retryMedia: retry, isCompatible, fallback } = useCompatibleMedia(attachment?.url, active && (preview || requested), chatId, voice);
+  if (voice) return <CompactAudioPlayer key={blobUrl || 'loading'} src={blobUrl} initialDuration={attachment.mediaDurationSeconds ?? 0}
     requested={requested} loadError={loadError} onRequest={() => setRequested(true)} onRetry={retry}
-    viewed={viewed} mine={mine} onViewed={onViewed} name={attachment.fileName} />;
+    onPlaybackError={isCompatible ? fallback : undefined} viewed={viewed} mine={mine} onViewed={onViewed} name={attachment.fileName} />;
   if (!preview && !requested) return <button type="button" className="penx-attachment-load" onClick={() => setRequested(true)}>
     Загрузить {attachment?.fileName || 'файл'}
   </button>;
@@ -2066,7 +2087,7 @@ function OriginalAttachmentView({ attachment, active, chatId, viewed, mine, onVi
   </a>;
 }
 
-function CompactAudioPlayer({ src, initialDuration = 0, requested = true, loadError, onRequest, onRetry,
+function CompactAudioPlayer({ src, initialDuration = 0, requested = true, loadError, onRequest, onRetry, onPlaybackError,
   viewed = true, mine = false, onViewed, name = 'voice-message' }) {
   const audioRef = useRef(null);
   const [playing, setPlaying] = useState(false);
@@ -2088,7 +2109,7 @@ function CompactAudioPlayer({ src, initialDuration = 0, requested = true, loadEr
         }}
         onTimeUpdate={event => { setCurrent(event.currentTarget.currentTime); tracker.progress(event); }}
         onEnded={() => setPlaying(false)}
-        onPlaying={tracker.playing} onSeeking={tracker.resetClock} onError={() => setPlaybackError(true)}
+        onPlaying={tracker.playing} onSeeking={tracker.resetClock} onError={() => { if (onPlaybackError) onPlaybackError(); else setPlaybackError(true); }}
         onPause={() => { setPlaying(false); tracker.resetClock(); }} onPlay={() => setPlaying(true)} />}
       <button type="button" aria-label={!src ? (loadError ? 'Повторить загрузку голосового' : requested ? 'Загрузка голосового' : 'Загрузить голосовое') : playing ? "Пауза" : "Воспроизвести"}
         disabled={!src && requested && !loadError}
@@ -2110,7 +2131,7 @@ function CompactAudioPlayer({ src, initialDuration = 0, requested = true, loadEr
       <span style={{ fontSize: 11, whiteSpace: "nowrap" }}>{clock(current)}/{clock(duration)} <MediaDot viewed={viewed} mine={mine} kind="audio" /></span>
     </div>
     {loadError && <span role="alert" className="penx-media-error">Не удалось загрузить голосовое.</span>}
-    {playbackError && src && <span role="alert" className="penx-media-error">Не удалось воспроизвести. <a href={src} download={name}>Скачать оригинал</a></span>}
+    {playbackError && src && <span role="alert" className="penx-media-error">Не удалось воспроизвести. {onRetry && <button type="button" onClick={() => { setPlaybackError(false); onRetry(); }}>Повторить</button>} <a href={src} download={name}>Скачать оригинал</a></span>}
     {tracker.saveError && <button type="button" className="penx-media-retry" onClick={tracker.retry}>Повторить сохранение прослушивания</button>}
     </div>
   );
