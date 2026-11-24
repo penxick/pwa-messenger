@@ -195,6 +195,11 @@
   .penx-video-recorder-controls { width: min(42%, 380px); padding-top: 0; }
 }
 .penx-chat-message--round { width: min(220px, 60vw); }
+.penx-chat-message--round-expanded { width: min(420px, calc(100vw - 56px)); }
+.penx-round-toolbar { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: var(--penx-action-panel); color: var(--penx-action-text); }
+.penx-round-toolbar span { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 12px; }
+.penx-round-toolbar small { opacity: .7; }
+.penx-round-toolbar button { min-width: 40px; min-height: 40px; border: 0; background: transparent; color: inherit; cursor: pointer; }
 .penx-round-message { width: 100%; }
 .penx-round-frame {
   position: relative;

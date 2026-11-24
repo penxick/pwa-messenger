@@ -23,6 +23,7 @@ import { authFetch, request, getChatInfo, sendMessage, uploadAttachment, markCha
 import { ActionDialog, ForwardRecipients, MessageRow, QuoteBar } from '../components/ChatMessageActions';
 import { deleteMessages, editMessage, forwardMessages, pinMessage } from '../api/messageActions';
 import { getCachedChats } from "../api/sessionCache";
+import RoundVideoPlayer from '../components/RoundVideoPlayer';
 
 function getSavedThemeSettings() {
   try {
@@ -340,6 +341,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
   const setChatInfo = updater => queryClient.setQueryData(accountKey(userId, "chat", chatId), updater);
 
   const [infoOpen, setInfoOpen] = useState(false);
+  const [roundPlayer, setRoundPlayer] = useState(null);
+  const roundVideoRef = useRef(null);
   const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 1100px)").matches);
   useEffect(() => {
     if (!isActive || desktop || !infoOpen) return;
@@ -1271,6 +1274,12 @@ function ChatConversation({ chatId, embedded, isActive }) {
           </div>
         </div>
 
+        {roundPlayer && <div className="penx-round-toolbar">
+          <button type="button" aria-label={roundPlayer.playing ? 'Пауза видеосообщения' : 'Воспроизвести видеосообщение'} onClick={() => roundPlayer.playing ? roundVideoRef.current?.pause() : void roundVideoRef.current?.play()}>{roundPlayer.playing ? 'Ⅱ' : '▶'}</button>
+          <span><strong>{roundPlayer.name}</strong><small>Видеосообщение</small></span>
+          <button type="button" aria-label="Скорость воспроизведения" onClick={() => { const next = roundPlayer.rate === 1 ? 1.5 : roundPlayer.rate === 1.5 ? 2 : 1; if (roundVideoRef.current) roundVideoRef.current.playbackRate = next; setRoundPlayer(current => current ? { ...current, rate: next } : current); }}>{roundPlayer.rate}×</button>
+          <button type="button" aria-label="Закрыть видеосообщение" onClick={() => { roundVideoRef.current?.pause(); roundVideoRef.current = null; setRoundPlayer(null); }}>×</button>
+        </div>}
         {pinned && <QuoteBar label="Закреплённое сообщение" preview={messagePreview(pinned)}
           onJump={() => jumpToMessage(pinned.id)} />}
         {error && (
@@ -1353,9 +1362,9 @@ function ChatConversation({ chatId, embedded, isActive }) {
                     highlighted={jumpTarget?.id === message.id}
                     onSelect={() => toggleSelected(message.id)} onMenu={() => setMenuId(message.id)}>
                     <div
-                      className={`penx-chat-message${round ? ' penx-chat-message--round' : ''}`}
+                      className={`penx-chat-message${round ? ' penx-chat-message--round' : ''}${round && roundPlayer?.id === message.id ? ' penx-chat-message--round-expanded' : ''}`}
                       style={{
-                        maxWidth: "78%",
+                        maxWidth: round && roundPlayer?.id === message.id ? '100%' : '78%',
                         padding: round ? 0 : "10px 12px 8px",
                         borderRadius: isMine ? '18px 18px 5px 18px' : '18px 18px 18px 5px',
                         background: round ? 'transparent' : isMine
@@ -1414,7 +1423,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
                           {message.attachments.map((attachment) => (
                             <DeferredMedia key={`${attachment.id}-${history.data?.clearedThroughMessageId || 0}`} releaseOffscreen={attachment.attachmentType === "IMAGE"}>
                               <AttachmentView attachment={attachment} active={isActive} chatId={chatId}
-                                viewed={Boolean(viewed)} mine={isMine} onViewed={() => markMediaViewed(message.id)} />
+                                viewed={Boolean(viewed)} mine={isMine} onViewed={() => markMediaViewed(message.id)}
+                                player={{ state: roundPlayer, set: setRoundPlayer, ref: roundVideoRef, setRef: value => { roundVideoRef.current = value; }, id: message.id, name: message.sender?.username || 'Собеседник' }} />
                             </DeferredMedia>
                           ))}
                         </div>
@@ -1801,11 +1811,11 @@ function AttachmentDraftList({ items, busy, onAdd, onRemove, onCancel }) {
   </section>;
 }
 
-function AttachmentView({ attachment, active, chatId, viewed, mine, onViewed }) {
+function AttachmentView({ attachment, active, chatId, viewed, mine, onViewed, player }) {
   if (!attachment) return null;
   if (attachment.attachmentType === 'IMAGE') return <ImageAttachmentView attachment={attachment} active={active} chatId={chatId} />;
   if (attachment.attachmentType === 'VIDEO') return <VideoAttachmentView attachment={attachment} active={active} chatId={chatId}
-    viewed={viewed} mine={mine} onViewed={onViewed} />;
+    viewed={viewed} mine={mine} onViewed={onViewed} player={player} />;
   return <OriginalAttachmentView attachment={attachment} active={active} chatId={chatId}
     viewed={viewed} mine={mine} onViewed={onViewed} />;
 }
@@ -2016,7 +2026,7 @@ function OriginalMediaDownload({ source, active, chatId, name }) {
   </button>;
 }
 
-function VideoAttachmentView({ attachment, active, chatId, viewed, mine, onViewed }) {
+function VideoAttachmentView({ attachment, active, chatId, viewed, mine, onViewed, player }) {
   const [requested, setRequested] = useState(false);
   const [failedUrl, setFailedUrl] = useState(null);
   const [duration, setDuration] = useState(attachment.mediaDurationSeconds ?? NaN);
@@ -2027,23 +2037,35 @@ function VideoAttachmentView({ attachment, active, chatId, viewed, mine, onViewe
     && /^\/api\/chats\/files\/[^/?#]+$/.test(attachment.url || '') ? attachment.posterUrl : null;
   const poster = useProtectedFile(validPoster, active && Boolean(validPoster), chatId);
   const tracker = usePlaybackTracker(onViewed, roundVideo && !mine && !viewed);
+  const videoRef = useRef(null);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const expanded = player?.state?.id === player?.id;
+  useEffect(() => { if (!expanded || !active) videoRef.current?.pause(); }, [expanded, active]);
+  const start = () => {
+    if (!videoRef.current) return;
+    if (player.ref.current !== videoRef.current) player.ref.current?.pause();
+    player.setRef(videoRef.current);
+    player.set({ id: player.id, name: player.name, playing: true, rate: 1 });
+    videoRef.current.playbackRate = 1;
+    void videoRef.current.play().catch(() => { setPlaying(false); player.set(current => current?.id === player.id ? { ...current, playing: false } : current); });
+  };
 
   if (roundVideo) return <div className="penx-round-message">
-    <div className="penx-round-frame">
-      {url && failedUrl !== url ? <video key={url} src={url} className={`penx-round-video${needsRoundVideoFlip(attachment.fileName) ? ' penx-round-flip' : ''}`} playsInline controls preload="metadata"
-        onLoadedMetadata={event => setDuration(event.currentTarget.duration)}
-        onPlaying={tracker.playing} onTimeUpdate={tracker.progress} onPause={tracker.resetClock}
-        onSeeking={tracker.resetClock} onError={() => { tracker.resetClock(); if (isCompatible) fallback(); else setFailedUrl(url); }} /> : <>
-        {poster.url && <img src={poster.url} alt="" className="penx-round-poster" />}
-        {!requested && <button type="button" className="penx-round-load" aria-label="Загрузить видеосообщение"
-          onClick={() => setRequested(true)}>↓</button>}
-        {requested && !url && !error && <span className="penx-round-loading" role="status">Загрузка…</span>}
-        {error && <button type="button" className="penx-round-load" aria-label="Повторить загрузку видеосообщения"
-          onClick={retry}>↻</button>}
-        {failedUrl === url && url && <a className="penx-round-load" href={url} download={name} aria-label="Скачать видеосообщение">↓</a>}
-      </>}
-    </div>
-    <div className="penx-round-info"><span>{durationLabel(duration)}</span><MediaDot viewed={viewed} mine={mine} kind="video" /></div>
+    <RoundVideoPlayer src={failedUrl === url ? null : url} poster={poster.url} expanded={expanded} playing={playing} muted={muted}
+      loading={requested && !url && !error} error={Boolean(error || (url && failedUrl === url))} duration={duration} currentTime={currentTime}
+      flip={needsRoundVideoFlip(attachment.fileName)} videoRef={videoRef}
+      onLoad={() => { if (error || failedUrl) { setFailedUrl(null); retry(); } else setRequested(true); }}
+      onTogglePlay={() => playing ? videoRef.current?.pause() : start()} onToggleMute={() => setMuted(value => !value)}
+      onSeek={time => { if (videoRef.current) videoRef.current.currentTime = time; }}
+      onLoadedMetadata={event => setDuration(event.currentTarget.duration)}
+      onPlaying={event => { setPlaying(true); tracker.playing(event); player.set(current => current?.id === player.id ? { ...current, playing: true } : current); }}
+      onPause={() => { setPlaying(false); tracker.resetClock(); player.set(current => current?.id === player.id ? { ...current, playing: false } : current); }}
+      onTimeUpdate={event => { setCurrentTime(event.currentTarget.currentTime); tracker.progress(event); }} onSeeking={tracker.resetClock}
+      onEnded={() => { setPlaying(false); player.set(current => current?.id === player.id ? null : current); }}
+      onError={() => { tracker.resetClock(); if (isCompatible) fallback(); else setFailedUrl(url); }} />
+    <div className="penx-round-info"><span>{durationLabel(expanded ? Math.max(0, duration - currentTime) : duration)}</span><MediaDot viewed={viewed} mine={mine} kind="video" /></div>
     {failedUrl === url && url && <span className="penx-media-error" role="alert">Не удалось воспроизвести видео. <button type="button" onClick={() => { setFailedUrl(null); retry(); }}>Повторить</button></span>}
     {error && <span className="penx-media-error" role="alert">Не удалось загрузить видео.</span>}
     {tracker.saveError && <button type="button" className="penx-media-retry" onClick={tracker.retry}>Повторить сохранение просмотра</button>}
