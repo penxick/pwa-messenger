@@ -400,6 +400,17 @@ function ChatConversation({ chatId, embedded, isActive }) {
   const pendingSendRef = useRef(null);
   const mountedRef = useRef(false);
   const messagesBoxRef = useRef(null);
+  useLayoutEffect(() => {
+    if (!roundPlayer?.id || !messagesBoxRef.current) return;
+    const box = messagesBoxRef.current;
+    const row = box.querySelector(`[data-message-id="${Number(roundPlayer.id)}"]`);
+    if (!row) return;
+    const boxRect = box.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    const expandedSize = Math.min(420, window.innerWidth - 56, box.clientWidth - 48);
+    const hidden = rowRect.top + expandedSize + 30 - boxRect.bottom;
+    if (hidden > 0) box.scrollBy({ top: hidden, behavior: 'smooth' });
+  }, [roundPlayer?.id]);
   const shouldForceScrollRef = useRef(false);
   const lastMarkedReadRef = useRef(0);
   const initialLoadDoneRef = useRef(false);
