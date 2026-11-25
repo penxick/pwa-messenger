@@ -54,6 +54,21 @@ public class ChatMember {
 
     @Column(name = "pinned_at")
     private LocalDateTime pinnedAt;
+    @Column(nullable = false) private boolean canManageMembers;
+    @Column(nullable = false) private boolean canDeleteMessages;
+    @Column(nullable = false) private boolean canPinMessages;
+    @Column(nullable = false) private boolean canEditGroup;
+    @Column(nullable = false) private boolean canInvite;
+    public boolean isCanManageMembers() { return canManageMembers; }
+    public void setCanManageMembers(boolean v) { canManageMembers=v; }
+    public boolean isCanDeleteMessages() { return canDeleteMessages; }
+    public void setCanDeleteMessages(boolean v) { canDeleteMessages=v; }
+    public boolean isCanPinMessages() { return canPinMessages; }
+    public void setCanPinMessages(boolean v) { canPinMessages=v; }
+    public boolean isCanEditGroup() { return canEditGroup; }
+    public void setCanEditGroup(boolean v) { canEditGroup=v; }
+    public boolean isCanInvite() { return canInvite; }
+    public void setCanInvite(boolean v) { canInvite=v; }
 
     public Long getLastReadMessageId() { return lastReadMessageId; }
     public void setLastReadMessageId(Long value) { lastReadMessageId = value; }

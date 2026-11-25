@@ -31,7 +31,7 @@ function StoryMedia({ story, onEnded, paused, onProgress, onReady }) {
   return story.mediaType?.toLowerCase().includes('video') ? <video ref={videoRef} key={url} src={url} autoPlay muted playsInline controls onError={() => { if (!compatible) { setUrl(''); setCompatible(true); } else setError(true); }} onLoadedData={onReady} onTimeUpdate={e => onProgress(e.currentTarget.duration ? e.currentTarget.currentTime / e.currentTarget.duration : 0)} onEnded={onEnded} onClick={e => e.stopPropagation()} /> : <img src={url} alt="История" onLoad={onReady} />;
 }
 
-export default function Stories({ user, profile, palette, active }) {
+export default function Stories({ user, profile, palette, active, onCreateGroup }) {
   const [chooseSource, setChooseSource] = useState(false);
   const [authors, setAuthors] = useState([]), [authorsMore, setAuthorsMore] = useState(false), [authorsBusy, setAuthorsBusy] = useState(false), [draft, setDraft] = useState(null), [description, setDescription] = useState('');
   const [selection, setSelection] = useState(null), [reply, setReply] = useState(''), [viewers, setViewers] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState(false), [paused, setPaused] = useState(false);
@@ -73,7 +73,7 @@ export default function Stories({ user, profile, palette, active }) {
   async function publish() { if (!draft || busy) return; setBusy(true); setError(''); try { const body = new FormData(); body.append('file', draft); body.append('description', description); await call('/api/stories', { method: 'POST', body }); setDraft(null); setDescription(''); await refresh(); } catch (e) { setError(e.message); } finally { setBusy(false); } }
   const myIndex = authors.findIndex(a => String(a.authorId) === String(user?.id));
   return <>
-    <div className="penx-stories-actions"><button aria-label="Создать историю" onClick={() => setChooseSource(true)}><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg></button><button aria-label="Создать беседу или канал" onClick={() => setError('Создание бесед и каналов появится на следующем этапе.')}><svg viewBox="0 0 24 24"><path d="M12 5H5v14h14v-7M10 14l9-9 2 2-9 9-3 1z"/></svg></button></div>
+    <div className="penx-stories-actions"><button aria-label="Создать историю" onClick={() => setChooseSource(true)}><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg></button><button aria-label="Создать беседу или канал" onClick={onCreateGroup}><svg viewBox="0 0 24 24"><path d="M12 5H5v14h14v-7M10 14l9-9 2 2-9 9-3 1z"/></svg></button></div>
     {chooseSource && <div className="penx-story-source" role="dialog" aria-label="Источник истории"><button onClick={() => { setChooseSource(false); file.current?.click(); }}>Фото или видео из галереи</button><button onClick={() => { setChooseSource(false); camera.current?.click(); }}>Снять на камеру</button><button onClick={() => setChooseSource(false)}>Отмена</button></div>}
     <input ref={camera} type="file" accept="image/*,video/*" capture="environment" hidden onChange={e => { setChooseSource(false); setDescription(''); setError(''); setDraft(e.target.files?.[0] || null); e.target.value = ''; }} />
     <input ref={file} type="file" accept="image/*,video/*" hidden onChange={e => { setChooseSource(false); setDescription(''); setError(''); setDraft(e.target.files?.[0] || null); e.target.value = ''; }} />

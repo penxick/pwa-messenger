@@ -14,6 +14,7 @@ import { formatMessageTime, parseServerTime } from "../api/messageTime";
 import PrivateChatIdentity from "../components/PrivateChatIdentity";
 import './ChatConversation.css';
 import ContactInfoPanel from "../components/ContactInfoPanel";
+import GroupInfoPanel from '../components/GroupInfoPanel';
 import RoundVideoTrim from '../components/RoundVideoTrim';
 import { useSavedTheme } from '../api/theme';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -1165,7 +1166,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
     : lastSeen ? 'был(а) ' + lastSeen.toLocaleDateString('ru') + ' в ' + formatTime(presence.lastSeenAt)
     : 'Не в сети';
 
-  const otherUser = chatInfo?.otherUser || null;
+  const isGroup = chatInfo?.type === 'GROUP';
+  const otherUser = isGroup ? { username: chatInfo.groupName, avatarUrl: chatInfo.groupAvatarUrl } : (chatInfo?.otherUser || null);
   const avatarLetter = otherUser?.username?.charAt(0)?.toUpperCase() || "U";
 
   return (
@@ -1234,7 +1236,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
 
           <div className="penx-chat-contact">
             <button type="button" className="penx-chat-contact-profile" onClick={() => {
-              if (!otherUser?.id) return;
+              if (!isGroup && !otherUser?.id) return;
               setInfoOpen(true);
             }}>
               <span className="penx-chat-contact-avatar">
@@ -1270,7 +1272,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
                   </span>
                 )}
               </span>
-              <span className="penx-chat-contact-name">{otherUser?.username || "Загрузка собеседника…"}</span>
+              <span className="penx-chat-contact-name">{otherUser?.username || (isGroup ? 'Беседа' : 'Загрузка собеседника…')}</span>
             </button>
             {(otherUser?.publicId || otherUserId) && (
               <div className="penx-chat-header-id" style={{ color: palette.muted }}>
@@ -1388,7 +1390,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
                         wordBreak: "break-word",
                       }}
                     >
-                      {!isMine && !round && (
+                      {!isMine && (!round || isGroup) && (
                         <div
                           style={{
                             fontSize: 12,
@@ -1580,11 +1582,11 @@ function ChatConversation({ chatId, embedded, isActive }) {
             {menuMessage.text && <button type="button" onClick={() => copyMessage(menuMessage.text)}>Копировать текст</button>}
             {menuMessage.attachments?.filter(item => ['VIDEO', 'AUDIO'].includes(item.attachmentType)).map(item =>
               <OriginalMediaDownload key={item.id} source={item.url} active={isActive} chatId={chatId} name={item.fileName} />)}
-            <button type="button" disabled={actionBusy} onClick={() => {
+            {(!isGroup || chatInfo?.myRole === 'OWNER' || chatInfo?.myPermissions?.canPinMessages) && <button type="button" disabled={actionBusy} onClick={() => {
               const id = pinned?.id === menuMessage.id ? null : menuMessage.id;
               setMenuId(null);
               void runAction(() => pinMessage(chatId, id));
-            }}>{pinned?.id === menuMessage.id ? 'Открепить' : 'Закрепить'}</button>
+            }}>{pinned?.id === menuMessage.id ? 'Открепить' : 'Закрепить'}</button>}
             <button type="button" onClick={() => openActionsDialog('forward', [menuMessage.id])}>Переслать</button>
             <button type="button" onClick={() => { setSelectedIds([menuMessage.id]); setMenuId(null); }}>Выбрать</button>
             <button type="button" className="penx-action-danger"
@@ -1612,11 +1614,11 @@ function ChatConversation({ chatId, embedded, isActive }) {
           busy={actionBusy} onClose={() => setActionDialog(null)}>
           {actionDialog.kind === 'delete' ? <>
             <p>{actionDialog.ids.length === 1 ? 'Вы точно хотите удалить это сообщение?' : 'Вы точно хотите удалить выбранные сообщения?'}</p>
-            <label className="penx-delete-both">
+            {(!isGroup || chatInfo?.myRole === 'OWNER' || chatInfo?.myPermissions?.canDeleteMessages || actionDialog.ids.every(id => String(messages.find(message => message.id === id)?.sender?.id) === String(userId))) && <label className="penx-delete-both">
               <input type="checkbox" checked={actionDialog.both} disabled={actionBusy}
                 onChange={event => setActionDialog({ ...actionDialog, both: event.target.checked })} />
-              Также удалить для {otherUser?.username || 'собеседника'}
-            </label>
+              {isGroup ? 'Удалить у всех участников' : `Также удалить для ${otherUser?.username || 'собеседника'}`}
+            </label>}
           </> : <ForwardRecipients userId={userId} selected={actionDialog.recipient?.chatId} disabled={actionBusy}
             onSelect={recipient => setActionDialog({ ...actionDialog, recipient })} />}
           {actionError && <p role="alert" className="penx-action-danger">{actionError}</p>}
@@ -1629,7 +1631,8 @@ function ChatConversation({ chatId, embedded, isActive }) {
           </div>
         </ActionDialog>}
       </div>
-      {infoOpen && otherUser?.id && isActive && !history.denied && (
+      {infoOpen && isGroup && isActive && !history.denied && <GroupInfoPanel chatId={chatId} palette={palette} messages={messages} historyRevision={history.data?.historyRevision} clearedThrough={history.data?.clearedThroughMessageId || 0} onClose={() => setInfoOpen(false)} onChanged={() => { void infoQuery.refetch(); void queryClient.invalidateQueries({ queryKey: accountKey(userId, 'chats') }); }} onLeft={() => { setInfoOpen(false); void queryClient.invalidateQueries({ queryKey: accountKey(userId, 'chats') }); navigate('/chats', { replace: true }); }} />}
+      {infoOpen && !isGroup && otherUser?.id && isActive && !history.denied && (
         <div ref={contactPanelRef} className={desktop ? 'penx-chat-info-desktop' : 'penx-chat-info-mobile'}
           role={desktop ? undefined : 'dialog'} aria-modal={desktop ? undefined : true} aria-label={desktop ? undefined : 'Информация о чате'}>
         <ContactInfoPanel active={isActive} historyRevision={history.data?.historyRevision} clearedThrough={history.data?.clearedThroughMessageId || 0}

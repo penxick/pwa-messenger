@@ -20,6 +20,18 @@ public class UserChatResponse {
     private boolean pinned;
     private boolean notificationsMuted;
     private long unreadCount;
+    private String groupName;
+    private String groupAvatarUrl;
+    private String myRole;
+    private com.penx.messenger.service.GroupService.Permissions myPermissions;
+    public com.penx.messenger.service.GroupService.Permissions getMyPermissions() { return myPermissions; }
+    public void setMyPermissions(com.penx.messenger.service.GroupService.Permissions value) { myPermissions=value; }
+    public String getGroupName() { return groupName; }
+    public void setGroupName(String value) { groupName = value; }
+    public String getGroupAvatarUrl() { return groupAvatarUrl; }
+    public void setGroupAvatarUrl(String value) { groupAvatarUrl = value; }
+    public String getMyRole() { return myRole; }
+    public void setMyRole(String value) { myRole = value; }
 
     public long getUnreadCount() { return unreadCount; }
     public void setUnreadCount(long value) { unreadCount = Math.max(0L, value); }

@@ -23,5 +23,8 @@ public interface ChatMemberRepository extends JpaRepository<ChatMember, Long> {
     List<com.penx.messenger.entity.Chat> findPrivatePair(@org.springframework.data.repository.query.Param("first") long first, @org.springframework.data.repository.query.Param("second") long second);
     List<ChatMember> findByUserId(long userId);
     List<ChatMember> findByChatId(long chatId);
+    java.util.Optional<ChatMember> findByChatIdAndUserId(long chatId,long userId);
+    long countByChatId(long chatId);
+    List<ChatMember> findByChatIdAndUserIdIn(long chatId, java.util.Collection<Long> userIds);
     List<ChatMember> findByUserIdAndChatType(long userId, ChatType type);
 }

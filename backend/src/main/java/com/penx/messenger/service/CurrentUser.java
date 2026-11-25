@@ -7,6 +7,10 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class CurrentUser {
+    public Long optionalId() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof org.springframework.security.oauth2.jwt.Jwt jwt ? Long.parseLong(jwt.getSubject()) : null;
+    }
     public long id() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof org.springframework.security.oauth2.jwt.Jwt jwt)) {

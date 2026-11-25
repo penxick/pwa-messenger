@@ -24,6 +24,7 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers(HttpMethod.GET, "/api/group-invites/*", "/api/group-invites/*/avatar").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/users/register", "/api/users/login",
                     "/api/email/verify", "/api/email/resend").permitAll()
                 .anyRequest().authenticated())

@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import { loginUser } from "../api/api";
 import { startSession } from "../api/session";
 
@@ -12,6 +12,7 @@ function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
+  const location = useLocation();
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -30,7 +31,8 @@ function LoginPage() {
 
       startSession(user, token);
 
-      navigate("/chats", { replace: true });
+      const destination = location.state?.returnTo;
+      navigate(typeof destination === 'string' && /^\/invite\/[A-Za-z0-9_-]+$/.test(destination) ? destination : '/chats', { replace: true });
     } catch (err) {
       setError(err.message || "Не удалось войти в аккаунт");
 

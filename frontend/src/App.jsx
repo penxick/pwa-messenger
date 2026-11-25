@@ -13,6 +13,7 @@ import ProfilePage from "./pages/ProfilePage";
 import ThemePage from "./pages/ThemePage";
 import ChatThemePage from "./pages/ChatThemePage";
 import UserProfilePage from "./pages/UserProfilePage";
+import GroupInvitePage from './pages/GroupInvitePage';
 import EdgeBackNavigation from './components/EdgeBackNavigation';
 
 function PresenceHeartbeat() {
@@ -153,6 +154,7 @@ function AppShell() {
 function SessionContent() {
   const token = useSyncExternalStore(subscribeSession, sessionSnapshot);
   const { pathname } = useLocation();
+  if (/^\/invite\/[A-Za-z0-9_-]+$/.test(pathname)) return <Routes><Route path="/invite/:token" element={<GroupInvitePage authenticated={Boolean(token)} />} /></Routes>;
   const isPublic = ['/', '/login', '/register', '/verify-email'].includes(pathname);
   if (!token && !isPublic) return <Navigate to="/login" replace />;
   if (!isPublic) return <AppShell key={token} />;

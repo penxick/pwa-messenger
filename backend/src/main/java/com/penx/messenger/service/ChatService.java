@@ -279,8 +279,7 @@ public class ChatService {
         long normalizedChatId = requireChatId(chat);
         long normalizedSenderId = requireUserId(sender);
 
-        boolean isMember = chatMemberRepository.findByChatId(normalizedChatId).stream()
-                .anyMatch(member -> requireUserId(member.getUser()) == normalizedSenderId);
+        boolean isMember = chatMemberRepository.findByChatIdAndUserId(normalizedChatId, normalizedSenderId).isPresent();
 
         if (!isMember) {
             throw new BadRequestException("Пользователь не состоит в этом чате");
@@ -371,8 +370,7 @@ public class ChatService {
     }
 
     public void requireChatMembership(long chatId, long userId) {
-        boolean allowed = chatMemberRepository.findByChatId(chatId).stream()
-            .anyMatch(member -> requireUserId(member.getUser()) == userId);
+        boolean allowed = chatMemberRepository.findByChatIdAndUserId(chatId, userId).isPresent();
         if (!allowed) throw new org.springframework.security.access.AccessDeniedException("Нет доступа к этому чату");
     }
 
@@ -381,9 +379,7 @@ public class ChatService {
         Attachment attachment = attachmentRepository.findByStoredName(storedName)
             .orElseThrow(() -> new BadRequestException("Файл не найден"));
         long chatId = requireChatId(attachment.getMessage().getChat());
-        ChatMember member = chatMemberRepository.findByChatId(chatId).stream()
-            .filter(m -> requireUserId(m.getUser()) == userId)
-            .findFirst()
+        ChatMember member = chatMemberRepository.findByChatIdAndUserId(chatId, userId)
             .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Нет доступа к этому чату"));
         if (!isVisible(attachment.getMessage(), member, hiddenIds(userId, List.of(attachment.getMessage().getId())))) {
             throw new org.springframework.security.access.AccessDeniedException("Вложение удалено из вашей истории");
@@ -510,11 +506,10 @@ public class ChatService {
     public void deleteChat(long chatId, long userId, boolean forEveryone) {
         Chat lockedChat = entityManager.find(Chat.class, chatId, LockModeType.PESSIMISTIC_WRITE);
         if (lockedChat == null) throw new BadRequestException("Чат не найден");
-        List<ChatMember> chatMembers = chatMemberRepository.findByChatId(chatId);
-        ChatMember requester = chatMembers.stream()
-                .filter(m -> requireUserId(m.getUser()) == userId)
-                .findFirst()
+        ChatMember requester = chatMemberRepository.findByChatIdAndUserId(chatId, userId)
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Нет доступа к чату"));
+        if (forEveryone && lockedChat.getType() == ChatType.GROUP && requester.getRole() != com.penx.messenger.enums.ChatMemberRole.OWNER)
+            throw new AccessDeniedException("Удалить беседу может только владелец");
         if (!forEveryone) {
             long newest = messageRepository.findTopByChatIdOrderByIdDesc(chatId).map(Message::getId).orElse(0L);
             requester.setClearedThroughMessageId(newest);
@@ -523,6 +518,11 @@ public class ChatService {
             chatMemberRepository.save(requester);
             return;
         }
+        if (lockedChat.getType() == ChatType.GROUP) {
+            deleteGroupHistoryInBatches(chatId);
+            return;
+        }
+        List<ChatMember> chatMembers = chatMemberRepository.findByChatId(chatId);
         List<Message> history = messageRepository.findByChatIdOrderByCreatedAtAsc(chatId);
         List<String> filenames = new java.util.ArrayList<>();
         for (Message message : history) {
@@ -558,6 +558,48 @@ public class ChatService {
                         }
                     }
                 });
+    }
+
+    // Remove group records in bounded queries while holding the chat lock. File
+    // deletion remains after commit, so a rolled-back transaction keeps media.
+    private void deleteGroupHistoryInBatches(long chatId) {
+        List<String> filenames = new ArrayList<>();
+        while (true) {
+            List<Long> ids = entityManager.createQuery(
+                    "select m.id from Message m where m.chat.id = :chatId order by m.id", Long.class)
+                .setParameter("chatId", chatId).setMaxResults(256).getResultList();
+            if (ids.isEmpty()) break;
+            filenames.addAll(entityManager.createQuery(
+                    "select a.storedName from Attachment a where a.message.id in :ids", String.class)
+                .setParameter("ids", ids).getResultList());
+            entityManager.createQuery("delete from MessageHiddenForUser h where h.messageId in :ids")
+                .setParameter("ids", ids).executeUpdate();
+            entityManager.createQuery("delete from MessageMediaView v where v.messageId in :ids")
+                .setParameter("ids", ids).executeUpdate();
+            entityManager.createQuery("delete from Attachment a where a.message.id in :ids")
+                .setParameter("ids", ids).executeUpdate();
+            entityManager.createQuery("delete from Message m where m.id in :ids")
+                .setParameter("ids", ids).executeUpdate();
+        }
+        entityManager.createQuery("delete from ChatMember m where m.chat.id = :chatId")
+            .setParameter("chatId", chatId).executeUpdate();
+        entityManager.createQuery("delete from Chat c where c.id = :chatId")
+            .setParameter("chatId", chatId).executeUpdate();
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+            new org.springframework.transaction.support.TransactionSynchronization() {
+                @Override public void afterCommit() {
+                    for (String filename : filenames) {
+                        try {
+                            Path path = uploadsPath.resolve(filename).normalize();
+                            if (path.startsWith(uploadsPath)) Files.deleteIfExists(path);
+                            removeFile(posterPath(filename));
+                            removeFile(sourcePath(filename));
+                        } catch (IOException ignored) {
+                            org.slf4j.LoggerFactory.getLogger(ChatService.class).warn("Не удалось удалить вложение после удаления чата");
+                        }
+                    }
+                }
+            });
     }
 
     // Возвращает все сообщения чата по chatId.
@@ -657,14 +699,16 @@ public class ChatService {
         List<ChatMember> memberships = chatMemberRepository.findByUserId(requireUserId(currentUser));
         if (memberships.isEmpty()) return List.of();
         List<Long> ids = memberships.stream().map(m -> m.getChat().getId()).toList();
-        Map<Long, List<ChatMember>> membersByChat = chatMemberRepository.findByChatIdIn(ids).stream()
+        List<Long> privateIds = memberships.stream().filter(m -> m.getChat().getType() == ChatType.PRIVATE).map(m -> m.getChat().getId()).toList();
+        Map<Long, List<ChatMember>> membersByChat = privateIds.isEmpty() ? new java.util.HashMap<>() : chatMemberRepository.findByChatIdIn(privateIds).stream()
             .collect(Collectors.groupingBy(m -> m.getChat().getId()));
+        memberships.stream().filter(m -> m.getChat().getType() == ChatType.GROUP).forEach(m -> membersByChat.put(m.getChat().getId(),List.of(m)));
         Map<Long, Message> latest = messageRepository.findLatestVisibleForChats(ids, userId).stream()
             .collect(Collectors.toMap(m -> m.getChat().getId(), m -> m));
         Map<Long, Long> unread = messageRepository.countUnread(userId).stream()
             .collect(Collectors.toMap(MessageRepository.UnreadCount::getChatId, MessageRepository.UnreadCount::getTotal));
 
-        var avatars = avatarVisibility(userId, membersByChat.values().stream().flatMap(List::stream).toList());
+        var avatars = avatarVisibility(userId, privateIds.stream().flatMap(id -> membersByChat.getOrDefault(id,List.of()).stream()).toList());
         var attachmentTypes = latestAttachmentTypes(latest.values());
 
         // Oldest pin stays first. Unpinned dialogs are ordered by newest message ID.
@@ -673,7 +717,7 @@ public class ChatService {
                 // Also keep the existing per-user "delete only for me" visibility rule.
                 .filter(member -> {
                     Message last = latest.get(member.getChat().getId());
-                    return last != null && (member.getClearedThroughMessageId() == null || last.getId() > member.getClearedThroughMessageId());
+                    return member.getChat().getType() == ChatType.GROUP || (last != null && (member.getClearedThroughMessageId() == null || last.getId() > member.getClearedThroughMessageId()));
                 })
                 .map(member -> new java.util.AbstractMap.SimpleEntry<>(
                     member, toUserChatResponse(member.getChat(), userId, membersByChat.get(member.getChat().getId()),
@@ -695,10 +739,7 @@ public class ChatService {
     // Возвращаем один чат независимо от наличия сообщений. Доступ только участнику.
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public UserChatResponse getChat(long chatId, long userId) {
-        List<ChatMember> members = chatMemberRepository.findByChatId(chatId);
-        ChatMember requester = members.stream()
-                .filter(member -> requireUserId(member.getUser()) == userId)
-                .findFirst()
+        ChatMember requester = chatMemberRepository.findByChatIdAndUserId(chatId,userId)
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException(
                         "Нет доступа к этому чату"));
         return toUserChatResponse(requester.getChat(), userId);
@@ -893,7 +934,7 @@ public class ChatService {
 
     // Преобразует чат в DTO для списка чатов пользователя.
     private UserChatResponse toUserChatResponse(Chat chat, long currentUserId) {
-        List<ChatMember> members = chatMemberRepository.findByChatId(requireChatId(chat));
+        List<ChatMember> members = chat.getType() == ChatType.GROUP ? chatMemberRepository.findByChatIdAndUserId(requireChatId(chat),currentUserId).stream().toList() : chatMemberRepository.findByChatId(requireChatId(chat));
         ChatMember mine = members.stream().filter(m -> m.getUser().getId() == currentUserId).findFirst().orElseThrow();
         long readThrough = Math.max(Objects.requireNonNullElse(mine.getLastReadMessageId(), 0L), clearedThrough(mine));
         long unread = entityManager.createQuery("select count(m) from Message m where m.chat.id = :chat"
@@ -902,7 +943,7 @@ public class ChatService {
             .setParameter("cleared", readThrough).getSingleResult();
         var latest = messageRepository.findLatestVisibleForChats(List.of(chat.getId()), currentUserId);
         return toUserChatResponse(chat, currentUserId, members, latest.stream().findFirst().orElse(null), unread,
-            avatarVisibility(currentUserId, members), latestAttachmentTypes(latest));
+            chat.getType() == ChatType.GROUP ? Set.of() : avatarVisibility(currentUserId, members), latestAttachmentTypes(latest));
     }
 
     private UserChatResponse toUserChatResponse(Chat chat, long currentUserId, List<ChatMember> members, Message last, long unread,
@@ -920,6 +961,13 @@ public class ChatService {
                 requireChatId(chat), chat.getType(), chat.getCreatedAt(), otherUserResponse);
         ChatMember mine = members.stream().filter(m -> requireUserId(m.getUser()) == currentUserId)
                 .findFirst().orElse(null);
+        if (chat.getType() == ChatType.GROUP) {
+            result.setOtherUser(null);
+            result.setGroupName(chat.getGroupName());
+            result.setGroupAvatarUrl(GroupService.avatarUrl(chat));
+            result.setMyRole(mine == null ? null : mine.getRole().name());
+            result.setMyPermissions(mine == null ? null : GroupService.permissions(mine));
+        }
         result.setHistoryRevision(mine == null ? 0 : mine.getHistoryRevision());
         result.setPinned(mine != null && mine.getPinnedAt() != null);
         result.setNotificationsMuted(mine != null && mine.isNotificationsMuted());
@@ -1288,7 +1336,7 @@ public class ChatService {
         var messages = messageRepository.findActionMessages(chatId, ids);
         if (messages.size() != ids.size()) throw new BadRequestException("Сообщение недоступно");
         for (Message message : messages) {
-            if (forEveryone && chat.getType() != ChatType.PRIVATE && message.getSender().getId() != userId) {
+            if (forEveryone && chat.getType() == ChatType.GROUP && message.getSender().getId() != userId && actor.getRole() != com.penx.messenger.enums.ChatMemberRole.OWNER && !(actor.getRole() == com.penx.messenger.enums.ChatMemberRole.ADMIN && actor.isCanDeleteMessages())) {
                 throw new AccessDeniedException("Нельзя удалить это сообщение для всех");
             }
             if (message.getDeletedAt() != null) continue;
@@ -1328,6 +1376,8 @@ public class ChatService {
         Chat chat = lockChat(chatId);
         var members = chatMemberRepository.findByChatId(chatId);
         var actor = requireMember(members, userId);
+        if (chat.getType() == ChatType.GROUP && actor.getRole() != com.penx.messenger.enums.ChatMemberRole.OWNER && !(actor.getRole() == com.penx.messenger.enums.ChatMemberRole.ADMIN && actor.isCanPinMessages()))
+            throw new AccessDeniedException("Закреплять сообщения может администратор");
         Message message = messageId == null ? null : requireVisibleTarget(actor, messageId);
         if (!Objects.equals(chat.getPinnedMessageId(), messageId)) {
             chat.setPinnedMessageId(messageId);

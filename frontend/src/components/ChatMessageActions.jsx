@@ -100,7 +100,7 @@ export function QuoteBar({ label, preview, onJump, onClose, closeLabel = 'Зак
 export function ForwardRecipients({ userId, selected, onSelect, disabled }) {
   const { data, error, isPending } = useChats(userId);
   const [search, setSearch] = useState('');
-  const names = chat => chat.title || chat.otherUser?.username || chat.username || `Чат ${chat.chatId}`;
+  const names = chat => chat.groupName || chat.title || chat.otherUser?.username || chat.username || `Чат ${chat.chatId}`;
   const chats = (data || []).filter(chat => names(chat).toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <>

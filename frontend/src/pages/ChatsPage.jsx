@@ -1,6 +1,7 @@
 import { usePresence } from "../api/presence";
 import ProtectedImage from "../components/ProtectedImage";
 import Stories from "../components/Stories";
+import GroupCreateDialog from '../components/GroupCreateDialog';
 import { formatMessageTime } from "../api/messageTime";
 import { useSavedTheme } from '../api/theme';
 import { cacheChats, purgeDeletedChat } from "../api/sessionCache";
@@ -114,6 +115,8 @@ function ChatsPage({ isActive = true }) {
   const [deleting, setDeleting] = useState(false);
   const deletingRef = useRef(false);
   const [error, setError] = useState("");
+  const [createMenu, setCreateMenu] = useState(false);
+  const [creatingGroup, setCreatingGroup] = useState(false);
 
   const user = JSON.parse(localStorage.getItem("user") || "null");
   const chatQuery = useChats(user?.id, isActive);
@@ -137,7 +140,8 @@ function ChatsPage({ isActive = true }) {
   const normalizedQuery = searchQuery.trim().replace(/^@/, "").toLocaleLowerCase();
   const existingMatches = useMemo(() => {
     if (!normalizedQuery) return [];
-    return chats.filter(({ otherUser }) =>
+    return chats.filter(({ otherUser, groupName }) =>
+      (groupName || "").toLocaleLowerCase().startsWith(normalizedQuery) ||
       (otherUser?.username || "").toLocaleLowerCase().startsWith(normalizedQuery) ||
       (otherUser?.publicId || "").toLocaleLowerCase().startsWith(normalizedQuery)
     );
@@ -389,7 +393,7 @@ function ChatsPage({ isActive = true }) {
             <div style={{ fontSize: 18, fontWeight: 700 }}>Чаты</div>
 
           </div>
-          <Stories key={user?.id} user={user} profile={myProfile} palette={palette} active={isActive} />
+          <Stories key={user?.id} user={user} profile={myProfile} palette={palette} active={isActive} onCreateGroup={() => setCreateMenu(true)} />
         </div>
 
         <div
@@ -424,7 +428,7 @@ function ChatsPage({ isActive = true }) {
                 <>
                   {existingMatches.length > 0 && <>
                     <div style={{ fontSize: 13, color: palette.muted, fontWeight: 700, padding: "0 6px" }}>ЧАТЫ И КОНТАКТЫ</div>
-                    {existingMatches.map(chat => renderSearchUserRow(chat.otherUser, chat.chatId))}
+                    {existingMatches.map(chat => chat.type === 'GROUP' ? <button key={`group-${chat.chatId}`} type="button" onClick={() => navigate(`/chats/${chat.chatId}`)} style={menuButton(palette)}>{chat.groupName || 'Беседа'}</button> : renderSearchUserRow(chat.otherUser, chat.chatId))}
                   </>}
                   {newMatches.length > 0 && <>
                     <div style={{ fontSize: 13, color: palette.muted, fontWeight: 700, padding: "0 6px" }}>НОВЫЕ ПОЛЬЗОВАТЕЛИ · PUBLIC ID</div>
@@ -467,7 +471,7 @@ function ChatsPage({ isActive = true }) {
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               {sortedChats.map((chat) => {
-                const otherUser = chat.otherUser || {};
+                const otherUser = chat.type === 'GROUP' ? { username: chat.groupName, avatarUrl: chat.groupAvatarUrl } : (chat.otherUser || {});
                 const otherLetter = otherUser?.username?.charAt(0)?.toUpperCase() || "U";
 
                 return (
@@ -548,7 +552,7 @@ function ChatsPage({ isActive = true }) {
                         {otherUser.username || "Пользователь"}
                         {chat.notificationsMuted && <span title="Уведомления отключены" style={{ marginLeft: 8, opacity: .75 }}>🔕</span>}
                         {chat.pinned && <span style={{ marginLeft: 8, fontSize: 14, color: palette.muted }} title="Закреплено">📌</span>}
-                        {onlineUsers[otherUser.id] && (
+                        {chat.type !== 'GROUP' && onlineUsers[otherUser.id] && (
                           <span title="В сети" style={{ marginLeft: 8, color: "#22c55e", fontSize: 13 }}>● В сети</span>
                         )}
                       </div>
@@ -614,14 +618,14 @@ function ChatsPage({ isActive = true }) {
         {menuChat && (
           <div onClick={() => setMenuChat(null)} style={{ position: "fixed", inset: 0, zIndex: 500, background: "rgba(0,0,0,.45)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18 }}>
             <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Действия с чатом" style={{ width: "100%", maxWidth: 330, background: palette.cardBg, color: palette.text, borderRadius: 20, border: `1px solid ${palette.border}`, padding: 12, boxShadow: "0 12px 35px rgba(0,0,0,.35)" }}>
-              <div style={{ padding: "12px 12px 16px", fontWeight: 700 }}>{menuChat.otherUser?.username || "Переписка"}</div>
+              <div style={{ padding: "12px 12px 16px", fontWeight: 700 }}>{menuChat.groupName || menuChat.otherUser?.username || "Переписка"}</div>
               <button type="button" style={menuButton(palette)} onClick={async (e) => { await togglePinned(menuChat,e); setMenuChat(null); }}>
                 {menuChat.pinned ? "📌 Открепить" : "📌 Закрепить"}
               </button>
               <button type="button" style={menuButton(palette)} onClick={() => toggleMuted(menuChat)}>
                 {menuChat.notificationsMuted ? "🔔 Включить уведомления" : "🔕 Выключить уведомления"}
               </button>
-              <button type="button" style={{ ...menuButton(palette), color: "#ff6767" }} onClick={() => { setDeleteTarget(menuChat); setMenuChat(null); }}>🗑 Удалить</button>
+              {menuChat.type !== 'GROUP' && <button type="button" style={{ ...menuButton(palette), color: "#ff6767" }} onClick={() => { setDeleteTarget(menuChat); setMenuChat(null); }}>🗑 Удалить</button>}
               <button type="button" style={menuButton(palette)} onClick={() => setMenuChat(null)}>Отмена</button>
             </div>
           </div>
@@ -637,6 +641,8 @@ function ChatsPage({ isActive = true }) {
             </div>
           </div>
         )}
+        {createMenu && <div onClick={() => setCreateMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 500, background: 'rgba(0,0,0,.45)', display: 'grid', placeItems: 'center', padding: 18 }}><div role="dialog" aria-modal="true" aria-label="Создание" onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 330, background: palette.cardBg, color: palette.text, border: `1px solid ${palette.border}`, borderRadius: 20, padding: 12 }}><button type="button" style={menuButton(palette)} onClick={() => { setCreateMenu(false); setCreatingGroup(true); }}>Создать беседу</button><button type="button" style={menuButton(palette)} onClick={() => { setCreateMenu(false); setError('Создание каналов появится на следующем этапе.'); }}>Создать канал</button><button type="button" style={menuButton(palette)} onClick={() => setCreateMenu(false)}>Отмена</button></div></div>}
+        {creatingGroup && <GroupCreateDialog palette={palette} onClose={() => setCreatingGroup(false)} onCreated={async group => { setCreatingGroup(false); await chatQuery.refetch(); const id = group.chatId ?? group.id; if (id) navigate(`/chats/${id}`); }} />}
         <BottomNav palette={palette} />
       </div>
     </div>
