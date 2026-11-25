@@ -1,5 +1,6 @@
 import { usePresence } from "../api/presence";
 import ProtectedImage from "../components/ProtectedImage";
+import Stories from "../components/Stories";
 import { formatMessageTime } from "../api/messageTime";
 import { useSavedTheme } from '../api/theme';
 import { cacheChats, purgeDeletedChat } from "../api/sessionCache";
@@ -386,7 +387,9 @@ function ChatsPage({ isActive = true }) {
             </button>
 
             <div style={{ fontSize: 18, fontWeight: 700 }}>Чаты</div>
+
           </div>
+          <Stories key={user?.id} user={user} profile={myProfile} palette={palette} active={isActive} />
         </div>
 
         <div
@@ -641,4 +644,3 @@ function ChatsPage({ isActive = true }) {
 }
 
 export default ChatsPage;
-
