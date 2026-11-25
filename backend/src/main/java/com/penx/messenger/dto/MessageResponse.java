@@ -18,6 +18,15 @@ public class MessageResponse {
     private boolean readByRecipient;
     private boolean mediaViewed;
     private boolean mediaViewedByRecipient;
+    private long viewCount;
+    private long commentCount;
+    private boolean own;
+    public boolean isOwn() { return own; }
+    public void setOwn(boolean value) { own = value; }
+    public long getViewCount() { return viewCount; }
+    public void setViewCount(long value) { viewCount = value; }
+    public long getCommentCount() { return commentCount; }
+    public void setCommentCount(long value) { commentCount = value; }
 
     public MessageResponse() {
     }

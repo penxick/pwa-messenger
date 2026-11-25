@@ -74,7 +74,7 @@ public class ChatController {
         if ((trimStart == null) != (trimEnd == null)) throw new com.penx.messenger.exception.BadRequestException("Укажите обе границы обрезки");
         MessageResponse result;
         if (trimStart != null) {
-            chatService.requireChatMembership(chatId, senderId);
+            chatService.requireCanPost(chatId, senderId);
             try (var trimmed = roundVideoTrimmer.trim(file, trimStart, trimEnd)) {
                 int duration = Math.max(1, (int) Math.ceil(trimEnd - trimStart));
                 result = chatService.uploadAttachment(chatId, senderId, trimmed.file(), replyToMessageId, trimmed.poster(), duration, file);

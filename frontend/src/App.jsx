@@ -14,6 +14,8 @@ import ThemePage from "./pages/ThemePage";
 import ChatThemePage from "./pages/ChatThemePage";
 import UserProfilePage from "./pages/UserProfilePage";
 import GroupInvitePage from './pages/GroupInvitePage';
+import ChannelInvitePage from './pages/ChannelInvitePage';
+import PublicChannelPage from './pages/PublicChannelPage';
 import EdgeBackNavigation from './components/EdgeBackNavigation';
 
 function PresenceHeartbeat() {
@@ -155,6 +157,8 @@ function SessionContent() {
   const token = useSyncExternalStore(subscribeSession, sessionSnapshot);
   const { pathname } = useLocation();
   if (/^\/invite\/[A-Za-z0-9_-]+$/.test(pathname)) return <Routes><Route path="/invite/:token" element={<GroupInvitePage authenticated={Boolean(token)} />} /></Routes>;
+  if (/^\/channel-invite\/[A-Za-z0-9_-]+$/.test(pathname)) return <Routes><Route path="/channel-invite/:token" element={<ChannelInvitePage authenticated={Boolean(token)} />} /></Routes>;
+  if (/^\/channel\/[A-Za-z0-9_-]+$/.test(pathname)) return <Routes><Route path="/channel/:slug" element={<PublicChannelPage authenticated={Boolean(token)} />} /></Routes>;
   const isPublic = ['/', '/login', '/register', '/verify-email'].includes(pathname);
   if (!token && !isPublic) return <Navigate to="/login" replace />;
   if (!isPublic) return <AppShell key={token} />;

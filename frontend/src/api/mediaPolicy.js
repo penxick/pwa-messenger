@@ -8,7 +8,7 @@ export function canAutoLoadAttachment(attachment) {
 }
 
 export function isProtectedAvatarSource(src) {
-  return typeof src === 'string' && /^\/api\/(?:users|groups)\/\d+\/avatar\?v=[a-f0-9]+(?:&preview=true)?$/.test(src);
+  return typeof src === 'string' && /^\/api\/(?:users|groups|channels)\/\d+\/avatar\?v=[a-f0-9]+(?:&preview=true)?$/.test(src);
 }
 
 export function getImagePreviewSource(attachment) {

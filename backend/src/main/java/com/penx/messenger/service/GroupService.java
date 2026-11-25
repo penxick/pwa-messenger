@@ -21,7 +21,7 @@ import java.util.*;
 
 @Service
 public class GroupService {
-    public record Permissions(boolean canManageMembers,boolean canDeleteMessages,boolean canPinMessages,boolean canEditGroup,boolean canInvite) {}
+    public record Permissions(boolean canManageMembers,boolean canDeleteMessages,boolean canPinMessages,boolean canEditGroup,boolean canInvite,boolean canPost) {}
     public record Group(long id,String name,String description,String avatarUrl,long memberCount,String myRole,Permissions myPermissions) {}
     public record Member(long id,String username,String publicId,String role,Permissions permissions) {}
     public record Invitation(long id,String name,String avatarUrl,long memberCount,boolean joined) {}
@@ -38,7 +38,7 @@ public class GroupService {
     }
     private ChatMember member(long group,long user) { return members.findByChatIdAndUserId(group,user).orElseThrow(()->new AccessDeniedException("Нет доступа к беседе")); }
     private static void permission(ChatMember m,boolean allowed) { if(m.getRole()!=ChatMemberRole.OWNER && (m.getRole()!=ChatMemberRole.ADMIN || !allowed)) throw new AccessDeniedException("Недостаточно прав"); }
-    public static Permissions permissions(ChatMember m) { boolean o=m.getRole()==ChatMemberRole.OWNER; return new Permissions(o||m.isCanManageMembers(),o||m.isCanDeleteMessages(),o||m.isCanPinMessages(),o||m.isCanEditGroup(),o||m.isCanInvite()); }
+    public static Permissions permissions(ChatMember m) { boolean o=m.getRole()==ChatMemberRole.OWNER; return new Permissions(o||m.isCanManageMembers(),o||m.isCanDeleteMessages(),o||m.isCanPinMessages(),o||m.isCanEditGroup(),o||m.isCanInvite(),o||(m.getRole()==ChatMemberRole.ADMIN&&m.isCanPost())); }
     private static void owner(ChatMember m) { if(m.getRole()!=ChatMemberRole.OWNER) throw new AccessDeniedException("Только владелец"); }
     private static String name(String value) { if(value==null||value.isBlank()||value.trim().length()>100) throw new BadRequestException("Укажите название до 100 символов"); return value.trim(); }
     private static String description(String value) { if(value!=null&&value.length()>500) throw new BadRequestException("Описание слишком длинное"); return value==null?"":value.trim(); }
@@ -64,7 +64,7 @@ public class GroupService {
     @Transactional public void delete(long actor,long id) { group(id,true); owner(member(id,actor)); chatService.deleteChat(id,actor,true); }
     @Transactional(readOnly=true) public List<Member> listMembers(long actor,long id,int limit,int offset) {
         group(id,false); member(id,actor); page(limit,offset);
-        return jdbc.query("SELECT u.id,u.username,u.public_id,m.role,m.can_manage_members,m.can_delete_messages,m.can_pin_messages,m.can_edit_group,m.can_invite FROM chat_members m JOIN users u ON u.id=m.user_id WHERE m.chat_id=? ORDER BY m.id LIMIT ? OFFSET ?",(r,n)->{ boolean o="OWNER".equals(r.getString(4)); return new Member(r.getLong(1),r.getString(2),r.getString(3),r.getString(4),new Permissions(o||r.getBoolean(5),o||r.getBoolean(6),o||r.getBoolean(7),o||r.getBoolean(8),o||r.getBoolean(9))); },id,limit,offset);
+        return jdbc.query("SELECT u.id,u.username,u.public_id,m.role,m.can_manage_members,m.can_delete_messages,m.can_pin_messages,m.can_edit_group,m.can_invite FROM chat_members m JOIN users u ON u.id=m.user_id WHERE m.chat_id=? ORDER BY m.id LIMIT ? OFFSET ?",(r,n)->{ boolean o="OWNER".equals(r.getString(4)); return new Member(r.getLong(1),r.getString(2),r.getString(3),r.getString(4),new Permissions(o||r.getBoolean(5),o||r.getBoolean(6),o||r.getBoolean(7),o||r.getBoolean(8),o||r.getBoolean(9),false)); },id,limit,offset);
     }
     @Transactional(readOnly=true) public List<Member> candidates(long actor,int limit,int offset) {
         page(limit,offset); return jdbc.query("SELECT u.id,u.username,u.public_id FROM users u JOIN story_contact_pairs p ON u.id=CASE WHEN p.user_low=? THEN p.user_high ELSE p.user_low END WHERE (p.user_low=? OR p.user_high=?) ORDER BY u.username,u.id LIMIT ? OFFSET ?",(r,n)->new Member(r.getLong(1),r.getString(2),r.getString(3),null,null),actor,actor,actor,limit,offset);

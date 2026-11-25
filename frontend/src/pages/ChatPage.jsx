@@ -15,6 +15,9 @@ import PrivateChatIdentity from "../components/PrivateChatIdentity";
 import './ChatConversation.css';
 import ContactInfoPanel from "../components/ContactInfoPanel";
 import GroupInfoPanel from '../components/GroupInfoPanel';
+import ChannelInfoPanel from '../components/ChannelInfoPanel';
+import ChannelComments from '../components/ChannelComments';
+import ChannelPostSeen from '../components/ChannelPostSeen';
 import RoundVideoTrim from '../components/RoundVideoTrim';
 import { useSavedTheme } from '../api/theme';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -342,6 +345,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
   const setChatInfo = updater => queryClient.setQueryData(accountKey(userId, "chat", chatId), updater);
 
   const [infoOpen, setInfoOpen] = useState(false);
+  const [commentPost, setCommentPost] = useState(null);
   const [roundPlayer, setRoundPlayer] = useState(null);
   const roundVideoRef = useRef(null);
   const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 1100px)").matches);
@@ -1132,7 +1136,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
       // Embedded chat must not mark read while its parent view is hidden.
       const container = messagesBoxRef.current;
       if (!container || !container.getClientRects().length) return;
-      const lastIncoming = [...messages].reverse().find(m => String(m.sender?.id) !== String(userId));
+      const lastIncoming = [...messages].reverse().find(m => chatInfo?.type === 'CHANNEL' ? !m.own : String(m.sender?.id) !== String(userId));
       if (!lastIncoming || Number(lastIncoming.id) <= lastMarkedReadRef.current) return;
       lastMarkedReadRef.current = Number(lastIncoming.id);
       markChatRead(chatId, lastIncoming.id).catch(() => { lastMarkedReadRef.current = 0; });
@@ -1144,7 +1148,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
       document.removeEventListener("visibilitychange", markVisible);
       window.removeEventListener("focus", markVisible);
     };
-  }, [messages, chatId, userId, isActive]);
+  }, [messages, chatId, userId, isActive, chatInfo?.type]);
 
   const otherUserId = chatInfo?.otherUser?.id;
   const presenceQuery = useQuery({
@@ -1166,7 +1170,9 @@ function ChatConversation({ chatId, embedded, isActive }) {
     : lastSeen ? 'был(а) ' + lastSeen.toLocaleDateString('ru') + ' в ' + formatTime(presence.lastSeenAt)
     : 'Не в сети';
 
-  const isGroup = chatInfo?.type === 'GROUP';
+  const isChannel = chatInfo?.type === 'CHANNEL';
+  const isGroup = chatInfo?.type === 'GROUP' || isChannel;
+  const canPost = !isChannel || chatInfo?.myRole === 'OWNER' || Boolean(chatInfo?.myPermissions?.canPost);
   const otherUser = isGroup ? { username: chatInfo.groupName, avatarUrl: chatInfo.groupAvatarUrl } : (chatInfo?.otherUser || null);
   const avatarLetter = otherUser?.username?.charAt(0)?.toUpperCase() || "U";
 
@@ -1362,7 +1368,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
               messages.map((message, index) => {
                 const day = chatDay(message.createdAt);
                 const previousDay = chatDay(messages[index - 1]?.createdAt);
-                const isMine = String(message.sender?.id) === String(user.id);
+                const isMine = isChannel ? Boolean(message.own) : String(message.sender?.id) === String(user.id);
                 const round = message.attachments?.length === 1 && isRoundAttachment(message.attachments[0]);
                 const status = mediaViews.data?.[message.id] || message;
                 const viewed = isMine ? status.mediaViewedByRecipient : status.mediaViewed;
@@ -1374,6 +1380,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
                     selecting={selecting} selected={selectedIds?.includes(message.id)}
                     highlighted={jumpTarget?.id === message.id}
                     onSelect={() => toggleSelected(message.id)} onMenu={() => setMenuId(message.id)}>
+                    {isChannel && <ChannelPostSeen chatId={chatId} postId={message.id} active={isActive}/>}
                     <div
                       className={`penx-chat-message${round ? ' penx-chat-message--round' : ''}${round && roundPlayer?.id === message.id ? ' penx-chat-message--round-expanded' : ''}`}
                       style={{
@@ -1390,7 +1397,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
                         wordBreak: "break-word",
                       }}
                     >
-                      {!isMine && (!round || isGroup) && (
+                      {(isChannel || (!isMine && (!round || isGroup))) && (
                         <div
                           style={{
                             fontSize: 12,
@@ -1399,7 +1406,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
                             opacity: 0.8,
                           }}
                         >
-                          {message.sender?.username || "Собеседник"}
+                          {isChannel ? otherUser?.username : (message.sender?.username || "Собеседник")}
                         </div>
                       )}
 
@@ -1451,7 +1458,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
                           textAlign: "right",
                         }}
                       >
-                        {message.editedAt && 'изменено · '}{formatTime(message.createdAt)}
+                        {message.editedAt && 'изменено · '}{formatTime(message.createdAt)}{isChannel && ` · ${message.viewCount || 0} просмотров`}
                         {isMine && (
                           <span
                             title={message.readByRecipient ? "Прочитано" : "Отправлено"}
@@ -1459,6 +1466,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
                           >{message.readByRecipient ? "✓✓" : "✓"}</span>
                         )}
                       </div>
+                      {isChannel && chatInfo?.commentsEnabled !== false && <button type="button" onClick={() => setCommentPost(message.id)}>Комментарии · {message.commentCount || 0}</button>}
                     </div>
                   </MessageRow>
                   </Fragment>
@@ -1503,7 +1511,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
           onRemove={removeAttachmentDraft}
           onCancel={cancelAttachmentDrafts}
         />}
-        {!(videoOpening || recording?.kind === 'video' || mediaDraft?.kind === 'video') && <div className="penx-chat-composer">
+        {(canPost || (isChannel && editing && (chatInfo?.myRole === 'OWNER' || chatInfo?.myPermissions?.canDeleteMessages))) && !(videoOpening || recording?.kind === 'video' || mediaDraft?.kind === 'video') && <div className="penx-chat-composer">
           <input ref={fileInputRef} type="file" multiple onChange={handleFileChange} hidden />
           {recording ? <LiveRecording recording={recording} videoRef={liveVideoRef} />
             : mediaDraft ? <div className="penx-recording penx-recording-draft">
@@ -1564,14 +1572,14 @@ function ChatConversation({ chatId, embedded, isActive }) {
         </>}
         {isActive && !history.denied && menuMessage && (
           <ActionDialog key="menu" title="Действия с сообщением" menu onClose={() => setMenuId(null)}>
-            <button type="button" onClick={() => {
+            {canPost && <button type="button" onClick={() => {
               cancelEdit();
               setForwardDraft(null);
               setReply(menuMessage);
               setMenuId(null);
               requestAnimationFrame(() => composerRef.current?.focus({ preventScroll: true }));
-            }}>Ответить</button>
-            {String(menuMessage.sender?.id) === String(userId) && menuMessage.text && !menuMessage.attachments?.length &&
+            }}>Ответить</button>}
+            {((canPost && (isChannel ? menuMessage.own : String(menuMessage.sender?.id) === String(userId))) || (isChannel && (chatInfo?.myRole === 'OWNER' || chatInfo?.myPermissions?.canDeleteMessages))) && menuMessage.text && !menuMessage.attachments?.length &&
               <button type="button" onClick={() => {
                 setForwardDraft(null);
                 setEditing({ ...menuMessage, draft: editing?.draft ?? text });
@@ -1614,7 +1622,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
           busy={actionBusy} onClose={() => setActionDialog(null)}>
           {actionDialog.kind === 'delete' ? <>
             <p>{actionDialog.ids.length === 1 ? 'Вы точно хотите удалить это сообщение?' : 'Вы точно хотите удалить выбранные сообщения?'}</p>
-            {(!isGroup || chatInfo?.myRole === 'OWNER' || chatInfo?.myPermissions?.canDeleteMessages || actionDialog.ids.every(id => String(messages.find(message => message.id === id)?.sender?.id) === String(userId))) && <label className="penx-delete-both">
+            {(!isGroup || chatInfo?.myRole === 'OWNER' || chatInfo?.myPermissions?.canDeleteMessages || (!isChannel && actionDialog.ids.every(id => String(messages.find(message => message.id === id)?.sender?.id) === String(userId)))) && <label className="penx-delete-both">
               <input type="checkbox" checked={actionDialog.both} disabled={actionBusy}
                 onChange={event => setActionDialog({ ...actionDialog, both: event.target.checked })} />
               {isGroup ? 'Удалить у всех участников' : `Также удалить для ${otherUser?.username || 'собеседника'}`}
@@ -1631,7 +1639,9 @@ function ChatConversation({ chatId, embedded, isActive }) {
           </div>
         </ActionDialog>}
       </div>
-      {infoOpen && isGroup && isActive && !history.denied && <GroupInfoPanel chatId={chatId} palette={palette} messages={messages} historyRevision={history.data?.historyRevision} clearedThrough={history.data?.clearedThroughMessageId || 0} onClose={() => setInfoOpen(false)} onChanged={() => { void infoQuery.refetch(); void queryClient.invalidateQueries({ queryKey: accountKey(userId, 'chats') }); }} onLeft={() => { setInfoOpen(false); void queryClient.invalidateQueries({ queryKey: accountKey(userId, 'chats') }); navigate('/chats', { replace: true }); }} />}
+      {infoOpen && isGroup && !isChannel && isActive && !history.denied && <GroupInfoPanel chatId={chatId} palette={palette} messages={messages} historyRevision={history.data?.historyRevision} clearedThrough={history.data?.clearedThroughMessageId || 0} onClose={() => setInfoOpen(false)} onChanged={() => { void infoQuery.refetch(); void queryClient.invalidateQueries({ queryKey: accountKey(userId, 'chats') }); }} onLeft={() => { setInfoOpen(false); void queryClient.invalidateQueries({ queryKey: accountKey(userId, 'chats') }); navigate('/chats', { replace: true }); }} />}
+      {infoOpen && isChannel && isActive && !history.denied && <ChannelInfoPanel chatId={chatId} palette={palette} onClose={() => setInfoOpen(false)} onChanged={() => { void infoQuery.refetch(); void queryClient.invalidateQueries({ queryKey: accountKey(userId, 'chats') }); }} onLeft={() => { setInfoOpen(false); void queryClient.invalidateQueries({ queryKey: accountKey(userId, 'chats') }); navigate('/chats', { replace: true }); }}/>}
+      {commentPost && isActive && !history.denied && <ChannelComments chatId={chatId} postId={commentPost} userId={userId} palette={palette} canModerate={chatInfo?.myRole === 'OWNER' || chatInfo?.myPermissions?.canDeleteMessages} onClose={() => setCommentPost(null)} onCountChanged={() => { void queryClient.invalidateQueries({ queryKey: accountKey(userId, 'history', Number(chatId)) }); }}/>}
       {infoOpen && !isGroup && otherUser?.id && isActive && !history.denied && (
         <div ref={contactPanelRef} className={desktop ? 'penx-chat-info-desktop' : 'penx-chat-info-mobile'}
           role={desktop ? undefined : 'dialog'} aria-modal={desktop ? undefined : true} aria-label={desktop ? undefined : 'Информация о чате'}>

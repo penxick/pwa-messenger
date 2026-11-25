@@ -197,6 +197,7 @@ public class ChatService {
         var members = chatMemberRepository.findByChatId(chatId);
         ChatMember actor = members.stream().filter(m -> m.getUser().getId() == senderId).findFirst()
             .orElseThrow(() -> new BadRequestException("Пользователь не состоит в этом чате"));
+        ChannelService.requirePost(chat, actor);
 
         if (requestId != null) {
             var previous = messageRepository.findByChatIdAndSenderIdAndClientRequestId(chatId, senderId, requestId);
@@ -279,11 +280,13 @@ public class ChatService {
         long normalizedChatId = requireChatId(chat);
         long normalizedSenderId = requireUserId(sender);
 
-        boolean isMember = chatMemberRepository.findByChatIdAndUserId(normalizedChatId, normalizedSenderId).isPresent();
+        ChatMember initialMember = chatMemberRepository.findByChatIdAndUserId(normalizedChatId, normalizedSenderId).orElse(null);
+        boolean isMember = initialMember != null;
 
         if (!isMember) {
             throw new BadRequestException("Пользователь не состоит в этом чате");
         }
+        ChannelService.requirePost(chat, initialMember);
 
         String originalFileName = file.getOriginalFilename();
         if (originalFileName == null || originalFileName.isBlank()) {
@@ -342,6 +345,7 @@ public class ChatService {
         entityManager.refresh(chat, LockModeType.PESSIMISTIC_WRITE);
         var members = chatMemberRepository.findByChatId(normalizedChatId);
         var actor = requireMember(members, normalizedSenderId);
+        ChannelService.requirePost(chat, actor);
         validateReply(replyToMessageId, actor);
         AttachmentType attachmentType = detectAttachmentType(contentType, originalFileName);
 
@@ -372,6 +376,13 @@ public class ChatService {
     public void requireChatMembership(long chatId, long userId) {
         boolean allowed = chatMemberRepository.findByChatIdAndUserId(chatId, userId).isPresent();
         if (!allowed) throw new org.springframework.security.access.AccessDeniedException("Нет доступа к этому чату");
+    }
+
+    @Transactional(readOnly = true)
+    public void requireCanPost(long chatId, long userId) {
+        ChatMember member = chatMemberRepository.findByChatIdAndUserId(chatId, userId)
+            .orElseThrow(() -> new AccessDeniedException("Нет доступа к этому чату"));
+        ChannelService.requirePost(member.getChat(), member);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -508,7 +519,7 @@ public class ChatService {
         if (lockedChat == null) throw new BadRequestException("Чат не найден");
         ChatMember requester = chatMemberRepository.findByChatIdAndUserId(chatId, userId)
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Нет доступа к чату"));
-        if (forEveryone && lockedChat.getType() == ChatType.GROUP && requester.getRole() != com.penx.messenger.enums.ChatMemberRole.OWNER)
+        if (forEveryone && lockedChat.getType() != ChatType.PRIVATE && requester.getRole() != com.penx.messenger.enums.ChatMemberRole.OWNER)
             throw new AccessDeniedException("Удалить беседу может только владелец");
         if (!forEveryone) {
             long newest = messageRepository.findTopByChatIdOrderByIdDesc(chatId).map(Message::getId).orElse(0L);
@@ -518,7 +529,7 @@ public class ChatService {
             chatMemberRepository.save(requester);
             return;
         }
-        if (lockedChat.getType() == ChatType.GROUP) {
+        if (lockedChat.getType() != ChatType.PRIVATE) {
             deleteGroupHistoryInBatches(chatId);
             return;
         }
@@ -643,9 +654,20 @@ public class ChatService {
         Map<Long, Message> targets = visibleTargets(viewer, replies);
         var forwardAuthors = messages.stream().map(Message::getForwardedAuthorId).filter(Objects::nonNull).distinct().toList();
         var permittedAuthors = privacy.visibleOwners(viewer.getUser().getId(), forwardAuthors, PrivacyService.FORWARD);
+        var channelIds = messages.stream().filter(m -> m.getChat().getType()==ChatType.CHANNEL).map(Message::getId).toList();
+        Map<Long,Long> postViews = new HashMap<>(), postComments = new HashMap<>();
+        if (!channelIds.isEmpty()) {
+            @SuppressWarnings("unchecked") List<Object[]> views = entityManager.createNativeQuery("SELECT post_id,count(*) FROM channel_post_views WHERE post_id IN (:ids) GROUP BY post_id").setParameter("ids",channelIds).getResultList();
+            @SuppressWarnings("unchecked") List<Object[]> counts = entityManager.createNativeQuery("SELECT post_id,count(*) FROM channel_comments WHERE post_id IN (:ids) AND deleted_at IS NULL GROUP BY post_id").setParameter("ids",channelIds).getResultList();
+            views.forEach(row -> postViews.put(((Number)row[0]).longValue(),((Number)row[1]).longValue()));
+            counts.forEach(row -> postComments.put(((Number)row[0]).longValue(),((Number)row[1]).longValue()));
+        }
         return messages.stream().map(message -> {
             var response = toMessageResponse(message, members, attachments.getOrDefault(message.getId(), List.of())
                 .stream().map(this::toAttachmentResponse).toList());
+            response.setOwn(Objects.equals(message.getSender().getId(),viewer.getUser().getId()));
+            response.setViewCount(postViews.getOrDefault(message.getId(),0L));
+            response.setCommentCount(postComments.getOrDefault(message.getId(),0L));
             var viewedBy = viewsByMessage.getOrDefault(message.getId(), Set.of());
             response.setMediaViewed(viewedBy.contains(viewer.getUser().getId()));
             response.setMediaViewedByRecipient(viewedBy.stream().anyMatch(id -> !id.equals(message.getSender().getId())));
@@ -702,7 +724,7 @@ public class ChatService {
         List<Long> privateIds = memberships.stream().filter(m -> m.getChat().getType() == ChatType.PRIVATE).map(m -> m.getChat().getId()).toList();
         Map<Long, List<ChatMember>> membersByChat = privateIds.isEmpty() ? new java.util.HashMap<>() : chatMemberRepository.findByChatIdIn(privateIds).stream()
             .collect(Collectors.groupingBy(m -> m.getChat().getId()));
-        memberships.stream().filter(m -> m.getChat().getType() == ChatType.GROUP).forEach(m -> membersByChat.put(m.getChat().getId(),List.of(m)));
+        memberships.stream().filter(m -> m.getChat().getType() != ChatType.PRIVATE).forEach(m -> membersByChat.put(m.getChat().getId(),List.of(m)));
         Map<Long, Message> latest = messageRepository.findLatestVisibleForChats(ids, userId).stream()
             .collect(Collectors.toMap(m -> m.getChat().getId(), m -> m));
         Map<Long, Long> unread = messageRepository.countUnread(userId).stream()
@@ -710,6 +732,12 @@ public class ChatService {
 
         var avatars = avatarVisibility(userId, privateIds.stream().flatMap(id -> membersByChat.getOrDefault(id,List.of()).stream()).toList());
         var attachmentTypes = latestAttachmentTypes(latest.values());
+        List<Long> channelIds = memberships.stream().filter(m -> m.getChat().getType()==ChatType.CHANNEL).map(m -> m.getChat().getId()).toList();
+        Map<Long,Boolean> channelComments = new HashMap<>();
+        if (!channelIds.isEmpty()) {
+            @SuppressWarnings("unchecked") List<Object[]> rows = entityManager.createNativeQuery("SELECT chat_id,comments_enabled FROM channels WHERE chat_id IN (:ids)").setParameter("ids",channelIds).getResultList();
+            rows.forEach(row -> channelComments.put(((Number)row[0]).longValue(),(Boolean)row[1]));
+        }
 
         // Oldest pin stays first. Unpinned dialogs are ordered by newest message ID.
         return memberships.stream()
@@ -717,7 +745,7 @@ public class ChatService {
                 // Also keep the existing per-user "delete only for me" visibility rule.
                 .filter(member -> {
                     Message last = latest.get(member.getChat().getId());
-                    return member.getChat().getType() == ChatType.GROUP || (last != null && (member.getClearedThroughMessageId() == null || last.getId() > member.getClearedThroughMessageId()));
+                    return member.getChat().getType() != ChatType.PRIVATE || (last != null && (member.getClearedThroughMessageId() == null || last.getId() > member.getClearedThroughMessageId()));
                 })
                 .map(member -> new java.util.AbstractMap.SimpleEntry<>(
                     member, toUserChatResponse(member.getChat(), userId, membersByChat.get(member.getChat().getId()),
@@ -733,6 +761,7 @@ public class ChatService {
                     return Long.compare(bid, aid);
                 })
                 .map(java.util.Map.Entry::getValue)
+                .peek(value -> { if (value.getType()==ChatType.CHANNEL) value.setCommentsEnabled(channelComments.getOrDefault(value.getChatId(),false)); })
                 .toList();
     }
 
@@ -742,7 +771,9 @@ public class ChatService {
         ChatMember requester = chatMemberRepository.findByChatIdAndUserId(chatId,userId)
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException(
                         "Нет доступа к этому чату"));
-        return toUserChatResponse(requester.getChat(), userId);
+        UserChatResponse response = toUserChatResponse(requester.getChat(), userId);
+        if (requester.getChat().getType()==ChatType.CHANNEL) response.setCommentsEnabled(Boolean.TRUE.equals(entityManager.createNativeQuery("SELECT comments_enabled FROM channels WHERE chat_id=:id").setParameter("id",chatId).getSingleResult()));
+        return response;
     }
 
     // Cursor is per recipient, not a global 'message read' switch.
@@ -900,6 +931,14 @@ public class ChatService {
                 message.getCreatedAt(),
                 attachments
         );
+        if (message.getChat().getType()==ChatType.CHANNEL) {
+            response.getSender().setId(null);
+            response.getSender().setUsername(message.getChat().getGroupName());
+            response.getSender().setPublicId(null);
+            response.getSender().setEmail(null);
+            response.getSender().setCreatedAt(null);
+            response.getSender().setAvatarUrl(null);
+        }
         response.setVersion(message.getEditVersion());
         response.setEditedAt(message.getEditedAt());
         response.setForwarded(message.isForwarded());
@@ -934,7 +973,7 @@ public class ChatService {
 
     // Преобразует чат в DTO для списка чатов пользователя.
     private UserChatResponse toUserChatResponse(Chat chat, long currentUserId) {
-        List<ChatMember> members = chat.getType() == ChatType.GROUP ? chatMemberRepository.findByChatIdAndUserId(requireChatId(chat),currentUserId).stream().toList() : chatMemberRepository.findByChatId(requireChatId(chat));
+        List<ChatMember> members = chat.getType() != ChatType.PRIVATE ? chatMemberRepository.findByChatIdAndUserId(requireChatId(chat),currentUserId).stream().toList() : chatMemberRepository.findByChatId(requireChatId(chat));
         ChatMember mine = members.stream().filter(m -> m.getUser().getId() == currentUserId).findFirst().orElseThrow();
         long readThrough = Math.max(Objects.requireNonNullElse(mine.getLastReadMessageId(), 0L), clearedThrough(mine));
         long unread = entityManager.createQuery("select count(m) from Message m where m.chat.id = :chat"
@@ -943,7 +982,7 @@ public class ChatService {
             .setParameter("cleared", readThrough).getSingleResult();
         var latest = messageRepository.findLatestVisibleForChats(List.of(chat.getId()), currentUserId);
         return toUserChatResponse(chat, currentUserId, members, latest.stream().findFirst().orElse(null), unread,
-            chat.getType() == ChatType.GROUP ? Set.of() : avatarVisibility(currentUserId, members), latestAttachmentTypes(latest));
+            chat.getType() != ChatType.PRIVATE ? Set.of() : avatarVisibility(currentUserId, members), latestAttachmentTypes(latest));
     }
 
     private UserChatResponse toUserChatResponse(Chat chat, long currentUserId, List<ChatMember> members, Message last, long unread,
@@ -961,10 +1000,10 @@ public class ChatService {
                 requireChatId(chat), chat.getType(), chat.getCreatedAt(), otherUserResponse);
         ChatMember mine = members.stream().filter(m -> requireUserId(m.getUser()) == currentUserId)
                 .findFirst().orElse(null);
-        if (chat.getType() == ChatType.GROUP) {
+        if (chat.getType() != ChatType.PRIVATE) {
             result.setOtherUser(null);
             result.setGroupName(chat.getGroupName());
-            result.setGroupAvatarUrl(GroupService.avatarUrl(chat));
+            result.setGroupAvatarUrl(chat.getType()==ChatType.CHANNEL ? ChannelService.avatarUrl(chat) : GroupService.avatarUrl(chat));
             result.setMyRole(mine == null ? null : mine.getRole().name());
             result.setMyPermissions(mine == null ? null : GroupService.permissions(mine));
         }
@@ -974,7 +1013,7 @@ public class ChatService {
         result.setUnreadCount(unread);
         if (last != null) {
             result.setLastMessageId(last.getId());
-            result.setLastMessageSenderId(requireUserId(last.getSender()));
+            if (chat.getType() != ChatType.CHANNEL) result.setLastMessageSenderId(requireUserId(last.getSender()));
             result.setLastMessageAt(last.getCreatedAt());
             result.setLastMessageText(last.getText());
             result.setLastMessageType(last.getType().name());
@@ -1300,11 +1339,12 @@ public class ChatService {
         if (text == null || text.isBlank() || version == null || version < 0) {
             throw new BadRequestException("Укажите текст и версию сообщения");
         }
-        lockChat(chatId);
+        Chat chat = lockChat(chatId);
         var members = chatMemberRepository.findByChatId(chatId);
         var actor = requireMember(members, userId);
         var message = requireVisibleTarget(actor, id);
-        if (message.getSender().getId() != userId || message.getType() != MessageType.TEXT) {
+        boolean channelModerator = chat.getType()==ChatType.CHANNEL && ChannelService.permissions(actor).canDeleteMessages();
+        if ((message.getSender().getId() != userId && !channelModerator) || (chat.getType()==ChatType.CHANNEL && !ChannelService.permissions(actor).canPost() && !channelModerator) || message.getType() != MessageType.TEXT) {
             throw new AccessDeniedException("Нельзя изменить это сообщение");
         }
         String updatedText = text.trim();
@@ -1336,6 +1376,7 @@ public class ChatService {
         var messages = messageRepository.findActionMessages(chatId, ids);
         if (messages.size() != ids.size()) throw new BadRequestException("Сообщение недоступно");
         for (Message message : messages) {
+            if (forEveryone && chat.getType()==ChatType.CHANNEL && !ChannelService.permissions(actor).canDeleteMessages()) throw new AccessDeniedException("Нельзя удалить публикацию");
             if (forEveryone && chat.getType() == ChatType.GROUP && message.getSender().getId() != userId && actor.getRole() != com.penx.messenger.enums.ChatMemberRole.OWNER && !(actor.getRole() == com.penx.messenger.enums.ChatMemberRole.ADMIN && actor.isCanDeleteMessages())) {
                 throw new AccessDeniedException("Нельзя удалить это сообщение для всех");
             }
@@ -1376,7 +1417,7 @@ public class ChatService {
         Chat chat = lockChat(chatId);
         var members = chatMemberRepository.findByChatId(chatId);
         var actor = requireMember(members, userId);
-        if (chat.getType() == ChatType.GROUP && actor.getRole() != com.penx.messenger.enums.ChatMemberRole.OWNER && !(actor.getRole() == com.penx.messenger.enums.ChatMemberRole.ADMIN && actor.isCanPinMessages()))
+        if (chat.getType() != ChatType.PRIVATE && actor.getRole() != com.penx.messenger.enums.ChatMemberRole.OWNER && !(actor.getRole() == com.penx.messenger.enums.ChatMemberRole.ADMIN && actor.isCanPinMessages()))
             throw new AccessDeniedException("Закреплять сообщения может администратор");
         Message message = messageId == null ? null : requireVisibleTarget(actor, messageId);
         if (!Objects.equals(chat.getPinnedMessageId(), messageId)) {
@@ -1436,6 +1477,7 @@ public class ChatService {
         var destinationMembers = sourceId == destinationId ? sourceMembers : chatMemberRepository.findByChatId(destinationId);
         var sourceViewer = requireMember(sourceMembers, userId);
         var destinationViewer = requireMember(destinationMembers, userId);
+        ChannelService.requirePost(destination, destinationViewer);
 
         var replay = entityManager.createQuery("select r from MessageForwardRequest r where r.senderId = :sender"
                 + " and r.requestId = :requestId", MessageForwardRequest.class)
@@ -1476,7 +1518,7 @@ public class ChatService {
             copy.setType(original.getType());
             copy.setText(original.getText());
             copy.setForwarded();
-            if (!hideAuthor) {
+            if (!hideAuthor && original.getChat().getType() != ChatType.CHANNEL) {
                 // Carry attribution only when the forwarder can currently see the original author.
                 // A hidden or legacy unattributed forward must never regain a name on another hop.
                 Long author = original.isForwarded() ? original.getForwardedAuthorId() : original.getSender().getId();

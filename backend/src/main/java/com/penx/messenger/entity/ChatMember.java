@@ -59,6 +59,7 @@ public class ChatMember {
     @Column(nullable = false) private boolean canPinMessages;
     @Column(nullable = false) private boolean canEditGroup;
     @Column(nullable = false) private boolean canInvite;
+    @Column(nullable = false) private boolean canPost;
     public boolean isCanManageMembers() { return canManageMembers; }
     public void setCanManageMembers(boolean v) { canManageMembers=v; }
     public boolean isCanDeleteMessages() { return canDeleteMessages; }
@@ -69,6 +70,8 @@ public class ChatMember {
     public void setCanEditGroup(boolean v) { canEditGroup=v; }
     public boolean isCanInvite() { return canInvite; }
     public void setCanInvite(boolean v) { canInvite=v; }
+    public boolean isCanPost() { return canPost; }
+    public void setCanPost(boolean v) { canPost=v; }
 
     public Long getLastReadMessageId() { return lastReadMessageId; }
     public void setLastReadMessageId(Long value) { lastReadMessageId = value; }

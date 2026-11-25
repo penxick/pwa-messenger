@@ -2,13 +2,14 @@ import { usePresence } from "../api/presence";
 import ProtectedImage from "../components/ProtectedImage";
 import Stories from "../components/Stories";
 import GroupCreateDialog from '../components/GroupCreateDialog';
+import ChannelCreateDialog from '../components/ChannelCreateDialog';
 import { formatMessageTime } from "../api/messageTime";
 import { useSavedTheme } from '../api/theme';
 import { cacheChats, purgeDeletedChat } from "../api/sessionCache";
 import { useChats, useProfile } from "../api/queries";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { getUserChats, openPrivateChat, searchUsersByPublicId, setChatPinned, deleteChat, setChatNotificationsMuted } from "../api/api";
+import { request, getUserChats, openPrivateChat, searchUsersByPublicId, setChatPinned, deleteChat, setChatNotificationsMuted } from "../api/api";
 import BottomNav from "../components/ui/BottomNav";
 import "../components/PenxRedesign.css";
 
@@ -105,6 +106,7 @@ function ChatsPage({ isActive = true }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchActive, setSearchActive] = useState(false);
   const [remoteMatches, setRemoteMatches] = useState([]);
+  const [channelMatches, setChannelMatches] = useState([]);
   const [searchBusy, setSearchBusy] = useState(false);
   const [recentUsers, setRecentUsers] = useState([]);
   const searchInputRef = useRef(null);
@@ -117,6 +119,7 @@ function ChatsPage({ isActive = true }) {
   const [error, setError] = useState("");
   const [createMenu, setCreateMenu] = useState(false);
   const [creatingGroup, setCreatingGroup] = useState(false);
+  const [creatingChannel, setCreatingChannel] = useState(false);
 
   const user = JSON.parse(localStorage.getItem("user") || "null");
   const chatQuery = useChats(user?.id, isActive);
@@ -152,6 +155,7 @@ function ChatsPage({ isActive = true }) {
     let active = true;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
+      request(`/api/channels/search?q=${encodeURIComponent(normalizedQuery)}&limit=30&offset=0`, { signal: controller.signal }).then(matches => { if (active) setChannelMatches(Array.isArray(matches) ? matches : []); }).catch(err => { if (active && err.name !== 'AbortError') setChannelMatches([]); });
       try {
         const matches = await searchUsersByPublicId(normalizedQuery, user.id, { signal: controller.signal });
         if (active) { setRemoteMatches(Array.isArray(matches) ? matches : []); setSearchBusy(false); }
@@ -410,7 +414,7 @@ function ChatsPage({ isActive = true }) {
             ) : (
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={palette.muted} strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
             )}
-            <input ref={searchInputRef} value={searchQuery} onFocus={activateSearch} onChange={event => { setSearchQuery(event.target.value); setSearchBusy(Boolean(event.target.value.trim())); setRemoteMatches([]); setError(""); }} placeholder="Поиск по имени или @publicId" style={{ flex: 1, minWidth: 0, padding: "10px 2px", border: 0, outline: 0, background: "transparent", color: palette.text, fontSize: 16 }} />
+            <input ref={searchInputRef} value={searchQuery} onFocus={activateSearch} onChange={event => { setSearchQuery(event.target.value); setSearchBusy(Boolean(event.target.value.trim())); setRemoteMatches([]); setChannelMatches([]); setError(""); }} placeholder="Поиск по имени или @publicId" style={{ flex: 1, minWidth: 0, padding: "10px 2px", border: 0, outline: 0, background: "transparent", color: palette.text, fontSize: 16 }} />
             {searchQuery && <button type="button" aria-label="Очистить поиск" onClick={() => { setSearchQuery(""); setSearchBusy(false); setRemoteMatches([]); searchInputRef.current?.focus(); }} style={{ border: 0, background: "transparent", color: palette.muted, fontSize: 22, cursor: "pointer" }}>×</button>}
           </div>
 
@@ -428,13 +432,14 @@ function ChatsPage({ isActive = true }) {
                 <>
                   {existingMatches.length > 0 && <>
                     <div style={{ fontSize: 13, color: palette.muted, fontWeight: 700, padding: "0 6px" }}>ЧАТЫ И КОНТАКТЫ</div>
-                    {existingMatches.map(chat => chat.type === 'GROUP' ? <button key={`group-${chat.chatId}`} type="button" onClick={() => navigate(`/chats/${chat.chatId}`)} style={menuButton(palette)}>{chat.groupName || 'Беседа'}</button> : renderSearchUserRow(chat.otherUser, chat.chatId))}
+                    {existingMatches.map(chat => ['GROUP','CHANNEL'].includes(chat.type) ? <button key={`group-${chat.chatId}`} type="button" onClick={() => navigate(`/chats/${chat.chatId}`)} style={menuButton(palette)}>{chat.groupName || (chat.type === 'CHANNEL' ? 'Канал' : 'Беседа')}</button> : renderSearchUserRow(chat.otherUser, chat.chatId))}
                   </>}
+                  {channelMatches.length > 0 && <><div style={{ fontSize:13,color:palette.muted,fontWeight:700,padding:'0 6px' }}>КАНАЛЫ</div>{channelMatches.map(channel=><div key={channel.id} style={{display:'flex',alignItems:'center'}}><span style={{flex:1,padding:14}}>{channel.name} {channel.slug && `@${channel.slug}`}</span><button type="button" style={menuButton(palette)} onClick={async()=>{try{if(!channel.subscribed)await request(`/api/channels/${channel.id}/subscribe`,{method:'POST'});await chatQuery.refetch();navigate(`/chats/${channel.id}`);}catch(e){setError(e.message||'Не удалось подписаться');}}}>{channel.subscribed?'Открыть':'Подписаться'}</button></div>)}</>}
                   {newMatches.length > 0 && <>
                     <div style={{ fontSize: 13, color: palette.muted, fontWeight: 700, padding: "0 6px" }}>НОВЫЕ ПОЛЬЗОВАТЕЛИ · PUBLIC ID</div>
                     {newMatches.map(person => renderSearchUserRow(person))}
                   </>}
-                  {existingMatches.length === 0 && newMatches.length === 0 && <p style={{ color: palette.muted, padding: 8 }}>{searchBusy ? "Ищем пользователей…" : "Ничего не найдено"}</p>}
+                  {existingMatches.length === 0 && newMatches.length === 0 && channelMatches.length === 0 && <p style={{ color: palette.muted, padding: 8 }}>{searchBusy ? "Ищем пользователей…" : "Ничего не найдено"}</p>}
                 </>
               )}
             </div>
@@ -471,7 +476,7 @@ function ChatsPage({ isActive = true }) {
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               {sortedChats.map((chat) => {
-                const otherUser = chat.type === 'GROUP' ? { username: chat.groupName, avatarUrl: chat.groupAvatarUrl } : (chat.otherUser || {});
+                const otherUser = ['GROUP','CHANNEL'].includes(chat.type) ? { username: chat.groupName, avatarUrl: chat.groupAvatarUrl } : (chat.otherUser || {});
                 const otherLetter = otherUser?.username?.charAt(0)?.toUpperCase() || "U";
 
                 return (
@@ -552,7 +557,7 @@ function ChatsPage({ isActive = true }) {
                         {otherUser.username || "Пользователь"}
                         {chat.notificationsMuted && <span title="Уведомления отключены" style={{ marginLeft: 8, opacity: .75 }}>🔕</span>}
                         {chat.pinned && <span style={{ marginLeft: 8, fontSize: 14, color: palette.muted }} title="Закреплено">📌</span>}
-                        {chat.type !== 'GROUP' && onlineUsers[otherUser.id] && (
+                        {!['GROUP','CHANNEL'].includes(chat.type) && onlineUsers[otherUser.id] && (
                           <span title="В сети" style={{ marginLeft: 8, color: "#22c55e", fontSize: 13 }}>● В сети</span>
                         )}
                       </div>
@@ -625,7 +630,7 @@ function ChatsPage({ isActive = true }) {
               <button type="button" style={menuButton(palette)} onClick={() => toggleMuted(menuChat)}>
                 {menuChat.notificationsMuted ? "🔔 Включить уведомления" : "🔕 Выключить уведомления"}
               </button>
-              {menuChat.type !== 'GROUP' && <button type="button" style={{ ...menuButton(palette), color: "#ff6767" }} onClick={() => { setDeleteTarget(menuChat); setMenuChat(null); }}>🗑 Удалить</button>}
+              {!['GROUP','CHANNEL'].includes(menuChat.type) && <button type="button" style={{ ...menuButton(palette), color: "#ff6767" }} onClick={() => { setDeleteTarget(menuChat); setMenuChat(null); }}>🗑 Удалить</button>}
               <button type="button" style={menuButton(palette)} onClick={() => setMenuChat(null)}>Отмена</button>
             </div>
           </div>
@@ -641,8 +646,9 @@ function ChatsPage({ isActive = true }) {
             </div>
           </div>
         )}
-        {createMenu && <div onClick={() => setCreateMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 500, background: 'rgba(0,0,0,.45)', display: 'grid', placeItems: 'center', padding: 18 }}><div role="dialog" aria-modal="true" aria-label="Создание" onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 330, background: palette.cardBg, color: palette.text, border: `1px solid ${palette.border}`, borderRadius: 20, padding: 12 }}><button type="button" style={menuButton(palette)} onClick={() => { setCreateMenu(false); setCreatingGroup(true); }}>Создать беседу</button><button type="button" style={menuButton(palette)} onClick={() => { setCreateMenu(false); setError('Создание каналов появится на следующем этапе.'); }}>Создать канал</button><button type="button" style={menuButton(palette)} onClick={() => setCreateMenu(false)}>Отмена</button></div></div>}
+        {createMenu && <div onClick={() => setCreateMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 500, background: 'rgba(0,0,0,.45)', display: 'grid', placeItems: 'center', padding: 18 }}><div role="dialog" aria-modal="true" aria-label="Создание" onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 330, background: palette.cardBg, color: palette.text, border: `1px solid ${palette.border}`, borderRadius: 20, padding: 12 }}><button type="button" style={menuButton(palette)} onClick={() => { setCreateMenu(false); setCreatingGroup(true); }}>Создать беседу</button><button type="button" style={menuButton(palette)} onClick={() => { setCreateMenu(false); setCreatingChannel(true); }}>Создать канал</button><button type="button" style={menuButton(palette)} onClick={() => setCreateMenu(false)}>Отмена</button></div></div>}
         {creatingGroup && <GroupCreateDialog palette={palette} onClose={() => setCreatingGroup(false)} onCreated={async group => { setCreatingGroup(false); await chatQuery.refetch(); const id = group.chatId ?? group.id; if (id) navigate(`/chats/${id}`); }} />}
+        {creatingChannel && <ChannelCreateDialog palette={palette} onClose={() => setCreatingChannel(false)} onCreated={async channel => { setCreatingChannel(false); await chatQuery.refetch(); const id = channel.chatId ?? channel.id; if (id) navigate(`/chats/${id}`); }} />}
         <BottomNav palette={palette} />
       </div>
     </div>

@@ -32,7 +32,7 @@ function LoginPage() {
       startSession(user, token);
 
       const destination = location.state?.returnTo;
-      navigate(typeof destination === 'string' && /^\/invite\/[A-Za-z0-9_-]+$/.test(destination) ? destination : '/chats', { replace: true });
+      navigate(typeof destination === 'string' && /^\/(?:invite|channel-invite|channel)\/[A-Za-z0-9_-]+$/.test(destination) ? destination : '/chats', { replace: true });
     } catch (err) {
       setError(err.message || "Не удалось войти в аккаунт");
 

@@ -141,6 +141,13 @@ public class PushNotificationService {
                 "/chats/" + chatId, chatId);
     }
 
+    public void notifyCommentReply(long chatId, long senderId, long recipientId) {
+        if (recipientId == senderId) return;
+        sendToUsers(() -> members.findPushRecipientIds(chatId, senderId).stream()
+                        .filter(id -> id == recipientId).toList(),
+                "Ответ на комментарий", "Вам ответили в канале", "/chats/" + chatId, chatId);
+    }
+
     private void sendToUsers(Supplier<List<Long>> recipientSupplier, String title, String body, String url, long chatId) {
         if (!configured()) {
             log.warn("Push skipped: VAPID keys are not configured");

@@ -98,6 +98,9 @@ public class UserChatResponse {
     }
 
     private long historyRevision;
+    private boolean commentsEnabled;
+    public boolean isCommentsEnabled() { return commentsEnabled; }
+    public void setCommentsEnabled(boolean value) { commentsEnabled = value; }
 
     public long getHistoryRevision() { return historyRevision; }
     public void setHistoryRevision(long value) { historyRevision = value; }
