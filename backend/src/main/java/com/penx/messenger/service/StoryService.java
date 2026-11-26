@@ -29,6 +29,10 @@ public class StoryService {
     private final MessageRateLimiter publicationLimiter = new MessageRateLimiter();
     private final CompatibleMediaTranscoder compatibleMedia = new CompatibleMediaTranscoder();
 
+    private static String acl(String alias, long viewer) {
+        return "("+alias+".author_id="+viewer+" OR (EXISTS (SELECT 1 FROM story_contact_pairs p WHERE p.user_low=LEAST("+alias+".author_id,"+viewer+") AND p.user_high=GREATEST("+alias+".author_id,"+viewer+")) AND ("+alias+".visibility='ALL' OR EXISTS (SELECT 1 FROM story_audience_entries e WHERE e.story_id="+alias+".id AND e.user_id="+viewer+" AND e.kind='SELECTED')) AND NOT EXISTS (SELECT 1 FROM story_audience_entries e WHERE e.story_id="+alias+".id AND e.user_id="+viewer+" AND e.kind='EXCLUDED')))";
+    }
+
     public StoryService(JdbcTemplate jdbc, StoryAudience audience, StoryStorage storage, ChatService chat, PrivacyService privacy) {
         this.jdbc = jdbc; this.audience = audience; this.storage = storage; this.chat = chat; this.privacy = privacy;
     }
@@ -41,14 +45,12 @@ public class StoryService {
               EXISTS (SELECT 1 FROM story_views v WHERE v.story_id=s.id AND v.viewer_id=?) AS viewed,
               CASE WHEN s.author_id=? THEN (SELECT count(*) FROM story_views v WHERE v.story_id=s.id) ELSE 0 END AS views
             FROM stories s JOIN users u ON u.id=s.author_id
-            WHERE s.expires_at > CURRENT_TIMESTAMP AND s.author_id IN (
-              SELECT a.author_id FROM stories a WHERE a.expires_at>CURRENT_TIMESTAMP AND
-                (a.author_id=? OR EXISTS (SELECT 1 FROM story_contact_pairs p
-                  WHERE p.user_low=LEAST(a.author_id,?) AND p.user_high=GREATEST(a.author_id,?)))
+            WHERE s.deleted_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP AND %s AND s.author_id IN (
+              SELECT a.author_id FROM stories a WHERE a.deleted_at IS NULL AND a.expires_at>CURRENT_TIMESTAMP AND %s
               GROUP BY a.author_id ORDER BY CASE WHEN a.author_id=? THEN 0 ELSE 1 END, a.author_id LIMIT ? OFFSET ?)
             ORDER BY s.author_id,s.created_at,s.id
-            """, (rs, n) -> new Object[]{rs.getLong(2),rs.getString(3),rs.getString(4),new Story(rs.getLong(1),
-              rs.getTimestamp(5).toLocalDateTime(),rs.getTimestamp(6).toLocalDateTime(),rs.getString(7),rs.getString(8),rs.getBoolean(9),rs.getLong(10))},viewer,viewer,viewer,viewer,viewer,viewer,limit,offset);
+            """.formatted(acl("s",viewer),acl("a",viewer)), (rs, n) -> new Object[]{rs.getLong(2),rs.getString(3),rs.getString(4),new Story(rs.getLong(1),
+              rs.getTimestamp(5).toLocalDateTime(),rs.getTimestamp(6).toLocalDateTime(),rs.getString(7),rs.getString(8),rs.getBoolean(9),rs.getLong(10))},viewer,viewer,viewer,limit,offset);
         Set<Long> visible = privacy.visibleOwners(viewer, rows.stream().map(row -> (Long)row[0]).distinct().toList(), PrivacyService.AVATAR);
         Map<Long,Author> grouped = new LinkedHashMap<>();
         for (Object[] row : rows) {
@@ -60,8 +62,18 @@ public class StoryService {
 
     @Transactional
     public long create(long author, MultipartFile file, String description) throws IOException {
+        return create(author,file,description,"ALL",null,null,false);
+    }
+
+    @Transactional
+    public long create(long author, MultipartFile file, String description,String visibility,List<Long> selected,List<Long> excluded,boolean save) throws IOException {
         String text = description == null ? "" : description.trim();
         if (text.length() > 1000) throw new BadRequestException("Описание слишком длинное");
+        if (!Set.of("ALL","SELECTED").contains(visibility)) throw new BadRequestException("Некорректная аудитория");
+        Set<Long> selectedSet=selected==null?Set.of():new HashSet<>(selected), excludedSet=excluded==null?Set.of():new HashSet<>(excluded);
+        if(selectedSet.size()>500 || excludedSet.size()>500 || selectedSet.stream().anyMatch(Objects::isNull) || excludedSet.stream().anyMatch(Objects::isNull) || (visibility.equals("SELECTED") && selectedSet.isEmpty())) throw new BadRequestException("Некорректный список аудитории");
+        Set<Long> contacts=new HashSet<>(selectedSet); contacts.addAll(excludedSet);
+        for(Long id:contacts) if(id==author || !audience.canView(author,id)) throw new BadRequestException("Пользователь недоступен");
         publicationLimiter.acquire(author);
         String mime = StoryMediaValidator.validate(file);
         byte[] thumbnail = StoryThumbnail.create(file,mime);
@@ -80,13 +92,23 @@ public class StoryService {
             ps.setLong(1,author); ps.setString(2,text); ps.setString(3,mime); ps.setString(4,name);
             ps.setObject(5,now); ps.setObject(6,now.plusHours(24)); ps.setString(7,thumb); return ps;
         }, key);
-        return Objects.requireNonNull(key.getKey()).longValue();
+        long storyId=Objects.requireNonNull(key.getKey()).longValue();
+        jdbc.update("UPDATE stories SET visibility=?,save_to_profile=? WHERE id=?",visibility,save,storyId);
+        for(Long id:selectedSet) jdbc.update("INSERT INTO story_audience_entries(story_id,user_id,kind) VALUES (?,?,?)",storyId,id,"SELECTED");
+        for(Long id:excludedSet) jdbc.update("INSERT INTO story_audience_entries(story_id,user_id,kind) VALUES (?,?,?)",storyId,id,"EXCLUDED");
+        return storyId;
+    }
+
+    @Transactional(readOnly=true)
+    public List<Story> profile(long viewer,long author,int limit,int offset) {
+        if(limit<1||limit>100||offset<0) throw new BadRequestException("Недопустимые параметры страницы");
+        return jdbc.query("SELECT s.id,s.created_at,s.expires_at,s.description,s.media_type,EXISTS(SELECT 1 FROM story_views v WHERE v.story_id=s.id AND v.viewer_id=?) AS viewed,CASE WHEN s.author_id=? THEN (SELECT count(*) FROM story_views v WHERE v.story_id=s.id) ELSE 0 END FROM stories s WHERE s.author_id=? AND s.deleted_at IS NULL AND s.save_to_profile AND "+acl("s",viewer)+" ORDER BY s.created_at DESC,s.id DESC LIMIT ? OFFSET ?",(rs,n)->new Story(rs.getLong(1),rs.getTimestamp(2).toLocalDateTime(),rs.getTimestamp(3).toLocalDateTime(),rs.getString(4),rs.getString(5),rs.getBoolean(6),rs.getLong(7)),viewer,viewer,author,limit,offset);
     }
 
     private Stored allowed(long id,long viewer) { return allowed(id, viewer, false); }
 
     private Stored allowed(long id,long viewer,boolean lock) {
-        var rows=jdbc.query("SELECT author_id,stored_name,media_type,thumbnail_name FROM stories WHERE id=? AND expires_at>CURRENT_TIMESTAMP" + (lock ? " FOR UPDATE" : ""),
+        var rows=jdbc.query("SELECT s.author_id,s.stored_name,s.media_type,s.thumbnail_name FROM stories s WHERE s.id=? AND s.deleted_at IS NULL AND (s.expires_at>CURRENT_TIMESTAMP OR s.save_to_profile) AND "+acl("s",viewer) + (lock ? " FOR UPDATE" : ""),
             (rs,n)->new Stored(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getString(4)),id);
         if (rows.isEmpty() || !audience.canView(rows.getFirst().authorId(),viewer)) throw new BadRequestException("История недоступна");
         return rows.getFirst();
@@ -129,7 +151,7 @@ public class StoryService {
     public void delete(long id,long author) {
         Stored s=allowed(id,author); if (s.authorId()!=author) throw new BadRequestException("Нет доступа к удалению");
         // Revoke immediately and retain the row until scheduled file cleanup succeeds.
-        jdbc.update("UPDATE stories SET expires_at=CURRENT_TIMESTAMP WHERE id=? AND author_id=?",id,author);
+        jdbc.update("UPDATE stories SET deleted_at=CURRENT_TIMESTAMP WHERE id=? AND author_id=?",id,author);
     }
 
     @Transactional

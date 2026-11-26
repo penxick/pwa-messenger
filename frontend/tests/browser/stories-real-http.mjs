@@ -28,7 +28,8 @@ try {
   await author.getByRole('button', { name: 'Фото или видео из галереи' }).click();
   await (await chooser).setFiles({ name: 'story.png', mimeType: 'image/png', buffer: image });
   await author.getByPlaceholder('Описание').fill('Synthetic story');
-  await author.getByRole('button', { name: 'Опубликовать' }).click();
+  await author.getByRole('button', { name: 'Далее' }).click();
+  await author.getByRole('button', { name: 'Опубликовать историю' }).click();
   await expect(author.getByText('Новая история')).toHaveCount(0);
   await peer.reload();
   const authorName = JSON.parse(process.env.PENX_UI_A_JSON).user.username;

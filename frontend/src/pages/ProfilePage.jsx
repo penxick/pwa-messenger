@@ -1,4 +1,5 @@
 import AvatarCropDialog from "../components/AvatarCropDialog";
+import ProfileStories from "../components/ProfileStories";
 import { authFetch } from "../api/api";
 import { queryClient } from '../api/queryClient';
 import { profileOptions } from '../api/queries';
@@ -458,6 +459,7 @@ function ProfilePage({ embedded = false, onBack }) {
                 </div>
               </div>
 
+              {!isEditing && <ProfileStories key={userId} authorId={userId} viewerId={userId} palette={palette} />}
               <FieldLabel palette={palette}>Имя</FieldLabel>
               <Input
                 value={form.username}

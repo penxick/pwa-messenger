@@ -1,4 +1,5 @@
 import PrivateChatIdentity from "../components/PrivateChatIdentity";
+import ProfileStories from "../components/ProfileStories";
 import ContactInfoPanel from "../components/ContactInfoPanel";
 import { authFetch } from "../api/api";
 import { useChatHistory } from "../api/history";
@@ -231,6 +232,7 @@ function PublicUserProfile({ userId }) {
                 )}
               </div>
 
+              <ProfileStories key={`${currentUserId}:${userId}`} authorId={userId} viewerId={currentUserId} palette={palette} />
               <Field palette={palette} label="Имя" value={profile?.username || ""} />
               <Field palette={palette} label="ID" value={profile?.publicId && (
                 <PrivateChatIdentity currentUserId={currentUserId} targetUserId={Number(userId)}>@{profile.publicId}</PrivateChatIdentity>

@@ -21,7 +21,7 @@ public class StoryCleanup {
     @Scheduled(fixedDelayString="${app.stories.cleanup-delay-ms:3600000}", initialDelayString="${app.stories.cleanup-delay-ms:3600000}")
     @Transactional
     public void cleanup() {
-        var expired=jdbc.query("SELECT id,stored_name,thumbnail_name FROM stories WHERE expires_at<=CURRENT_TIMESTAMP ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED",
+        var expired=jdbc.query("SELECT id,stored_name,thumbnail_name FROM stories WHERE deleted_at IS NOT NULL OR (expires_at<=CURRENT_TIMESTAMP AND NOT save_to_profile) ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED",
             (rs,n)->new Object[]{rs.getLong(1),rs.getString(2),rs.getString(3)});
         for (Object[] row : expired) {
             try {

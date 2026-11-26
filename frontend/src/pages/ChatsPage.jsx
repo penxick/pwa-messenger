@@ -343,7 +343,7 @@ function ChatsPage({ isActive = true }) {
       >
         <div className="penx-chat-list-header"
           style={{
-            padding: "18px 16px 14px",
+            padding: "18px 16px 8px",
             borderBottom: `1px solid ${palette.border}`,
             background: palette.headerBg,
             flexShrink: 0,

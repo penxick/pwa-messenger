@@ -46,6 +46,7 @@ class StoryPostgresHttpTest {
         chats.sendMessage(new SendMessageRequest(legacyChat,legacyA.getId(),"legacy a"));
         chats.sendMessage(new SendMessageRequest(legacyChat,legacyB.getId(),"legacy b"));
         jdbc.execute(ddl);
+        jdbc.execute(Files.readString(Path.of("..", "scripts", "sql", "Add-Story-Audience.sql")));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM story_contact_pairs WHERE user_low=? AND user_high=?",Integer.class,Math.min(legacyA.getId(),legacyB.getId()),Math.max(legacyA.getId(),legacyB.getId())));
         User parallelA=user(), parallelB=user();
         long parallelChat=chats.openPrivateChat(new OpenPrivateChatRequest(parallelA.getId(),parallelB.getPublicId())).getId();
@@ -120,6 +121,25 @@ class StoryPostgresHttpTest {
             assertEquals(0,json.readTree(request(client,c,"/api/stories","GET",null,null).body()).size());
             assertEquals(200,request(client,b,media,"GET",null,null).statusCode());
             assertEquals(200,request(client,b,thumbnail,"GET",null,null).statusCode());
+            var scopedBytes=new java.io.ByteArrayOutputStream(); scopedBytes.write(prefix); scopedBytes.write(png);
+            scopedBytes.write(("\r\n--"+boundary+"\r\nContent-Disposition: form-data; name=\"visibility\"\r\n\r\nSELECTED\r\n--"+boundary+"\r\nContent-Disposition: form-data; name=\"selectedUserIds\"\r\n\r\n"+peer.getId()+"\r\n--"+boundary+"\r\nContent-Disposition: form-data; name=\"saveToProfile\"\r\n\r\ntrue\r\n--"+boundary+"--\r\n").getBytes(StandardCharsets.UTF_8));
+            var scoped=request(client,a,"/api/stories","POST",scopedBytes.toByteArray(),"multipart/form-data; boundary="+boundary);
+            assertEquals(200,scoped.statusCode(),scoped.body()); long scopedId=json.readTree(scoped.body()).path("id").asLong();
+            assertEquals(200,request(client,b,"/api/stories/"+scopedId+"/media","GET",null,null).statusCode());
+            assertDenied(request(client,c,"/api/stories/"+scopedId+"/thumbnail","GET",null,null));
+            jdbc.update("INSERT INTO story_audience_entries(story_id,user_id,kind) VALUES (?,?,'EXCLUDED')",scopedId,peer.getId());
+            assertDenied(request(client,b,"/api/stories/"+scopedId+"/media","GET",null,null));
+            assertDenied(request(client,b,"/api/stories/"+scopedId+"/views","POST",new byte[0],null));
+            assertDenied(request(client,b,"/api/stories/"+scopedId+"/reply","POST","{\"text\":\"synthetic\"}".getBytes(StandardCharsets.UTF_8),"application/json"));
+            assertDenied(request(client,b,"/api/stories/"+scopedId+"/views","GET",null,null));
+            assertEquals(0,json.readTree(request(client,b,"/api/stories/profile/"+author.getId(),"GET",null,null).body()).size());
+            jdbc.update("DELETE FROM story_audience_entries WHERE story_id=? AND user_id=? AND kind='EXCLUDED'",scopedId,peer.getId());
+            jdbc.update("UPDATE stories SET expires_at=CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE id=?",scopedId);
+            assertEquals(200,request(client,b,"/api/stories/"+scopedId+"/media","GET",null,null).statusCode());
+            assertEquals(1,json.readTree(request(client,b,"/api/stories/profile/"+author.getId(),"GET",null,null).body()).size());
+            assertEquals(0,json.readTree(request(client,c,"/api/stories/profile/"+author.getId(),"GET",null,null).body()).size());
+            assertEquals(204,request(client,a,"/api/stories/"+scopedId,"DELETE",null,null).statusCode());
+            assertDenied(request(client,b,"/api/stories/"+scopedId+"/media","GET",null,null));
             if (Boolean.getBoolean("penx.story.video.test")) {
                 Path source=Files.createTempFile("story-fixture-", ".webm"), converted=Files.createTempFile("story-output-", ".mp4");
                 try {
@@ -168,7 +188,7 @@ class StoryPostgresHttpTest {
             assertDenied(request(client,b,"/api/stories/"+secondId+"/media","GET",null,null));
         }
         long before=jdbc.queryForObject("SELECT count(*) FROM messages",Long.class);
-        jdbc.execute("DROP TRIGGER IF EXISTS penx_story_contact_pair_on_message ON messages; DROP FUNCTION IF EXISTS penx_record_story_contact_pair(); DROP TABLE story_views; DROP TABLE stories; DROP TABLE story_contact_pairs;");
+        jdbc.execute("DROP TRIGGER IF EXISTS penx_story_contact_pair_on_message ON messages; DROP FUNCTION IF EXISTS penx_record_story_contact_pair(); DROP TABLE story_audience_entries; DROP TABLE story_views; DROP TABLE stories; DROP TABLE story_contact_pairs;");
         assertEquals(before,jdbc.queryForObject("SELECT count(*) FROM messages",Long.class));
         jdbc.execute(ddl);
         jdbc.execute(ddl);

@@ -19,9 +19,14 @@ public class StoryController {
 
     @GetMapping public List<StoryService.Author> list(@RequestParam(defaultValue="30") int limit,@RequestParam(defaultValue="0") int offset) { return stories.list(user.id(),limit,offset); }
     @PostMapping(consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
-    public Map<String,Long> create(@RequestParam MultipartFile file, @RequestParam(defaultValue="") String description) throws IOException {
-        return Map.of("id",stories.create(user.id(),file,description));
+    public Map<String,Long> create(@RequestParam MultipartFile file, @RequestParam(defaultValue="") String description,
+            @RequestParam(defaultValue="ALL") String visibility,
+            @RequestParam(required=false) List<Long> selectedUserIds,
+            @RequestParam(required=false) List<Long> excludedUserIds,
+            @RequestParam(defaultValue="false") boolean saveToProfile) throws IOException {
+        return Map.of("id",stories.create(user.id(),file,description,visibility,selectedUserIds,excludedUserIds,saveToProfile));
     }
+    @GetMapping("/profile/{authorId}") public List<StoryService.Story> profile(@PathVariable long authorId,@RequestParam(defaultValue="30") int limit,@RequestParam(defaultValue="0") int offset) { return stories.profile(user.id(),authorId,limit,offset); }
     @GetMapping("/{id}/media") public ResponseEntity<InputStreamResource> media(@PathVariable long id) throws IOException {
         var media=stories.media(id,user.id());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType(media.type()))
