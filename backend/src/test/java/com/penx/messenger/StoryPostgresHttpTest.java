@@ -7,6 +7,7 @@ import com.penx.messenger.entity.User;
 import com.penx.messenger.repository.UserRepository;
 import com.penx.messenger.service.ChatService;
 import com.penx.messenger.service.TokenService;
+import com.penx.messenger.service.StoryCleanup;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +35,7 @@ class StoryPostgresHttpTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
     @Autowired ObjectMapper json;
+    @Autowired StoryCleanup cleanup;
 
     @Test void realHttpChecksAudienceViewsMediaAndExpiry() throws Exception {
         try (var c = dataSource.getConnection()) {
@@ -118,6 +120,8 @@ class StoryPostgresHttpTest {
             var firstPage=json.readTree(request(client,b,"/api/stories?limit=1&offset=0","GET",null,null).body());
             assertEquals(peer.getId().longValue(), firstPage.get(0).path("authorId").asLong());
             assertEquals(204,request(client,b,"/api/stories/"+ownId,"DELETE",null,null).statusCode());
+            cleanup.cleanup();
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM stories WHERE id=?",Integer.class,ownId),"Удалённая до срока история должна удаляться при очистке");
             assertEquals(0,json.readTree(request(client,c,"/api/stories","GET",null,null).body()).size());
             assertEquals(200,request(client,b,media,"GET",null,null).statusCode());
             assertEquals(200,request(client,b,thumbnail,"GET",null,null).statusCode());
@@ -135,6 +139,8 @@ class StoryPostgresHttpTest {
             assertEquals(0,json.readTree(request(client,b,"/api/stories/profile/"+author.getId(),"GET",null,null).body()).size());
             jdbc.update("DELETE FROM story_audience_entries WHERE story_id=? AND user_id=? AND kind='EXCLUDED'",scopedId,peer.getId());
             jdbc.update("UPDATE stories SET expires_at=CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE id=?",scopedId);
+            cleanup.cleanup();
+            assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM stories WHERE id=?",Integer.class,scopedId),"Сохранённая история должна пережить очистку после истечения срока");
             assertEquals(200,request(client,b,"/api/stories/"+scopedId+"/media","GET",null,null).statusCode());
             assertEquals(1,json.readTree(request(client,b,"/api/stories/profile/"+author.getId(),"GET",null,null).body()).size());
             assertEquals(0,json.readTree(request(client,c,"/api/stories/profile/"+author.getId(),"GET",null,null).body()).size());

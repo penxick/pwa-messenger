@@ -27,7 +27,7 @@ public class StoryCleanup {
             try {
                 storage.delete((String)row[1]);
                 storage.delete((String)row[2]);
-                jdbc.update("DELETE FROM stories WHERE id=? AND expires_at<=CURRENT_TIMESTAMP", row[0]);
+                jdbc.update("DELETE FROM stories WHERE id=? AND (deleted_at IS NOT NULL OR (expires_at<=CURRENT_TIMESTAMP AND NOT save_to_profile))", row[0]);
             } catch (IOException | IllegalArgumentException ex) {
                 log.warn("Could not clean an expired story; it will be retried");
             }
