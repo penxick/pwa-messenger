@@ -108,6 +108,9 @@ public class MessageResponse {
     public record Quote(Long id, String text, boolean unavailable) {}
 
     private long version;
+    private Long storyReplyId;
+    public Long getStoryReplyId() { return storyReplyId; }
+    public void setStoryReplyId(Long value) { storyReplyId = value; }
     private LocalDateTime editedAt;
     private Quote reply;
     private boolean forwarded;

@@ -108,6 +108,10 @@ public class Message {
     }
 
     private Long replyToMessageId;
+    @Column(name = "story_reply_id")
+    private Long storyReplyId;
+    public Long getStoryReplyId() { return storyReplyId; }
+    public void setStoryReplyId(Long value) { storyReplyId = value; }
     private LocalDateTime editedAt;
     private LocalDateTime deletedAt;
     private Long editVersion;

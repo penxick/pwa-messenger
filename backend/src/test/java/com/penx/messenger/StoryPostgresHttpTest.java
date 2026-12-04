@@ -49,6 +49,7 @@ class StoryPostgresHttpTest {
         chats.sendMessage(new SendMessageRequest(legacyChat,legacyB.getId(),"legacy b"));
         jdbc.execute(ddl);
         jdbc.execute(Files.readString(Path.of("..", "scripts", "sql", "Add-Story-Audience.sql")));
+        jdbc.execute(Files.readString(Path.of("..", "scripts", "sql", "Add-Story-Reply.sql")));
         assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM story_contact_pairs WHERE user_low=? AND user_high=?",Integer.class,Math.min(legacyA.getId(),legacyB.getId()),Math.max(legacyA.getId(),legacyB.getId())));
         User parallelA=user(), parallelB=user();
         long parallelChat=chats.openPrivateChat(new OpenPrivateChatRequest(parallelA.getId(),parallelB.getPublicId())).getId();
@@ -132,6 +133,7 @@ class StoryPostgresHttpTest {
             assertEquals(200,request(client,b,"/api/stories/"+scopedId+"/media","GET",null,null).statusCode());
             assertDenied(request(client,c,"/api/stories/"+scopedId+"/thumbnail","GET",null,null));
             jdbc.update("INSERT INTO story_audience_entries(story_id,user_id,kind) VALUES (?,?,'EXCLUDED')",scopedId,peer.getId());
+            assertFalse(json.readTree(request(client,b,"/api/stories/"+scopedId+"/reference","GET",null,null).body()).path("available").asBoolean());
             assertDenied(request(client,b,"/api/stories/"+scopedId+"/media","GET",null,null));
             assertDenied(request(client,b,"/api/stories/"+scopedId+"/views","POST",new byte[0],null));
             assertDenied(request(client,b,"/api/stories/"+scopedId+"/reply","POST","{\"text\":\"synthetic\"}".getBytes(StandardCharsets.UTF_8),"application/json"));
@@ -180,13 +182,30 @@ class StoryPostgresHttpTest {
             chats.sendMessage(new SendMessageRequest(chat,peer.getId(),"synthetic new reply"));
             var reply=request(client,b,"/api/stories/"+id+"/reply","POST","{\"text\":\"synthetic story response\"}".getBytes(StandardCharsets.UTF_8),"application/json");
             assertEquals(204,reply.statusCode(),reply.body());
-            assertTrue(chats.getChatMessages(chat,author.getId()).stream().anyMatch(m -> m.getText().contains("synthetic story response")));
+            for (long participant : List.of(author.getId(),peer.getId())) {
+                var message=chats.getChatMessages(chat,participant).stream().filter(m -> "synthetic story response".equals(m.getText())).findFirst().orElseThrow();
+                assertEquals(id,message.getStoryReplyId());
+            }
+            var reference=json.readTree(request(client,b,"/api/stories/"+id+"/reference","GET",null,null).body());
+            assertTrue(reference.path("available").asBoolean());
+            assertEquals(author.getId().longValue(),reference.path("authorId").asLong());
+            assertEquals(author.getUsername(),reference.path("authorName").asText());
+            var deniedReference=json.readTree(request(client,c,"/api/stories/"+id+"/reference","GET",null,null).body());
+            assertFalse(deniedReference.path("available").asBoolean());
+            assertTrue(deniedReference.path("authorId").isNull());
             assertDenied(request(client,b,"/api/stories/"+id,"DELETE",null,null));
             jdbc.update("UPDATE stories SET expires_at=CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE id=?",id);
+            assertFalse(json.readTree(request(client,b,"/api/stories/"+id+"/reference","GET",null,null).body()).path("available").asBoolean());
             assertDenied(request(client,b,media,"GET",null,null));
             assertDenied(request(client,b,thumbnail,"GET",null,null));
             assertDenied(request(client,b,views,"POST",new byte[0],null));
             assertEquals(0,json.readTree(request(client,b,"/api/stories","GET",null,null).body()).size());
+            assertTrue(chats.getChatMessages(chat,author.getId()).stream().anyMatch(m -> "synthetic story response".equals(m.getText()) && Objects.equals(id,m.getStoryReplyId())));
+            jdbc.update("UPDATE stories SET save_to_profile=TRUE WHERE id=?",id);
+            assertTrue(json.readTree(request(client,b,"/api/stories/"+id+"/reference","GET",null,null).body()).path("available").asBoolean());
+            assertEquals(204,request(client,a,"/api/stories/"+id,"DELETE",null,null).statusCode());
+            assertFalse(json.readTree(request(client,b,"/api/stories/"+id+"/reference","GET",null,null).body()).path("available").asBoolean());
+            assertTrue(chats.getChatMessages(chat,peer.getId()).stream().anyMatch(m -> "synthetic story response".equals(m.getText()) && Objects.equals(id,m.getStoryReplyId())));
             var second=request(client,a,"/api/stories","POST",bytes.toByteArray(),"multipart/form-data; boundary="+boundary);
             assertEquals(200,second.statusCode());
             long secondId=json.readTree(second.body()).path("id").asLong();

@@ -1,4 +1,5 @@
 import { createRequestId } from '../api/requestId';
+import StoryReply from '../components/StoryReply';
 import { recordingMimeType } from '../api/recordingFormat';
 import { captureRoundPoster, createRoundPoster, needsRoundVideoFlip } from '../api/mediaPoster';
 import { sessionSignal } from '../api/session';
@@ -1425,6 +1426,7 @@ function ChatConversation({ chatId, embedded, isActive }) {
                         : <button type="button" className="penx-reply-link" onClick={() => jumpToMessage(message.reply.id)}>
                           <strong>Ответ на сообщение</strong><span>{messagePreview(message.reply)}</span>
                         </button>)}
+                      {message.storyReplyId && <StoryReply key={`${userId}:${message.storyReplyId}`} id={message.storyReplyId} user={user} />}
                       {message.text ? (
                         <div
                           style={{

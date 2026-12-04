@@ -160,6 +160,14 @@ public class ChatService {
         return sendMessageOutcome(request).message();
     }
 
+    @Transactional
+    public void sendStoryReply(SendMessageRequest request, long storyId) {
+        MessageResponse response = sendMessageOutcome(request).message();
+        Message message = messageRepository.findById(response.getId()).orElseThrow();
+        message.setStoryReplyId(storyId);
+        messageRepository.save(message);
+    }
+
     public record SendOutcome(MessageResponse message, boolean created) {}
 
     @Transactional
@@ -940,6 +948,7 @@ public class ChatService {
             response.getSender().setAvatarUrl(null);
         }
         response.setVersion(message.getEditVersion());
+        response.setStoryReplyId(message.getStoryReplyId());
         response.setEditedAt(message.getEditedAt());
         response.setForwarded(message.isForwarded());
         response.setForwardedAuthorName(message.getForwardedAuthorName());

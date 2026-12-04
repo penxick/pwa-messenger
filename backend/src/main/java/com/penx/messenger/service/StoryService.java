@@ -162,6 +162,14 @@ public class StoryService {
         request.setCurrentUserId(viewer);
         request.setTargetUserId(s.authorId());
         long chatId=audience.privateChat(s.authorId(),viewer).orElseGet(() -> chat.openPrivateChat(request).getId());
-        chat.sendMessage(new SendMessageRequest(chatId,viewer,"Ответ на историю: " + text.trim()));
+        chat.sendStoryReply(new SendMessageRequest(chatId,viewer,text.trim()), id);
+    }
+
+    public record Reference(long storyId, boolean available, Long authorId, String authorName, String mediaType, String description) {}
+    @Transactional(readOnly=true)
+    public Reference reference(long id,long viewer) {
+        var rows=jdbc.query("SELECT u.id,u.username,s.media_type,s.description FROM stories s JOIN users u ON u.id=s.author_id WHERE s.id=? AND s.deleted_at IS NULL AND (s.expires_at>CURRENT_TIMESTAMP OR s.save_to_profile) AND "+acl("s",viewer),
+                (rs,n)->new Reference(id,true,rs.getLong(1),rs.getString(2),rs.getString(3),rs.getString(4)),id);
+        return rows.isEmpty()?new Reference(id,false,null,null,null,null):rows.getFirst();
     }
 }

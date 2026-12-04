@@ -27,6 +27,7 @@ public class StoryController {
         return Map.of("id",stories.create(user.id(),file,description,visibility,selectedUserIds,excludedUserIds,saveToProfile));
     }
     @GetMapping("/profile/{authorId}") public List<StoryService.Story> profile(@PathVariable long authorId,@RequestParam(defaultValue="30") int limit,@RequestParam(defaultValue="0") int offset) { return stories.profile(user.id(),authorId,limit,offset); }
+    @GetMapping("/{id}/reference") public StoryService.Reference reference(@PathVariable long id) { return stories.reference(id,user.id()); }
     @GetMapping("/{id}/media") public ResponseEntity<InputStreamResource> media(@PathVariable long id) throws IOException {
         var media=stories.media(id,user.id());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType(media.type()))
