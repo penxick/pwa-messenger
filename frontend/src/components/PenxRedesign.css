@@ -1,0 +1,43 @@
+.penx-privacy {
+  height: 100dvh;
+  color: var(--penx-ink);
+  background: var(--penx-surface);
+  overflow: auto;
+  padding: max(12px, env(safe-area-inset-top)) clamp(14px, 4vw, 24px) max(24px, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+.penx-privacy-header { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.penx-privacy-header h1 { font-size: clamp(19px, 5vw, 24px); letter-spacing: -.035em; margin: 0; }
+.penx-privacy button { font: inherit; color: inherit; cursor: pointer; }
+.penx-privacy button:focus-visible, .penx-privacy input:focus-visible { outline: 2px solid var(--penx-accent); outline-offset: -2px; }
+.penx-privacy button:disabled { opacity: .55; cursor: default; }
+.penx-privacy-header button { width: 44px; height: 44px; flex: none; border: 1px solid var(--penx-outline); border-radius: 14px; background: var(--penx-card); }
+.penx-privacy-card { background: var(--penx-card); border: 1px solid var(--penx-outline); border-radius: 18px; margin: 0 0 16px; min-width: 0; padding: 0 12px; }
+.penx-privacy-card h2, .penx-privacy-card legend { font-size: 13px; color: var(--penx-muted); font-weight: 650; padding: 4px; }
+.penx-privacy-row { width: 100%; display: flex; min-height: 52px; align-items: center; justify-content: space-between; gap: 8px; text-align: start; background: transparent; border: 0; border-bottom: 1px solid var(--penx-outline); }
+.penx-privacy-row:last-child { border-bottom: 0; }
+.penx-privacy-row[aria-pressed="true"] { color: var(--penx-accent); }
+.penx-privacy-value { color: var(--penx-muted); font-size: 14px; text-align: end; overflow-wrap: anywhere; }
+.penx-privacy-row input { accent-color: var(--penx-accent); width: 18px; height: 18px; }
+.penx-privacy-search { display: flex; min-width: 0; gap: 8px; padding: 12px 0; }
+.penx-privacy-search input { font: inherit; font-size: 16px; color: var(--penx-ink); background: var(--penx-surface); border: 1px solid var(--penx-outline); border-radius: 10px; min-width: 0; flex: 1; padding: 8px; }
+.penx-privacy-search button, .penx-privacy-save { border: 1px solid var(--penx-outline); background: var(--penx-card); border-radius: 12px; padding: 10px; }
+.penx-privacy .penx-privacy-save { width: 100%; color: var(--penx-accent); font-weight: 700; min-height: 44px; }
+.penx-privacy-exceptions ul { list-style: none; padding: 0; margin: 0; }
+.penx-privacy-exceptions li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-inline-start: 5px; }
+.penx-privacy-exceptions li button { border: none; border-radius: 8px; background: transparent; min-width: 40px; min-height: 40px; }
+.penx-privacy-help { color: var(--penx-muted); font-size: 13px; line-height: 1.45; }
+.penx-chat-list-row { position: relative; transition: background-color 150ms ease; }
+.penx-chat-list-row:hover, .penx-chat-list-row[aria-current="page"] { background-color: color-mix(in srgb, var(--penx-list-card), var(--penx-list-accent) 13%) !important; }
+.penx-chat-list-row[aria-current="page"]::before { content: ''; position: absolute; inset: 9px auto 9px 0; width: 3px; border-radius: 4px; background: var(--penx-list-accent); }
+.penx-chat-list-row:focus-visible { outline: 2px solid var(--penx-list-accent); outline-offset: -2px; }
+.penx-bottom-nav { padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
+.penx-bottom-nav button { position: relative; }
+.penx-bottom-nav button[aria-current="page"]::before { content: ''; position: absolute; top: 0; width: 30px; height: 2px; background: currentColor; border-radius: 1px; }
+.penx-bottom-nav button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; border-radius: 10px; }
+.penx-chat-list-header { padding-top: max(14px, env(safe-area-inset-top)) !important; }
+@media (max-width: 849px) {
+  .penx-bottom-nav button { min-height: 56px !important; }
+  .penx-chat-list-row { padding: 10px 11px !important; border-radius: 13px !important; }
+}
+@media(prefers-reduced-motion: reduce) { .penx-chat-list-row { transition: none; } }

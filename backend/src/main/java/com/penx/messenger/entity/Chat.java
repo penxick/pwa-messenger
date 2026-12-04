@@ -61,4 +61,23 @@ public class Chat {
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
     }
+
+    private Long pinnedMessageId;
+
+    @Column(length = 100)
+    private String groupName;
+    @Column(length = 500)
+    private String groupDescription;
+    @Column(columnDefinition = "TEXT")
+    private String groupAvatar;
+
+    public String getGroupName() { return groupName; }
+    public void setGroupName(String value) { groupName = value; }
+    public String getGroupDescription() { return groupDescription; }
+    public void setGroupDescription(String value) { groupDescription = value; }
+    public String getGroupAvatar() { return groupAvatar; }
+    public void setGroupAvatar(String value) { groupAvatar = value; }
+
+    public Long getPinnedMessageId() { return pinnedMessageId; }
+    public void setPinnedMessageId(Long value) { pinnedMessageId = value; }
 }

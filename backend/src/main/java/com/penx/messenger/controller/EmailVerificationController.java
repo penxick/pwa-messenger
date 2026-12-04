@@ -2,6 +2,7 @@ package com.penx.messenger.controller;
 
 // Контроллер подтверждения почты.
 
+import com.penx.messenger.dto.ResendVerificationCodeRequest;
 import com.penx.messenger.dto.VerifyEmailRequest;
 import com.penx.messenger.service.EmailVerificationService;
 import org.springframework.web.bind.annotation.*;
@@ -21,6 +22,13 @@ public class EmailVerificationController {
     public String sendCode(@PathVariable Long userId) {
         emailVerificationService.sendCodeToUser(userId);
         return "Код подтверждения отправлен";
+    }
+
+    // Повторно отправляет новый код подтверждения.
+    @PostMapping("/resend")
+    public String resendCode(@RequestBody ResendVerificationCodeRequest request) {
+        emailVerificationService.resendCodeToUser(request.getUserId());
+        return "Новый код подтверждения отправлен";
     }
 
     // Проверяет код подтверждения почты.

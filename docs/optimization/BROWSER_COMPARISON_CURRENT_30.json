@@ -1,0 +1,824 @@
+{
+  "scope": "Desktop Chrome production builds; synthetic intercepted API; 1000 text messages; fresh contexts; 2 warmups; alternating order; first chat after double rAF; identical programmatic client-side route transitions; forced-GC JS heap (not process RAM); no real backend/network/Push",
+  "baselineRef": "codex/optimization-baseline",
+  "browser": "157.0.8103.78",
+  "builds": {
+    "baseline": {
+      "entry": "/assets/index-CCyicj9_.js",
+      "sha256": "2eef6d7984694c60b15a78ece67ef8c0915f51af35643181b3ca55f466f02032",
+      "bytes": 321244
+    },
+    "current": {
+      "entry": "/assets/index-C5fKdjSk.js",
+      "sha256": "bbaee44e79dd728048b687686141651df430603552c80083ee3f4b641e225cb9",
+      "bytes": 373552
+    }
+  },
+  "count": 30,
+  "summary": {
+    "baseline": {
+      "firstChatMs": {
+        "p50": 608.1999999992549,
+        "p95": 836.8000000007451
+      },
+      "settingsMs": {
+        "p50": 441.30000000074506,
+        "p95": 573.0999999977648
+      },
+      "initialCalls": {
+        "p50": 10,
+        "p95": 10
+      },
+      "initialBytes": {
+        "p50": 1362191,
+        "p95": 1362191
+      },
+      "heapBytes": {
+        "p50": 10652024,
+        "p95": 11016860
+      },
+      "initialJsBytes": {
+        "p50": 321244,
+        "p95": 321244
+      },
+      "initialJsRequests": {
+        "p50": 1,
+        "p95": 1
+      },
+      "transitionCalls": {
+        "p50": 4,
+        "p95": 4
+      },
+      "transitionBytes": {
+        "p50": 681029,
+        "p95": 681029
+      },
+      "draftPreserved": 0
+    },
+    "current": {
+      "firstChatMs": {
+        "p50": 248.09999999776483,
+        "p95": 324.8999999985099
+      },
+      "settingsMs": {
+        "p50": 55.099999997764826,
+        "p95": 73.60000000149012
+      },
+      "initialCalls": {
+        "p50": 7,
+        "p95": 7
+      },
+      "initialBytes": {
+        "p50": 34581,
+        "p95": 34581
+      },
+      "heapBytes": {
+        "p50": 3476408,
+        "p95": 3484404
+      },
+      "initialJsBytes": {
+        "p50": 373552,
+        "p95": 373552
+      },
+      "initialJsRequests": {
+        "p50": 1,
+        "p95": 1
+      },
+      "transitionCalls": {
+        "p50": 0,
+        "p95": 0
+      },
+      "transitionBytes": {
+        "p50": 0,
+        "p95": 0
+      },
+      "draftPreserved": 30
+    }
+  },
+  "samples": {
+    "baseline": [
+      {
+        "firstChatMs": 702.1000000014901,
+        "settingsMs": 573.0999999977648,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10627440,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 668.5,
+        "settingsMs": 465.30000000074506,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10652024,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 637.1000000014901,
+        "settingsMs": 444.9000000022352,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10662780,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 621.8000000007451,
+        "settingsMs": 444.5,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10643288,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 635.8000000007451,
+        "settingsMs": 432.3999999985099,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10682276,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 650.9000000022352,
+        "settingsMs": 416.80000000074506,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10668212,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 511.19999999925494,
+        "settingsMs": 272.3999999985099,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10662816,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 567.8000000007451,
+        "settingsMs": 415.1000000014901,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10656716,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 597.8000000007451,
+        "settingsMs": 431.8999999985099,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10650348,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 611.2999999970198,
+        "settingsMs": 426.30000000074506,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10661248,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 569.6999999992549,
+        "settingsMs": 429.20000000298023,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10648364,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 542.0999999977648,
+        "settingsMs": 437.6000000014901,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10662372,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 504.4000000022352,
+        "settingsMs": 438,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10665560,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 513.9000000022352,
+        "settingsMs": 441.30000000074506,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10659168,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 836.8000000007451,
+        "settingsMs": 538,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10012820,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 673.0999999977648,
+        "settingsMs": 483.5,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10606452,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 637.9000000022352,
+        "settingsMs": 454,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10624800,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 657.5,
+        "settingsMs": 380.69999999925494,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 11016860,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 536.4000000022352,
+        "settingsMs": 521.7999999970198,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10664420,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 657.8000000007451,
+        "settingsMs": 407.1000000014901,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10111476,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 608.1999999992549,
+        "settingsMs": 442.19999999925494,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10660740,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 563.3000000007451,
+        "settingsMs": 484.5,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10125408,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 683.3999999985099,
+        "settingsMs": 432.30000000074506,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10141772,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 581,
+        "settingsMs": 897.8999999985099,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10665400,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 1111.3999999985099,
+        "settingsMs": 518.8999999985099,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 11689796,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 557.1999999992549,
+        "settingsMs": 491.3999999985099,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10665476,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 566.5,
+        "settingsMs": 383.5999999977648,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10135520,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 576.3000000007451,
+        "settingsMs": 476.80000000074506,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10633780,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 561.3000000007451,
+        "settingsMs": 432.4000000022352,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10131420,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      },
+      {
+        "firstChatMs": 647.3000000007451,
+        "settingsMs": 478.5999999977648,
+        "initialCalls": 10,
+        "initialBytes": 1362191,
+        "heapBytes": 10141368,
+        "initialJsBytes": 321244,
+        "initialJsRequests": 1,
+        "transitionCalls": 4,
+        "transitionBytes": 681029,
+        "draftPreserved": false
+      }
+    ],
+    "current": [
+      {
+        "firstChatMs": 305.5,
+        "settingsMs": 68,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476016,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 287.19999999925494,
+        "settingsMs": 61.5,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3478892,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 258.5,
+        "settingsMs": 78.79999999701977,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476444,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 290.6000000014901,
+        "settingsMs": 48.900000002235174,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476480,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 248.09999999776483,
+        "settingsMs": 52.79999999701977,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476576,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 361.8999999985099,
+        "settingsMs": 56.80000000074506,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3484404,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 303.6000000014901,
+        "settingsMs": 44.80000000074506,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476856,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 250.10000000149012,
+        "settingsMs": 53.5,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476340,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 235.09999999776483,
+        "settingsMs": 54.400000002235174,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476576,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 221.69999999925494,
+        "settingsMs": 55.600000001490116,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476000,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 206.09999999776483,
+        "settingsMs": 57.400000002235174,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3478860,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 233.5,
+        "settingsMs": 45.399999998509884,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476016,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 215.80000000074506,
+        "settingsMs": 56.099999997764826,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476080,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 217.39999999850988,
+        "settingsMs": 55.69999999925494,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476528,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 324.8999999985099,
+        "settingsMs": 61.099999997764826,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476216,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 277.6000000014901,
+        "settingsMs": 55.600000001490116,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3467656,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 247.89999999850988,
+        "settingsMs": 52.20000000298023,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476388,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 290.0999999977648,
+        "settingsMs": 62.19999999925494,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476512,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 284.79999999701977,
+        "settingsMs": 45.400000002235174,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476188,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 242.30000000074506,
+        "settingsMs": 54.399999998509884,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3478780,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 289.79999999701977,
+        "settingsMs": 59.100000001490116,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476156,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 247.19999999925494,
+        "settingsMs": 55.099999997764826,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476552,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 234.19999999925494,
+        "settingsMs": 52.399999998509884,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476264,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 237.19999999925494,
+        "settingsMs": 66.80000000074506,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476408,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 230,
+        "settingsMs": 55.099999997764826,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476020,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 235.89999999850988,
+        "settingsMs": 55,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476204,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 286.69999999925494,
+        "settingsMs": 73.60000000149012,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476240,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 268.4000000022352,
+        "settingsMs": 51.19999999925494,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476520,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 288.0999999977648,
+        "settingsMs": 50.69999999925494,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3484516,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      },
+      {
+        "firstChatMs": 214.30000000074506,
+        "settingsMs": 53.80000000074506,
+        "initialCalls": 7,
+        "initialBytes": 34581,
+        "heapBytes": 3476448,
+        "initialJsBytes": 373552,
+        "initialJsRequests": 1,
+        "transitionCalls": 0,
+        "transitionBytes": 0,
+        "draftPreserved": true
+      }
+    ]
+  }
+}

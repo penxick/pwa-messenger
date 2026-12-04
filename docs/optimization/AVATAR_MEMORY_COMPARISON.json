@@ -1,0 +1,392 @@
+{
+  "scope": "Paired alternating production Chrome trials, fresh contexts, synthetic intercepted API, 100 protected avatars, valid 1x1 PNG plus unique 96KiB trailing padding; all avatars walked and decoded; forced GC after walk. JS heap/backing storage only, NOT total process RAM or decoded pixel memory. Blob binary data is not represented fully by these JS metrics. No real backend, database or Push. No warmup exclusion.",
+  "baselineRef": "codex/optimization-reliability-block",
+  "builds": {
+    "baseline": {
+      "entry": "/assets/index-sjE3Ih7w.js",
+      "sha256": "505a37d7cdd5b0b16a8af0d3508cc7aae7bdecf42e143071d1a7fd2fbe3f18d1"
+    },
+    "current": {
+      "entry": "/assets/index-DTyQS5W6.js",
+      "sha256": "af7286f824518146f2d790b17dedd115a712732a5144d154d54e0e3ab1faa68c"
+    }
+  },
+  "directories": {
+    "baseline": "C:\\pwa\\pwa-messenger\\backend\\target\\avatar-memory-baseline\\frontend\\dist",
+    "current": "C:\\pwa\\pwa-messenger\\frontend\\dist"
+  },
+  "browser": "157.0.8103.78",
+  "count": 10,
+  "summary": {
+    "baseline": {
+      "usedSize": {
+        "p50": 5198900,
+        "p95": 5200936
+      },
+      "backingStorageSize": {
+        "p50": 13498061,
+        "p95": 13498097
+      },
+      "embedderHeapUsedSize": {
+        "p50": 2966456,
+        "p95": 3031048
+      },
+      "avatarUnique": {
+        "p50": 100,
+        "p95": 100
+      },
+      "avatarTotal": {
+        "p50": 100,
+        "p95": 100
+      }
+    },
+    "current": {
+      "usedSize": {
+        "p50": 4820532,
+        "p95": 4822540
+      },
+      "backingStorageSize": {
+        "p50": 384921,
+        "p95": 384921
+      },
+      "embedderHeapUsedSize": {
+        "p50": 2943488,
+        "p95": 2945776
+      },
+      "avatarUnique": {
+        "p50": 100,
+        "p95": 100
+      },
+      "avatarTotal": {
+        "p50": 100,
+        "p95": 100
+      }
+    }
+  },
+  "samples": {
+    "baseline": [
+      {
+        "round": 0,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 5191748,
+        "totalSize": 7479296,
+        "embedderHeapUsedSize": 2958256,
+        "backingStorageSize": 13498061,
+        "images": {
+          "all": 100,
+          "data": 100,
+          "blob": 0,
+          "created": 0,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 1,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 5200936,
+        "totalSize": 7479296,
+        "embedderHeapUsedSize": 2965704,
+        "backingStorageSize": 13498097,
+        "images": {
+          "all": 100,
+          "data": 100,
+          "blob": 0,
+          "created": 0,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 2,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 5199860,
+        "totalSize": 7217152,
+        "embedderHeapUsedSize": 2967224,
+        "backingStorageSize": 13498078,
+        "images": {
+          "all": 100,
+          "data": 100,
+          "blob": 0,
+          "created": 0,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 3,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 5194076,
+        "totalSize": 5906432,
+        "embedderHeapUsedSize": 3031048,
+        "backingStorageSize": 13498079,
+        "images": {
+          "all": 100,
+          "data": 100,
+          "blob": 0,
+          "created": 0,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 4,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 5199560,
+        "totalSize": 5906432,
+        "embedderHeapUsedSize": 2967536,
+        "backingStorageSize": 13498043,
+        "images": {
+          "all": 100,
+          "data": 100,
+          "blob": 0,
+          "created": 0,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 5,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 5199548,
+        "totalSize": 5906432,
+        "embedderHeapUsedSize": 2966768,
+        "backingStorageSize": 13498042,
+        "images": {
+          "all": 100,
+          "data": 100,
+          "blob": 0,
+          "created": 0,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 6,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 5199768,
+        "totalSize": 7741440,
+        "embedderHeapUsedSize": 2966456,
+        "backingStorageSize": 13498079,
+        "images": {
+          "all": 100,
+          "data": 100,
+          "blob": 0,
+          "created": 0,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 7,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 5198900,
+        "totalSize": 6430720,
+        "embedderHeapUsedSize": 2966192,
+        "backingStorageSize": 13498097,
+        "images": {
+          "all": 100,
+          "data": 100,
+          "blob": 0,
+          "created": 0,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 8,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 5198612,
+        "totalSize": 7479296,
+        "embedderHeapUsedSize": 2966648,
+        "backingStorageSize": 13498024,
+        "images": {
+          "all": 100,
+          "data": 100,
+          "blob": 0,
+          "created": 0,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 9,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 5191624,
+        "totalSize": 6955008,
+        "embedderHeapUsedSize": 2921504,
+        "backingStorageSize": 13498060,
+        "images": {
+          "all": 100,
+          "data": 100,
+          "blob": 0,
+          "created": 0,
+          "revoked": 0
+        }
+      }
+    ],
+    "current": [
+      {
+        "round": 0,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 4822540,
+        "totalSize": 7217152,
+        "embedderHeapUsedSize": 2943488,
+        "backingStorageSize": 384920,
+        "images": {
+          "all": 100,
+          "data": 0,
+          "blob": 9,
+          "created": 100,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 1,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 4820648,
+        "totalSize": 6692864,
+        "embedderHeapUsedSize": 2943488,
+        "backingStorageSize": 384921,
+        "images": {
+          "all": 100,
+          "data": 0,
+          "blob": 9,
+          "created": 100,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 2,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 4821384,
+        "totalSize": 6955008,
+        "embedderHeapUsedSize": 2945776,
+        "backingStorageSize": 384921,
+        "images": {
+          "all": 100,
+          "data": 0,
+          "blob": 9,
+          "created": 100,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 3,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 4820908,
+        "totalSize": 6692864,
+        "embedderHeapUsedSize": 2945776,
+        "backingStorageSize": 384921,
+        "images": {
+          "all": 100,
+          "data": 0,
+          "blob": 9,
+          "created": 100,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 4,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 4820464,
+        "totalSize": 7217152,
+        "embedderHeapUsedSize": 2945008,
+        "backingStorageSize": 384921,
+        "images": {
+          "all": 100,
+          "data": 0,
+          "blob": 9,
+          "created": 100,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 5,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 4820480,
+        "totalSize": 7217152,
+        "embedderHeapUsedSize": 2943488,
+        "backingStorageSize": 384919,
+        "images": {
+          "all": 100,
+          "data": 0,
+          "blob": 9,
+          "created": 100,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 6,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 4820984,
+        "totalSize": 7217152,
+        "embedderHeapUsedSize": 2943488,
+        "backingStorageSize": 384921,
+        "images": {
+          "all": 100,
+          "data": 0,
+          "blob": 9,
+          "created": 100,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 7,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 4820532,
+        "totalSize": 6692864,
+        "embedderHeapUsedSize": 2943488,
+        "backingStorageSize": 384921,
+        "images": {
+          "all": 100,
+          "data": 0,
+          "blob": 9,
+          "created": 100,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 8,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 4812876,
+        "totalSize": 7217152,
+        "embedderHeapUsedSize": 2902216,
+        "backingStorageSize": 384921,
+        "images": {
+          "all": 100,
+          "data": 0,
+          "blob": 9,
+          "created": 100,
+          "revoked": 0
+        }
+      },
+      {
+        "round": 9,
+        "avatarUnique": 100,
+        "avatarTotal": 100,
+        "usedSize": 4819888,
+        "totalSize": 6955008,
+        "embedderHeapUsedSize": 2943488,
+        "backingStorageSize": 384921,
+        "images": {
+          "all": 100,
+          "data": 0,
+          "blob": 9,
+          "created": 100,
+          "revoked": 0
+        }
+      }
+    ]
+  }
+}

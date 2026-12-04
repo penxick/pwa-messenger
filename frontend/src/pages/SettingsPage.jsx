@@ -1,6 +1,15 @@
+import { useChats, useProfile } from "../api/queries";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import ProfilePage from "./ProfilePage";
+import ThemePage from "./ThemePage";
+import ChatThemePage from "./ChatThemePage";
+import ChatPage from "./ChatPage";
 import BottomNav from "../components/ui/BottomNav";
+import PushSettings from "../components/ui/PushSettings";
+import PrivacySettings from "../components/PrivacySettings";
+import { endSession } from '../api/session';
+import { disablePush } from '../api/push';
 
 function getSavedThemeSettings() {
   try {
@@ -15,6 +24,44 @@ function getSavedThemeSettings() {
       mode: "black",
       customColor: "#e8b8ff",
     };
+  }
+}
+
+
+// Глобальный тонкий скроллбар. Стили сохраняются при переходах между страницами.
+function applyScrollbarTheme(settings) {
+  const mode = settings?.mode || "black";
+  const customColor = settings?.customColor || "#e8b8ff";
+  const root = document.documentElement;
+  const tones = {
+    black: ["rgba(156,163,175,0.38)", "rgba(156,163,175,0.7)"],
+    gray: ["rgba(230,235,245,0.4)", "rgba(230,235,245,0.72)"],
+    white: ["rgba(85,95,110,0.42)", "rgba(85,95,110,0.7)"],
+  };
+  // Цвет пользовательской темы берём из appTheme, а не устанавливаем постоянный фиолетовый.
+  const safeCustom = /^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/.test(customColor)
+    ? customColor
+    : "#e8b8ff";
+  const [normal, hover] = tones[mode] || [
+    `color-mix(in srgb, ${safeCustom} 55%, white)`,
+    `color-mix(in srgb, ${safeCustom} 80%, white)`,
+  ];
+  root.style.setProperty("--scrollbar-thumb", normal);
+  root.style.setProperty("--scrollbar-thumb-hover", hover);
+  root.style.colorScheme = mode === "white" ? "light" : "dark";
+
+  if (!document.getElementById("penx-themed-scrollbars")) {
+    const style = document.createElement("style");
+    style.id = "penx-themed-scrollbars";
+    style.textContent = `
+      * { scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; }
+      ::-webkit-scrollbar { width: 5px; height: 5px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 999px; }
+      ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+      ::-webkit-scrollbar-corner { background: transparent; }
+    `;
+    document.head.appendChild(style);
   }
 }
 
@@ -74,17 +121,60 @@ function buildPalette(mode, customColor = "#e8b8ff") {
   };
 }
 
-function SettingsPage() {
+function useDesktopLayout() {
+  const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 850px)").matches);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 850px)");
+    const update = () => setDesktop(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return desktop;
+}
+
+const EMPTY_CHATS = [];
+function SettingsPage({ isActive = true, shell = false }) {
   const navigate = useNavigate();
+  const desktop = useDesktopLayout();
+
+  const [settingsSection, setSettingsSection] = useState("menu");
+  const [selectedChatId, setSelectedChatId] = useState(null);
+
+  const [chatSearchOpen, setChatSearchOpen] = useState(false);
+  const [chatSearch, setChatSearch] = useState("");
   const storedUser = JSON.parse(localStorage.getItem("user") || "null");
 
-  const [themeSettings] = useState(getSavedThemeSettings());
+  const [themeSettings, setThemeSettings] = useState(getSavedThemeSettings());
   const palette = useMemo(
     () => buildPalette(themeSettings.mode, themeSettings.customColor),
     [themeSettings]
   );
 
-  const [profile, setProfile] = useState(null);
+  // Синхронизируем оформление при возвращении из страницы выбора темы,
+  // переключении вкладок и при обновлении настроек из другой вкладки.
+  useEffect(() => {
+    const refreshTheme = () => {
+      const next = getSavedThemeSettings();
+      applyScrollbarTheme(next);
+      setThemeSettings(previous =>
+        previous.mode === next.mode && previous.customColor === next.customColor
+          ? previous : next
+      );
+    };
+    queueMicrotask(refreshTheme);
+    window.addEventListener("storage", refreshTheme);
+    window.addEventListener("focus", refreshTheme);
+    window.addEventListener("pageshow", refreshTheme);
+    window.addEventListener("penx-theme-change", refreshTheme);
+    return () => {
+      window.removeEventListener("storage", refreshTheme);
+      window.removeEventListener("focus", refreshTheme);
+      window.removeEventListener("pageshow", refreshTheme);
+      window.removeEventListener("penx-theme-change", refreshTheme);
+    };
+  }, []);
+
+
 
   useEffect(() => {
     document.body.style.margin = "0";
@@ -94,33 +184,26 @@ function SettingsPage() {
       "Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
   }, [palette]);
 
-  useEffect(() => {
-    if (!storedUser?.id) {
-      navigate("/login");
-      return;
-    }
+  const userId = storedUser?.id;
 
-    loadProfile();
-  }, []);
+  const { data: profile } = useProfile(userId, isActive);
+  const chatQuery = useChats(userId, isActive && desktop && !shell);
+  const chatList = chatQuery.data || EMPTY_CHATS;
+  const chatError = chatQuery.error?.message || '';
+  const filteredChatList = useMemo(() => {
+    const words = chatSearch.trim().toLocaleLowerCase();
+    if (!words) return chatList;
+    return chatList.filter((chat) => {
+      const name = chat.otherUser?.username || "";
+      const publicId = chat.otherUser?.publicId || "";
+      return `${name} ${publicId}`.toLocaleLowerCase().includes(words);
+    });
+  }, [chatList, chatSearch]);
 
-  async function loadProfile() {
-    try {
-      const response = await fetch(`http://localhost:8080/api/users/${storedUser.id}/profile`);
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data?.message || "Не удалось загрузить профиль");
-      }
-
-      setProfile(data);
-    } catch (err) {
-      console.error(err);
-    }
-  }
-
-  function handleLogout() {
-    localStorage.removeItem("user");
-    navigate("/login");
+  async function handleLogout() {
+    try { await disablePush(); }
+    catch { /* Local logout must also work offline; browser unsubscribe is attempted in finally. */ }
+    finally { endSession(); navigate("/login", { replace: true }); }
   }
 
   const username = profile?.username || storedUser?.username || "Пользователь";
@@ -135,17 +218,28 @@ function SettingsPage() {
         background: palette.pageBg,
         display: "flex",
         justifyContent: "center",
+        overflow: "hidden",
       }}
     >
-      <div
+      {settingsSection !== "menu" && (desktop || settingsSection === "privacy") ? (
+        <div key="settings-detail" style={{ width: desktop ? 420 : "100%", height: "100dvh", flexShrink: 0, minWidth: 0, overflow: "hidden", borderRight: desktop ? `1px solid ${palette.border}` : undefined }}>
+          {settingsSection === "profile" && <ProfilePage embedded onBack={() => setSettingsSection("menu")} />}
+          {settingsSection === "theme" && <ThemePage embedded onBack={() => setSettingsSection("menu")} />}
+          {settingsSection === "chat-theme" && <ChatThemePage embedded onBack={() => setSettingsSection("menu")} />}
+          {settingsSection === "privacy" && <PrivacySettings userId={userId} palette={palette} active={isActive} onBack={() => setSettingsSection("menu")} />}
+        </div>
+      ) : <div key="settings-menu"
         style={{
-          width: "100%",
-          maxWidth: 390,
+          width: desktop ? 420 : "100%",
+          minWidth: 0,
+          maxWidth: desktop ? 420 : "100%",
+          flexShrink: 0,
           height: "100dvh",
           background: palette.pageBg,
           color: palette.text,
-          borderRadius: 32,
+          borderRadius: 0,
           overflow: "hidden",
+          boxSizing: "border-box",
           border: `1px solid ${palette.border}`,
           display: "flex",
           flexDirection: "column",
@@ -163,7 +257,7 @@ function SettingsPage() {
           }}
         >
           <button
-            onClick={() => navigate("/chats")}
+            onClick={() => navigate("/chats", { replace: true })}
             style={{
               background: "transparent",
               border: "none",
@@ -232,17 +326,23 @@ function SettingsPage() {
             </div>
           </div>
 
-          <MenuButton palette={palette} onClick={() => navigate("/profile")}>
+          <MenuButton palette={palette} onClick={() => desktop ? setSettingsSection("profile") : navigate("/profile")}>
             Профиль
           </MenuButton>
 
-          <MenuButton palette={palette} onClick={() => navigate("/theme")}>
+          <MenuButton palette={palette} onClick={() => setSettingsSection("privacy")}>
+            Конфиденциальность
+          </MenuButton>
+
+          <MenuButton palette={palette} onClick={() => desktop ? setSettingsSection("theme") : navigate("/theme")}>
             Тема
           </MenuButton>
 
-          <MenuButton palette={palette} onClick={() => navigate("/chat-theme")}>
+          <MenuButton palette={palette} onClick={() => desktop ? setSettingsSection("chat-theme") : navigate("/chat-theme")}>
             Тема чатов
           </MenuButton>
+
+          <PushSettings palette={palette} />
 
           <button
             onClick={handleLogout}
@@ -266,7 +366,65 @@ function SettingsPage() {
         </div>
 
         <BottomNav palette={palette} />
-      </div>
+      </div>}
+      {desktop && !shell && (
+        <div style={{ flex: 1, minWidth: 0, height: "100dvh", display: "flex", flexDirection: "column", background: palette.pageBg }}>
+          <div style={{ padding: "10px 16px", minHeight: 52, boxSizing: "border-box", display: "flex", alignItems: "center", gap: 12, borderBottom: `1px solid ${palette.border}`, color: palette.text, background: palette.headerBg, flexShrink: 0 }}>
+            <strong style={{ flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {chatList.find(chat => String(chat.chatId) === String(selectedChatId))?.otherUser?.username || "Переписка"}
+            </strong>
+            <button
+              type="button"
+              aria-label="Найти чат"
+              title="Найти чат"
+              onClick={() => { setChatSearchOpen((value) => !value); setChatSearch(""); }}
+              style={{ cursor: "pointer", border: "none", background: "transparent", color: palette.text, padding: 6, fontSize: 22 }}
+            >⌕</button>
+          </div>
+          {chatSearchOpen && (
+            <div style={{ position: "relative", zIndex: 5, flexShrink: 0 }}>
+              <div style={{ position: "absolute", top: 0, right: 8, width: "min(380px, calc(100% - 16px))", background: palette.headerBg, border: `1px solid ${palette.border}`, borderRadius: 12, padding: 12, boxShadow: "0 12px 30px rgba(0,0,0,.3)", boxSizing: "border-box" }}>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input
+                    aria-label="Поиск по перепискам"
+                    autoFocus
+                    placeholder="Имя или Public ID"
+                    value={chatSearch}
+                    onChange={(event) => setChatSearch(event.target.value)}
+                    style={{ width: "100%", minWidth: 0, padding: "10px 12px", fontSize: 16, background: palette.cardBg, color: palette.text, border: `1px solid ${palette.border}`, borderRadius: 8 }}
+                  />
+                  <button type="button" aria-label="Закрыть поиск" onClick={() => setChatSearchOpen(false)} style={{ border: "none", background: "transparent", color: palette.text, cursor: "pointer", fontSize: 20 }}>×</button>
+                </div>
+                <div style={{ maxHeight: 280, overflowY: "auto", marginTop: 8 }}>
+                  {filteredChatList.map((chat) => (
+                    <button
+                      type="button"
+                      key={chat.chatId}
+                      onClick={() => { setSelectedChatId(chat.chatId); setChatSearchOpen(false); setChatSearch(""); }}
+                      style={{ display: "block", width: "100%", padding: "10px 12px", background: String(chat.chatId) === String(selectedChatId) ? palette.cardBg : "transparent", color: palette.text, border: "none", borderRadius: 8, cursor: "pointer", textAlign: "left", fontSize: 16 }}
+                    >
+                      {chat.otherUser?.username || `Чат ${chat.chatId}`}
+                      <span style={{ color: palette.muted, paddingLeft: 8, fontSize: 12 }}>@{chat.otherUser?.publicId || ""}</span>
+                    </button>
+                  ))}
+                  {filteredChatList.length === 0 && <p style={{ color: palette.muted, padding: 8 }}>Переписки не найдены</p>}
+                </div>
+              </div>
+            </div>
+          )}
+          {chatError && <p style={{ margin: 16, color: "#ff5b5b" }}>{chatError}</p>}
+          {selectedChatId ? (
+            <div className="settings-embedded-chat" style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+              <ChatPage key={selectedChatId} embedded embeddedChatId={selectedChatId} isActive={isActive} />
+            </div>
+          ) : (
+            <div style={{ flex: 1, display: "grid", placeItems: "center", color: palette.muted }}>
+              {chatError || "Нет доступных переписок"}
+            </div>
+          )}
+        </div>
+      )}
+      <style>{`.settings-embedded-chat > div, .settings-embedded-chat > div > div { height: 100% !important; }`}</style>
     </div>
   );
 }

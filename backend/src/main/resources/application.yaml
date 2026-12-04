@@ -1,4 +1,3 @@
-# Основные настройки backend-приложения и подключения к PostgreSQL.
 
 server:
   port: 8080
@@ -8,28 +7,43 @@ spring:
     name: messenger
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/PenxMessenger_bd
-    username: ""
-    password: ""
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/PenxMessenger_bd}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
   mail:
-    host: ${MAIL_HOST:postbox.cloud.yandex.net}
-    port: ${MAIL_PORT:587}
-    username: ""
-    password: ""
-    from: ${MAIL_FROM:no-reply@penxio.ru}
-    properties:
-      mail:
-        smtp:
-          auth: true
-          starttls:
-            enable: true
+      host: ${MAIL_HOST:postbox.cloud.yandex.net}
+      port: ${MAIL_PORT:465}
+      username: ${MAIL_USERNAME}
+      password: ${MAIL_PASSWORD}
+      from: ${MAIL_FROM:no-reply@penxio.ru}
+      properties:
+        mail:
+          smtp:
+            auth: true
+            ssl:
+              enable: true
+            starttls:
+              enable: false
+            connectiontimeout: 10000
+            timeout: 15000
+            writetimeout: 10000
 
   jpa:
     hibernate:
       ddl-auto: update
-    show-sql: true
+    show-sql: false
     properties:
       hibernate:
-        "format_sql": true
+        format_sql: true
+
+app:
+  files:
+    encryption-key-base64: ${FILE_ENCRYPTION_KEY_BASE64}
+
+# Web Push. Keys provided by environment variables, never committed.
+push:
+  vapid-public-key: ${VAPID_PUBLIC_KEY:}
+  vapid-private-key: ${VAPID_PRIVATE_KEY:}
+  vapid-subject: ${VAPID_SUBJECT:mailto:admin@penxio.ru}

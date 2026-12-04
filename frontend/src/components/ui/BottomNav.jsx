@@ -1,56 +1,63 @@
-import { NavLink } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import "../PenxRedesign.css";
 
 function BottomNav({ palette }) {
-  const colors =
-    palette || {
-      navBg: "#061126",
-      border: "#13294d",
-      accent: "#a100ff",
-      muted: "#8f96aa",
-      text: "#ffffff",
-    };
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const isChats = location.pathname.startsWith("/chats");
+  const isSettings =
+    location.pathname.startsWith("/settings") ||
+    location.pathname.startsWith("/profile") ||
+    location.pathname.startsWith("/theme");
+
+  const itemStyle = (active) => ({
+    flex: 1,
+    minWidth: 0,
+    minHeight: 52,
+    border: "none",
+    background: "transparent",
+    color: active ? palette.accent : palette.text,
+    fontSize: 15,
+    fontWeight: active ? 700 : 500,
+    cursor: "pointer",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    transition: "0.2s ease",
+  });
 
   return (
     <nav
+      className="penx-bottom-nav" aria-label="Основные разделы"
       style={{
-        position: "fixed",
-        bottom: 0,
         width: "100%",
-        maxWidth: 390,
-        height: 72,
-        background: colors.navBg,
-        borderTop: `1px solid ${colors.border}`,
-        display: "flex",
-        justifyContent: "space-around",
-        alignItems: "center",
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
+        flexShrink: 0,
+        borderTop: `1px solid ${palette.border}`,
+        background: palette.navBg || palette.panelBg || palette.headerBg,
         boxSizing: "border-box",
+        paddingBottom: "env(safe-area-inset-bottom)",
       }}
     >
-      <NavLink
-        to="/chats"
-        style={({ isActive }) => ({
-          textDecoration: "none",
-          fontSize: 18,
-          fontWeight: 500,
-          color: isActive ? colors.accent : colors.muted,
-        })}
+      <div
+        style={{
+          width: "100%",
+          display: "flex",
+          alignItems: "stretch",
+          justifyContent: "stretch",
+        }}
       >
-        Чаты
-      </NavLink>
+        <button type="button" aria-current={isChats ? 'page' : undefined} onClick={() => navigate("/chats", { replace: true })} style={itemStyle(isChats)}>
+          Чаты
+        </button>
 
-      <NavLink
-        to="/settings"
-        style={({ isActive }) => ({
-          textDecoration: "none",
-          fontSize: 18,
-          fontWeight: 500,
-          color: isActive ? colors.accent : colors.muted,
-        })}
-      >
-        Настройки
-      </NavLink>
+        <button
+          type="button" aria-current={isSettings ? 'page' : undefined} onClick={() => navigate("/settings", { replace: true })}
+          style={itemStyle(isSettings)}
+        >
+          Настройки
+        </button>
+      </div>
     </nav>
   );
 }

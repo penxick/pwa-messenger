@@ -1,0 +1,26 @@
+{
+  "scope" : "Same current backend,12synthetic chats/3pins,12avatars32KiB padded1x1PNG,2warmups+30alternating pairs; complete uncompressed UTF-8 HTTP body; excludes avatar GETs/browser/polling; not historical baseline",
+  "database" : "H2",
+  "milliseconds" : {
+    "legacy" : [ 8.5004, 9.4052, 10.1183, 9.1116, 8.895, 8.285, 9.0516, 8.9088, 9.5049, 8.755, 8.2006, 7.9284, 8.7976, 7.9417, 9.096, 8.0437, 9.6668, 7.8538, 9.7238, 8.0426, 9.3254, 8.5592, 10.4262, 11.4292, 18.8078, 9.2466, 8.9863, 12.1031, 10.2182, 7.748 ],
+    "compact" : [ 9.0169, 7.9485, 8.0821, 10.6672, 7.6119, 6.8706, 11.4936, 7.4778, 7.0728, 6.227, 7.1983, 6.4827, 7.8042, 6.7203, 7.4376, 6.9425, 6.762, 7.4339, 7.2727, 7.2909, 6.9107, 6.3158, 12.6214, 6.4835, 7.0076, 6.4255, 20.2872, 12.4361, 7.0716, 7.2171 ]
+  },
+  "responseBytes" : {
+    "legacy" : 530114,
+    "compact" : 6740
+  },
+  "percentiles" : {
+    "compact" : {
+      "p50Ms" : 7.2171,
+      "p95Ms" : 12.6214
+    },
+    "legacy" : {
+      "p50Ms" : 8.9863,
+      "p95Ms" : 12.1031
+    }
+  },
+  "measuredAtUtc" : "2026-11-14T16:12:43.185866800Z",
+  "javaVersion" : "21.0.9+7-LTS-338",
+  "databaseVersion" : "2.3.232 (2024-08-11)",
+  "testSourceSha256" : "3a23b206e29c0a4602825b7d278e0863dde8ada61487d219b7b6e77e9c3d5f43"
+}

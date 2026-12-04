@@ -31,6 +31,10 @@ public class EmailVerificationService {
     }
 
     public void sendCodeToUser(Long userId) {
+        if (userId == null) {
+            throw new BadRequestException("userId обязателен");
+        }
+
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException("Пользователь не найден"));
 
@@ -38,18 +42,41 @@ public class EmailVerificationService {
             throw new BadRequestException("Почта уже подтверждена");
         }
 
-        List<EmailVerificationCode> activeCodes = codeRepository.findByUserIdAndUsedFalse(userId);
-        for (EmailVerificationCode activeCode : activeCodes) {
-            activeCode.setUsed(true);
-        }
-        codeRepository.saveAll(activeCodes);
+        invalidateActiveCodes(userId);
 
         String code = generateFiveDigitCode();
 
         EmailVerificationCode verificationCode = new EmailVerificationCode();
         verificationCode.setUser(user);
         verificationCode.setCode(code);
-        verificationCode.setExpiresAt(LocalDateTime.now().plusMinutes(1));
+        verificationCode.setExpiresAt(LocalDateTime.now().plusMinutes(5));
+        verificationCode.setUsed(false);
+
+        codeRepository.save(verificationCode);
+
+        emailService.sendVerificationCode(user.getEmail(), code);
+    }
+
+    public void resendCodeToUser(Long userId) {
+        if (userId == null) {
+            throw new BadRequestException("userId обязателен");
+        }
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException("Пользователь не найден"));
+
+        if (user.isEmailVerified()) {
+            throw new BadRequestException("Почта уже подтверждена");
+        }
+
+        invalidateActiveCodes(userId);
+
+        String code = generateFiveDigitCode();
+
+        EmailVerificationCode verificationCode = new EmailVerificationCode();
+        verificationCode.setUser(user);
+        verificationCode.setCode(code);
+        verificationCode.setExpiresAt(LocalDateTime.now().plusMinutes(5));
         verificationCode.setUsed(false);
 
         codeRepository.save(verificationCode);
@@ -82,6 +109,16 @@ public class EmailVerificationService {
 
         user.setEmailVerified(true);
         userRepository.save(user);
+    }
+
+    private void invalidateActiveCodes(Long userId) {
+        List<EmailVerificationCode> activeCodes = codeRepository.findByUserIdAndUsedFalse(userId);
+
+        for (EmailVerificationCode activeCode : activeCodes) {
+            activeCode.setUsed(true);
+        }
+
+        codeRepository.saveAll(activeCodes);
     }
 
     private String generateFiveDigitCode() {

@@ -1,0 +1,10 @@
+{
+  "sourceRef": "codex/optimization-reliability-block",
+  "sourceCommit": "a6c0b99b05b8f9547fd505052d04303e77059ce4",
+  "frontendTree": "74cbb6c259c26386eb8a62a5f21f9a32f09f4c17",
+  "archiveSha256": "92c95718d0c0eb1f788d1170dd8fb8922aed4ad6bcb532980e933283a1745bab",
+  "method": "git archive --format=tar ref frontend; extract into backend/target/avatar-memory-baseline; junction to existing frontend/node_modules; npm run build",
+  "dependencies": "Shared existing node_modules; no install",
+  "baselineEntry": "/assets/index-sjE3Ih7w.js",
+  "measuredEntry": "/assets/index-DTyQS5W6.js"
+}

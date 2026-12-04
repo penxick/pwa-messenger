@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import AvatarCropDialog from "../components/AvatarCropDialog";
+import ProfileStories from "../components/ProfileStories";
+import { authFetch } from "../api/api";
+import { queryClient } from '../api/queryClient';
+import { profileOptions } from '../api/queries';
+import { cacheProfile } from '../api/sessionCache';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 function getSavedThemeSettings() {
@@ -82,9 +88,18 @@ function formatBirthDateForInput(value) {
   return value;
 }
 
-function ProfilePage() {
+function localDateInputValue(date = new Date()) {
+  return [
+    String(date.getFullYear()).padStart(4, "0"),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function ProfilePage({ embedded = false, onBack }) {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
+  const birthDateInputRef = useRef(null);
 
   const [themeSettings] = useState(getSavedThemeSettings());
   const palette = useMemo(
@@ -93,6 +108,7 @@ function ProfilePage() {
   );
 
   const [isEditing, setIsEditing] = useState(false);
+  const [cropSource, setCropSource] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -108,6 +124,8 @@ function ProfilePage() {
   });
 
   const user = JSON.parse(localStorage.getItem("user") || "null");
+  const userId = user?.id;
+  const maxBirthDate = localDateInputValue();
 
   useEffect(() => {
     document.body.style.margin = "0";
@@ -117,33 +135,13 @@ function ProfilePage() {
       "Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
   }, [palette]);
 
-  useEffect(() => {
-    if (!user?.id) {
-      navigate("/login");
-      return;
-    }
-
-    loadProfile();
-  }, []);
-
-  async function loadProfile() {
+  const loadProfile = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
       setSuccess("");
 
-      const response = await fetch(`http://localhost:8080/api/users/${user.id}/profile`);
-
-      let data = null;
-      try {
-        data = await response.json();
-      } catch {
-        data = null;
-      }
-
-      if (!response.ok) {
-        throw new Error(data?.message || "Не удалось загрузить профиль");
-      }
+      const data = await queryClient.fetchQuery(profileOptions(userId));
 
       setForm({
         username: data.username || "",
@@ -158,7 +156,24 @@ function ProfilePage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) {
+      navigate("/login");
+      return;
+    }
+
+    // Запускаем асинхронную загрузку после завершения эффекта.
+    // Так внутри useEffect нет синхронного вызова функции, меняющей state.
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void loadProfile();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, navigate, loadProfile]);
 
   function handleChange(field, value) {
     setForm((prev) => ({
@@ -180,6 +195,27 @@ function ProfilePage() {
     loadProfile();
   }
 
+  function handleBack() {
+    if (cropSource) setCropSource(null);
+    else if (isEditing) handleCancelEdit();
+    else if (embedded) onBack?.();
+    else navigate('/settings');
+  }
+
+  useEffect(() => {
+    if (embedded) return;
+    const canBack = event => event.preventDefault();
+    const back = event => {
+      event.preventDefault();
+      if (cropSource) setCropSource(null);
+      else if (isEditing) { setIsEditing(false); setError(''); setSuccess(''); void loadProfile(); }
+      else navigate('/settings');
+    };
+    document.addEventListener('penx:edge-can-back', canBack);
+    document.addEventListener('penx:edge-back', back);
+    return () => { document.removeEventListener('penx:edge-can-back', canBack); document.removeEventListener('penx:edge-back', back); };
+  }, [embedded, cropSource, isEditing, loadProfile, navigate]);
+
   function handleAvatarClick() {
     if (!isEditing) return;
     fileInputRef.current?.click();
@@ -189,23 +225,32 @@ function ProfilePage() {
     const file = event.target.files?.[0];
     if (!file) return;
 
+    event.target.value = "";
+    if (!file.type.startsWith("image/")) { setError("Выберите изображение"); return; }
     const reader = new FileReader();
     reader.onload = () => {
-      setForm((prev) => ({
-        ...prev,
-        avatarUrl: String(reader.result),
-      }));
+      setCropSource(String(reader.result));
     };
+    reader.onerror = () => setError("Не удалось прочитать фото");
     reader.readAsDataURL(file);
   }
 
   async function handleSave() {
+    setError("");
+    setSuccess("");
+    const validity = birthDateInputRef.current?.validity;
+    if (form.birthDate && (form.birthDate > maxBirthDate || validity?.rangeOverflow)) {
+      setError("Дата рождения не может быть в будущем");
+      return;
+    }
+    if (form.birthDate && validity?.valid === false) {
+      setError("Укажите корректную дату рождения");
+      return;
+    }
     try {
       setSaving(true);
-      setError("");
-      setSuccess("");
 
-      const response = await fetch(`http://localhost:8080/api/users/${user.id}/profile`, {
+      const response = await authFetch(`/api/users/${user.id}/profile`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -238,6 +283,7 @@ function ProfilePage() {
         };
 
       localStorage.setItem("user", JSON.stringify(updatedUser));
+      cacheProfile(user.id, data);
 
       setForm({
         username: data.username || "",
@@ -262,17 +308,18 @@ function ProfilePage() {
   return (
     <div
       style={{
-        height: "100dvh",
+        height: embedded ? "100%" : "100dvh",
         background: palette.pageBg,
         display: "flex",
         justifyContent: "center",
       }}
     >
+      {cropSource && <AvatarCropDialog source={cropSource} palette={palette} onCancel={() => setCropSource(null)} onApply={avatarUrl => { setForm(previous => ({ ...previous, avatarUrl })); setCropSource(null); }} />}
       <div
         style={{
           width: "100%",
           maxWidth: 390,
-          height: "100dvh",
+          height: embedded ? "100%" : "100dvh",
           background: palette.pageBg,
           color: palette.text,
           borderRadius: 32,
@@ -297,7 +344,7 @@ function ProfilePage() {
         >
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <button
-              onClick={() => navigate("/settings")}
+              onClick={handleBack}
               style={{
                 background: "transparent",
                 border: "none",
@@ -412,6 +459,7 @@ function ProfilePage() {
                 </div>
               </div>
 
+              {!isEditing && <ProfileStories key={userId} authorId={userId} viewerId={userId} palette={palette} />}
               <FieldLabel palette={palette}>Имя</FieldLabel>
               <Input
                 value={form.username}
@@ -451,6 +499,8 @@ function ProfilePage() {
               <Input
                 type="date"
                 value={form.birthDate}
+                ref={birthDateInputRef}
+                max={maxBirthDate}
                 onChange={(e) => handleChange("birthDate", e.target.value)}
                 disabled={!isEditing}
                 palette={palette}
@@ -458,6 +508,7 @@ function ProfilePage() {
 
               {error && (
                 <div
+                  role="alert"
                   style={{
                     marginTop: 14,
                     color: "#ff5b5b",

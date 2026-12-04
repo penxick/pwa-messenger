@@ -1,0 +1,1405 @@
+{
+  "scope" : "Loopback HTTP/JWT/encrypted files/H2; service-seeded uploads; 3 warmup pairs + 30 alternating measured pairs per format, 4x8 preview bursts; process CPU includes client/JVM/background work; sampled heap is not peak RSS or per-request allocation; not production throughput or browser paint",
+  "formats" : {
+    "png" : {
+      "previewBytes" : 230323,
+      "preview" : {
+        "totalCpuMs" : 3875.0,
+        "responseBytes" : 6909690,
+        "samples" : 30,
+        "p95Ms" : 95.5224,
+        "p50Ms" : 62.9826
+      },
+      "pairs" : [ {
+        "round" : 0,
+        "preview" : true,
+        "milliseconds" : 76.924,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 281250000
+      }, {
+        "round" : 0,
+        "preview" : false,
+        "milliseconds" : 60.6101,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 140625000
+      }, {
+        "round" : 1,
+        "preview" : false,
+        "milliseconds" : 50.9895,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 1,
+        "preview" : true,
+        "milliseconds" : 59.9585,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 2,
+        "preview" : true,
+        "milliseconds" : 65.8397,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 109375000
+      }, {
+        "round" : 2,
+        "preview" : false,
+        "milliseconds" : 59.3985,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 125000000
+      }, {
+        "round" : 3,
+        "preview" : false,
+        "milliseconds" : 53.1809,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 125000000
+      }, {
+        "round" : 3,
+        "preview" : true,
+        "milliseconds" : 96.8522,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 93750000
+      }, {
+        "round" : 4,
+        "preview" : true,
+        "milliseconds" : 95.452,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 250000000
+      }, {
+        "round" : 4,
+        "preview" : false,
+        "milliseconds" : 58.5486,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 109375000
+      }, {
+        "round" : 5,
+        "preview" : false,
+        "milliseconds" : 72.4967,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 406250000
+      }, {
+        "round" : 5,
+        "preview" : true,
+        "milliseconds" : 76.5169,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 218750000
+      }, {
+        "round" : 6,
+        "preview" : true,
+        "milliseconds" : 93.05,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 250000000
+      }, {
+        "round" : 6,
+        "preview" : false,
+        "milliseconds" : 60.8036,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 109375000
+      }, {
+        "round" : 7,
+        "preview" : false,
+        "milliseconds" : 41.2103,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 7,
+        "preview" : true,
+        "milliseconds" : 70.6616,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 8,
+        "preview" : true,
+        "milliseconds" : 77.9128,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 93750000
+      }, {
+        "round" : 8,
+        "preview" : false,
+        "milliseconds" : 57.4093,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 62500000
+      }, {
+        "round" : 9,
+        "preview" : false,
+        "milliseconds" : 50.3686,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 9,
+        "preview" : true,
+        "milliseconds" : 76.1267,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 93750000
+      }, {
+        "round" : 10,
+        "preview" : true,
+        "milliseconds" : 76.004,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 312500000
+      }, {
+        "round" : 10,
+        "preview" : false,
+        "milliseconds" : 56.6536,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 171875000
+      }, {
+        "round" : 11,
+        "preview" : false,
+        "milliseconds" : 45.8379,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 93750000
+      }, {
+        "round" : 11,
+        "preview" : true,
+        "milliseconds" : 61.5326,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 12,
+        "preview" : true,
+        "milliseconds" : 54.2969,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 12,
+        "preview" : false,
+        "milliseconds" : 35.0662,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 109375000
+      }, {
+        "round" : 13,
+        "preview" : false,
+        "milliseconds" : 37.341,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 62500000
+      }, {
+        "round" : 13,
+        "preview" : true,
+        "milliseconds" : 66.3426,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 125000000
+      }, {
+        "round" : 14,
+        "preview" : true,
+        "milliseconds" : 59.7799,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 93750000
+      }, {
+        "round" : 14,
+        "preview" : false,
+        "milliseconds" : 40.4017,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 15,
+        "preview" : false,
+        "milliseconds" : 40.738,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 46875000
+      }, {
+        "round" : 15,
+        "preview" : true,
+        "milliseconds" : 62.7752,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 125000000
+      }, {
+        "round" : 16,
+        "preview" : true,
+        "milliseconds" : 54.8603,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 62500000
+      }, {
+        "round" : 16,
+        "preview" : false,
+        "milliseconds" : 38.3906,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 46875000
+      }, {
+        "round" : 17,
+        "preview" : false,
+        "milliseconds" : 51.4731,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 312500000
+      }, {
+        "round" : 17,
+        "preview" : true,
+        "milliseconds" : 59.3884,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 109375000
+      }, {
+        "round" : 18,
+        "preview" : true,
+        "milliseconds" : 55.7622,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 62500000
+      }, {
+        "round" : 18,
+        "preview" : false,
+        "milliseconds" : 40.4367,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 109375000
+      }, {
+        "round" : 19,
+        "preview" : false,
+        "milliseconds" : 42.3459,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 19,
+        "preview" : true,
+        "milliseconds" : 55.3172,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 109375000
+      }, {
+        "round" : 20,
+        "preview" : true,
+        "milliseconds" : 56.2296,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 62500000
+      }, {
+        "round" : 20,
+        "preview" : false,
+        "milliseconds" : 38.7097,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 46875000
+      }, {
+        "round" : 21,
+        "preview" : false,
+        "milliseconds" : 38.9892,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 21,
+        "preview" : true,
+        "milliseconds" : 50.8697,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 46875000
+      }, {
+        "round" : 22,
+        "preview" : true,
+        "milliseconds" : 52.7187,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 62500000
+      }, {
+        "round" : 22,
+        "preview" : false,
+        "milliseconds" : 38.5241,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 23,
+        "preview" : false,
+        "milliseconds" : 49.688,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 93750000
+      }, {
+        "round" : 23,
+        "preview" : true,
+        "milliseconds" : 81.053,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 109375000
+      }, {
+        "round" : 24,
+        "preview" : true,
+        "milliseconds" : 95.5224,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 312500000
+      }, {
+        "round" : 24,
+        "preview" : false,
+        "milliseconds" : 57.9333,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 156250000
+      }, {
+        "round" : 25,
+        "preview" : false,
+        "milliseconds" : 42.9012,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 125000000
+      }, {
+        "round" : 25,
+        "preview" : true,
+        "milliseconds" : 62.9826,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 109375000
+      }, {
+        "round" : 26,
+        "preview" : true,
+        "milliseconds" : 51.462,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 46875000
+      }, {
+        "round" : 26,
+        "preview" : false,
+        "milliseconds" : 39.1265,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 27,
+        "preview" : false,
+        "milliseconds" : 45.008,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 27,
+        "preview" : true,
+        "milliseconds" : 78.8804,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 265625000
+      }, {
+        "round" : 28,
+        "preview" : true,
+        "milliseconds" : 65.2189,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 93750000
+      }, {
+        "round" : 28,
+        "preview" : false,
+        "milliseconds" : 39.1094,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 29,
+        "preview" : false,
+        "milliseconds" : 39.726,
+        "status" : 200,
+        "bytes" : 1621746,
+        "cpuNanos" : 93750000
+      }, {
+        "round" : 29,
+        "preview" : true,
+        "milliseconds" : 53.0362,
+        "status" : 200,
+        "bytes" : 230323,
+        "cpuNanos" : 62500000
+      } ],
+      "bursts" : [ {
+        "originalFallback" : 0,
+        "wallMs" : 74.4231,
+        "requests" : [ {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 73.5131,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 312500000
+        }, {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 73.6408,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 312500000
+        }, {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 74.083,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 312500000
+        }, {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 73.5283,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 312500000
+        }, {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 73.4841,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 312500000
+        }, {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 73.5497,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 312500000
+        }, {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 74.1907,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 312500000
+        }, {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 73.4439,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 312500000
+        } ],
+        "reduced" : 8,
+        "capacity503" : 0,
+        "wave" : 0,
+        "processCpuMs" : 312.5
+      }, {
+        "originalFallback" : 0,
+        "wallMs" : 72.6556,
+        "requests" : [ {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 66.3896,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 234375000
+        }, {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 66.4378,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 234375000
+        }, {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 66.3613,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 234375000
+        }, {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 66.8519,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 234375000
+        }, {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 66.4227,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 234375000
+        }, {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 66.3052,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 234375000
+        }, {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 66.2687,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 234375000
+        }, {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 72.1685,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 281250000
+        } ],
+        "reduced" : 8,
+        "capacity503" : 0,
+        "wave" : 1,
+        "processCpuMs" : 281.25
+      }, {
+        "originalFallback" : 0,
+        "wallMs" : 71.4531,
+        "requests" : [ {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 71.3563,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 187500000
+        }, {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 71.1509,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 187500000
+        }, {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 70.6885,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 187500000
+        }, {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 71.2121,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 187500000
+        }, {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 71.2359,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 187500000
+        }, {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 70.6403,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 187500000
+        }, {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 71.0901,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 187500000
+        }, {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 71.183,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 187500000
+        } ],
+        "reduced" : 8,
+        "capacity503" : 0,
+        "wave" : 2,
+        "processCpuMs" : 187.5
+      }, {
+        "originalFallback" : 0,
+        "wallMs" : 59.8826,
+        "requests" : [ {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 59.6838,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 234375000
+        }, {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 59.5044,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 234375000
+        }, {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 59.6532,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 234375000
+        }, {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 59.6055,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 234375000
+        }, {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 59.5223,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 234375000
+        }, {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 58.8249,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 234375000
+        }, {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 59.7103,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 234375000
+        }, {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 59.0934,
+          "status" : 200,
+          "bytes" : 230323,
+          "cpuNanos" : 234375000
+        } ],
+        "reduced" : 8,
+        "capacity503" : 0,
+        "wave" : 3,
+        "processCpuMs" : 234.375
+      } ],
+      "original" : {
+        "totalCpuMs" : 3187.5,
+        "responseBytes" : 48652380,
+        "samples" : 30,
+        "p95Ms" : 60.8036,
+        "p50Ms" : 42.9012
+      },
+      "originalBytes" : 1621746
+    },
+    "jpeg" : {
+      "previewBytes" : 32790,
+      "preview" : {
+        "totalCpuMs" : 1546.875,
+        "responseBytes" : 983700,
+        "samples" : 30,
+        "p95Ms" : 38.5936,
+        "p50Ms" : 31.7075
+      },
+      "pairs" : [ {
+        "round" : 0,
+        "preview" : true,
+        "milliseconds" : 32.3393,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 0,
+        "preview" : false,
+        "milliseconds" : 16.9688,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 1,
+        "preview" : false,
+        "milliseconds" : 18.4159,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 15625000
+      }, {
+        "round" : 1,
+        "preview" : true,
+        "milliseconds" : 35.2647,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 62500000
+      }, {
+        "round" : 2,
+        "preview" : true,
+        "milliseconds" : 29.9863,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 2,
+        "preview" : false,
+        "milliseconds" : 17.0718,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 15625000
+      }, {
+        "round" : 3,
+        "preview" : false,
+        "milliseconds" : 17.1498,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 15625000
+      }, {
+        "round" : 3,
+        "preview" : true,
+        "milliseconds" : 32.5112,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 4,
+        "preview" : true,
+        "milliseconds" : 29.9406,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 4,
+        "preview" : false,
+        "milliseconds" : 20.6156,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 5,
+        "preview" : false,
+        "milliseconds" : 18.4256,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 5,
+        "preview" : true,
+        "milliseconds" : 34.9826,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 6,
+        "preview" : true,
+        "milliseconds" : 31.7913,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 62500000
+      }, {
+        "round" : 6,
+        "preview" : false,
+        "milliseconds" : 18.5189,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 7,
+        "preview" : false,
+        "milliseconds" : 20.4367,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 93750000
+      }, {
+        "round" : 7,
+        "preview" : true,
+        "milliseconds" : 30.5517,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 8,
+        "preview" : true,
+        "milliseconds" : 41.5109,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 46875000
+      }, {
+        "round" : 8,
+        "preview" : false,
+        "milliseconds" : 24.3006,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 156250000
+      }, {
+        "round" : 9,
+        "preview" : false,
+        "milliseconds" : 27.0824,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 125000000
+      }, {
+        "round" : 9,
+        "preview" : true,
+        "milliseconds" : 33.1243,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 10,
+        "preview" : true,
+        "milliseconds" : 30.5816,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 10,
+        "preview" : false,
+        "milliseconds" : 17.8016,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 15625000
+      }, {
+        "round" : 11,
+        "preview" : false,
+        "milliseconds" : 22.3472,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 11,
+        "preview" : true,
+        "milliseconds" : 36.9595,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 62500000
+      }, {
+        "round" : 12,
+        "preview" : true,
+        "milliseconds" : 33.649,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 12,
+        "preview" : false,
+        "milliseconds" : 16.7843,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 15625000
+      }, {
+        "round" : 13,
+        "preview" : false,
+        "milliseconds" : 18.8746,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 15625000
+      }, {
+        "round" : 13,
+        "preview" : true,
+        "milliseconds" : 31.7075,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 46875000
+      }, {
+        "round" : 14,
+        "preview" : true,
+        "milliseconds" : 30.0638,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 62500000
+      }, {
+        "round" : 14,
+        "preview" : false,
+        "milliseconds" : 15.963,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 15,
+        "preview" : false,
+        "milliseconds" : 16.1721,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 15625000
+      }, {
+        "round" : 15,
+        "preview" : true,
+        "milliseconds" : 29.3434,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 16,
+        "preview" : true,
+        "milliseconds" : 30.894,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 46875000
+      }, {
+        "round" : 16,
+        "preview" : false,
+        "milliseconds" : 15.9802,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 0
+      }, {
+        "round" : 17,
+        "preview" : false,
+        "milliseconds" : 15.464,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 0
+      }, {
+        "round" : 17,
+        "preview" : true,
+        "milliseconds" : 29.6113,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 18,
+        "preview" : true,
+        "milliseconds" : 31.1466,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 15625000
+      }, {
+        "round" : 18,
+        "preview" : false,
+        "milliseconds" : 17.7046,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 15625000
+      }, {
+        "round" : 19,
+        "preview" : false,
+        "milliseconds" : 20.444,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 15625000
+      }, {
+        "round" : 19,
+        "preview" : true,
+        "milliseconds" : 31.0552,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 20,
+        "preview" : true,
+        "milliseconds" : 35.4223,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 20,
+        "preview" : false,
+        "milliseconds" : 16.4892,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 21,
+        "preview" : false,
+        "milliseconds" : 16.9495,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 21,
+        "preview" : true,
+        "milliseconds" : 27.6992,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 62500000
+      }, {
+        "round" : 22,
+        "preview" : true,
+        "milliseconds" : 33.5982,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 22,
+        "preview" : false,
+        "milliseconds" : 18.4788,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 23,
+        "preview" : false,
+        "milliseconds" : 20.3045,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 46875000
+      }, {
+        "round" : 23,
+        "preview" : true,
+        "milliseconds" : 38.5936,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 125000000
+      }, {
+        "round" : 24,
+        "preview" : true,
+        "milliseconds" : 31.1604,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 62500000
+      }, {
+        "round" : 24,
+        "preview" : false,
+        "milliseconds" : 15.609,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 31250000
+      }, {
+        "round" : 25,
+        "preview" : false,
+        "milliseconds" : 17.7787,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 15625000
+      }, {
+        "round" : 25,
+        "preview" : true,
+        "milliseconds" : 35.6072,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 78125000
+      }, {
+        "round" : 26,
+        "preview" : true,
+        "milliseconds" : 31.7827,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 62500000
+      }, {
+        "round" : 26,
+        "preview" : false,
+        "milliseconds" : 17.6698,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 46875000
+      }, {
+        "round" : 27,
+        "preview" : false,
+        "milliseconds" : 17.5836,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 15625000
+      }, {
+        "round" : 27,
+        "preview" : true,
+        "milliseconds" : 32.035,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 46875000
+      }, {
+        "round" : 28,
+        "preview" : true,
+        "milliseconds" : 31.3678,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 62500000
+      }, {
+        "round" : 28,
+        "preview" : false,
+        "milliseconds" : 18.2712,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 62500000
+      }, {
+        "round" : 29,
+        "preview" : false,
+        "milliseconds" : 18.1412,
+        "status" : 200,
+        "bytes" : 327517,
+        "cpuNanos" : 15625000
+      }, {
+        "round" : 29,
+        "preview" : true,
+        "milliseconds" : 31.3944,
+        "status" : 200,
+        "bytes" : 32790,
+        "cpuNanos" : 15625000
+      } ],
+      "bursts" : [ {
+        "originalFallback" : 0,
+        "wallMs" : 32.6327,
+        "requests" : [ {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 32.5479,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 32.2527,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 32.2746,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 32.3059,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 32.4111,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 32.345,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 32.2584,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 0,
+          "preview" : true,
+          "milliseconds" : 32.2138,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        } ],
+        "reduced" : 8,
+        "capacity503" : 0,
+        "wave" : 0,
+        "processCpuMs" : 62.5
+      }, {
+        "originalFallback" : 0,
+        "wallMs" : 31.1458,
+        "requests" : [ {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 30.9057,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 30.9136,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 30.7016,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 30.9955,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 30.9599,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 30.8651,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 30.7749,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 1,
+          "preview" : true,
+          "milliseconds" : 30.7926,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        } ],
+        "reduced" : 8,
+        "capacity503" : 0,
+        "wave" : 1,
+        "processCpuMs" : 62.5
+      }, {
+        "originalFallback" : 0,
+        "wallMs" : 38.2506,
+        "requests" : [ {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 37.9908,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 38.0597,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 37.9424,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 38.0738,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 38.042,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 38.0977,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 37.9165,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        }, {
+          "round" : 2,
+          "preview" : true,
+          "milliseconds" : 37.7827,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 62500000
+        } ],
+        "reduced" : 8,
+        "capacity503" : 0,
+        "wave" : 2,
+        "processCpuMs" : 62.5
+      }, {
+        "originalFallback" : 0,
+        "wallMs" : 38.5282,
+        "requests" : [ {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 38.4417,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 218750000
+        }, {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 38.2954,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 218750000
+        }, {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 38.2728,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 218750000
+        }, {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 38.232,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 218750000
+        }, {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 38.4056,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 218750000
+        }, {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 38.1375,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 218750000
+        }, {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 38.2101,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 218750000
+        }, {
+          "round" : 3,
+          "preview" : true,
+          "milliseconds" : 38.2912,
+          "status" : 200,
+          "bytes" : 32790,
+          "cpuNanos" : 218750000
+        } ],
+        "reduced" : 8,
+        "capacity503" : 0,
+        "wave" : 3,
+        "processCpuMs" : 218.75
+      } ],
+      "original" : {
+        "totalCpuMs" : 1078.125,
+        "responseBytes" : 9825510,
+        "samples" : 30,
+        "p95Ms" : 24.3006,
+        "p50Ms" : 17.7787
+      },
+      "originalBytes" : 327517
+    }
+  },
+  "wallMs" : 7414.668,
+  "processCpuMs" : 16656.25,
+  "heapInitialBytes" : 101408840,
+  "heapFinalBytes" : 81724448,
+  "heapSampledMaxBytes" : 155023136,
+  "heapMaxBytes" : 268435456,
+  "gcCollections" : 42,
+  "gcMillis" : 98
+}

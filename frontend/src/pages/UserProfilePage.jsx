@@ -1,5 +1,11 @@
+import PrivateChatIdentity from "../components/PrivateChatIdentity";
+import ProfileStories from "../components/ProfileStories";
+import ContactInfoPanel from "../components/ContactInfoPanel";
+import { authFetch } from "../api/api";
+import { useChatHistory } from "../api/history";
+import ProtectedImage from "../components/ProtectedImage";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 
 function getSavedThemeSettings() {
   try {
@@ -62,8 +68,18 @@ function buildPalette(mode, customColor = "#e8b8ff") {
 }
 
 function UserProfilePage() {
-  const navigate = useNavigate();
   const { userId } = useParams();
+  return <PublicUserProfile key={userId} userId={userId} />;
+}
+
+function PublicUserProfile({ userId }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const chatContext = location.state || {};
+  const chatId = Number(chatContext.chatId) > 0 ? Number(chatContext.chatId) : null;
+  let currentUserId;
+  try { currentUserId = JSON.parse(localStorage.getItem("user") || "null")?.id; } catch { /* session data unavailable */ }
+  const chatHistory = useChatHistory(currentUserId, chatId, Boolean(chatId));
 
   const [themeSettings] = useState(getSavedThemeSettings());
   const palette = useMemo(
@@ -84,34 +100,38 @@ function UserProfilePage() {
   }, [palette]);
 
   useEffect(() => {
-    loadPublicProfile();
-  }, [userId]);
+    const controller = new AbortController();
+    let active = true;
 
-  async function loadPublicProfile() {
-    try {
-      setLoading(true);
-      setError("");
-
-      const response = await fetch(`http://localhost:8080/api/users/${userId}/public-profile`);
-
-      let data = null;
+    async function fetchPublicProfile() {
       try {
-        data = await response.json();
-      } catch {
-        data = null;
+        const response = await authFetch(`/api/users/${userId}/public-profile?compact=true`, {
+          signal: controller.signal,
+        });
+        if ([403, 404, 410].includes(response.status)) {
+          throw new Error("Профиль пользователя недоступен");
+        }
+        if (!response.ok) throw new Error("Не удалось загрузить профиль пользователя");
+        const data = await response.json();
+        if (active) {
+          setProfile(data);
+          setError("");
+        }
+      } catch (err) {
+        if (active && err.name !== "AbortError") {
+          setError(err.message || "Ошибка загрузки профиля");
+        }
+      } finally {
+        if (active) setLoading(false);
       }
-
-      if (!response.ok) {
-        throw new Error(data?.message || "Не удалось загрузить профиль пользователя");
-      }
-
-      setProfile(data);
-    } catch (err) {
-      setError(err.message || "Ошибка загрузки профиля");
-    } finally {
-      setLoading(false);
     }
-  }
+
+    fetchPublicProfile();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [userId]);
 
   const avatarLetter = profile?.username?.charAt(0)?.toUpperCase() || "U";
 
@@ -128,11 +148,12 @@ function UserProfilePage() {
         style={{
           width: "100%",
           maxWidth: 390,
-          minHeight: "100vh",
+        height: "100dvh",
           background: palette.pageBg,
           color: palette.text,
           borderRadius: 32,
-          overflow: "hidden",
+          overflowY: "auto",
+          overscrollBehavior: "contain",
           boxSizing: "border-box",
           border: `1px solid ${palette.border}`,
         }}
@@ -147,7 +168,9 @@ function UserProfilePage() {
           }}
         >
           <button
-            onClick={() => navigate(-1)}
+            type="button"
+            aria-label="Назад"
+            onClick={() => navigate(chatId ? `/chats/${chatId}` : '/chats', { replace: true })}
             style={{
               background: "transparent",
               border: "none",
@@ -178,7 +201,7 @@ function UserProfilePage() {
                 }}
               >
                 {profile?.avatarUrl ? (
-                  <img
+                  <ProtectedImage
                     src={profile.avatarUrl}
                     alt="avatar"
                     style={{
@@ -209,8 +232,12 @@ function UserProfilePage() {
                 )}
               </div>
 
+              <ProfileStories key={`${currentUserId}:${userId}`} authorId={userId} viewerId={currentUserId} palette={palette} />
               <Field palette={palette} label="Имя" value={profile?.username || ""} />
-              <Field palette={palette} label="ID" value={profile?.publicId || ""} />
+              <Field palette={palette} label="ID" value={profile?.publicId && (
+                <PrivateChatIdentity currentUserId={currentUserId} targetUserId={Number(userId)}>@{profile.publicId}</PrivateChatIdentity>
+              )} />
+              {profile?.email && <Field palette={palette} label="Почта" value={profile.email} />}
               <Field palette={palette} label="О себе" value={profile?.bio || "Не указано"} multiline />
               <Field
                 palette={palette}
@@ -218,6 +245,14 @@ function UserProfilePage() {
                 value={profile?.birthDate || "Не указана"}
               />
             </div>
+            {chatId && <ContactInfoPanel
+              active
+              materialsOnly
+              chatId={chatId}
+              user={profile}
+              historyRevision={chatHistory.data?.historyRevision ?? (Number.isFinite(chatContext.historyRevision) ? chatContext.historyRevision : undefined)}
+              clearedThrough={Math.max(Number(chatContext.clearedThrough) || 0, chatHistory.data?.clearedThroughMessageId || 0)}
+            />}
           </>
         )}
       </div>

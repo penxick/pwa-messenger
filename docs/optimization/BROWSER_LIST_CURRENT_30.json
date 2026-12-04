@@ -1,0 +1,549 @@
+{
+  "scope": "Current-only real loopback HTTP/H2,12text chats,no avatars; desktop1440x900;2warmup+30fresh-context cold/reload pairs; ready after expected DOM rows+double rAF,not physical paint; warm has verified account-scoped disk cache; no API mocks/polling/Push/device or historical baseline",
+  "measuredAtUtc": "2026-11-14T16:25:37.905Z",
+  "javaVersion": "21.0.9+7-LTS-338",
+  "nodeVersion": "v26.13.0",
+  "database": "H2",
+  "databaseVersion": "2.3.232 (2024-08-11)",
+  "browser": "157.0.8103.78",
+  "count": 30,
+  "entry": "/assets/index-C5fKdjSk.js",
+  "entrySha256": "bbaee44e79dd728048b687686141651df430603552c80083ee3f4b641e225cb9",
+  "scriptSha256": "8168c3b6bb1938a94de8e6c4413f4570888a3b5c2b13a2ab5c21f91f75523aba",
+  "fixtureSha256": "f1872e93fba8210dfe9757d4574ec3f63968a4b0c670d7a38eba070bc3e9e6f3",
+  "javaFixtureSha256": "bf5397d7b462b570de9bc399521ba1a50545ff912c6a661be3c8b4a17160b231",
+  "summary": {
+    "cold": {
+      "readyMs": {
+        "p50": 145.40000000223517,
+        "p95": 159.69999999925494
+      },
+      "listRequestStartMs": {
+        "p50": 78.60000000149012,
+        "p95": 88.69999999925494
+      },
+      "listBodyMs": {
+        "p50": 97.5,
+        "p95": 111.10000000149012
+      },
+      "listHttpMs": {
+        "p50": 17.5,
+        "p95": 27.900000002235174
+      },
+      "listCalls": {
+        "p50": 1,
+        "p95": 1
+      },
+      "readyBeforeBody": 0
+    },
+    "warm": {
+      "readyMs": {
+        "p50": 53.100000001490116,
+        "p95": 60.899999998509884
+      },
+      "listRequestStartMs": {
+        "p50": 41.600000001490116,
+        "p95": 47.80000000074506
+      },
+      "listBodyMs": {
+        "p50": 63.100000001490116,
+        "p95": 69.30000000074506
+      },
+      "listHttpMs": {
+        "p50": 19.399999998509884,
+        "p95": 27.800000000745058
+      },
+      "listCalls": {
+        "p50": 1,
+        "p95": 1
+      },
+      "readyBeforeBody": 26
+    }
+  },
+  "samples": {
+    "cold": [
+      {
+        "readyMs": 146.30000000074506,
+        "listCalls": 1,
+        "listRequestStartMs": 78.59999999776483,
+        "listBodyMs": 106.5,
+        "listHttpMs": 27.900000002235174,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 131.60000000149012,
+        "listCalls": 1,
+        "listRequestStartMs": 64,
+        "listBodyMs": 90.19999999925494,
+        "listHttpMs": 26.199999999254942,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 145.40000000223517,
+        "listCalls": 1,
+        "listRequestStartMs": 77.60000000149012,
+        "listBodyMs": 101,
+        "listHttpMs": 23.399999998509884,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 154.5,
+        "listCalls": 1,
+        "listRequestStartMs": 87.19999999925494,
+        "listBodyMs": 115.5,
+        "listHttpMs": 28.300000000745058,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 136.40000000223517,
+        "listCalls": 1,
+        "listRequestStartMs": 60.80000000074506,
+        "listBodyMs": 79.40000000223517,
+        "listHttpMs": 18.600000001490116,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 146.40000000223517,
+        "listCalls": 1,
+        "listRequestStartMs": 62.100000001490116,
+        "listBodyMs": 83.80000000074506,
+        "listHttpMs": 21.699999999254942,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 149,
+        "listCalls": 1,
+        "listRequestStartMs": 60.399999998509884,
+        "listBodyMs": 78.59999999776483,
+        "listHttpMs": 18.199999999254942,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 132.19999999925494,
+        "listCalls": 1,
+        "listRequestStartMs": 60.80000000074506,
+        "listBodyMs": 79,
+        "listHttpMs": 18.199999999254942,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 142.30000000074506,
+        "listCalls": 1,
+        "listRequestStartMs": 78.60000000149012,
+        "listBodyMs": 99.70000000298023,
+        "listHttpMs": 21.100000001490116,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 133.30000000074506,
+        "listCalls": 1,
+        "listRequestStartMs": 78.90000000223517,
+        "listBodyMs": 96.40000000223517,
+        "listHttpMs": 17.5,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 153.80000000074506,
+        "listCalls": 1,
+        "listRequestStartMs": 84.59999999776483,
+        "listBodyMs": 101.69999999925494,
+        "listHttpMs": 17.100000001490116,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 135,
+        "listCalls": 1,
+        "listRequestStartMs": 62.30000000074506,
+        "listBodyMs": 77.5,
+        "listHttpMs": 15.199999999254942,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 146.69999999925494,
+        "listCalls": 1,
+        "listRequestStartMs": 77.69999999925494,
+        "listBodyMs": 98.5,
+        "listHttpMs": 20.800000000745058,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 138.60000000149012,
+        "listCalls": 1,
+        "listRequestStartMs": 82.40000000223517,
+        "listBodyMs": 99.5,
+        "listHttpMs": 17.099999997764826,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 159.69999999925494,
+        "listCalls": 1,
+        "listRequestStartMs": 61.900000002235174,
+        "listBodyMs": 82.19999999925494,
+        "listHttpMs": 20.299999997019768,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 153.80000000074506,
+        "listCalls": 1,
+        "listRequestStartMs": 88.69999999925494,
+        "listBodyMs": 107.10000000149012,
+        "listHttpMs": 18.400000002235174,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 144.80000000074506,
+        "listCalls": 1,
+        "listRequestStartMs": 81.59999999776483,
+        "listBodyMs": 97.39999999850988,
+        "listHttpMs": 15.800000000745058,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 131,
+        "listCalls": 1,
+        "listRequestStartMs": 61.5,
+        "listBodyMs": 77.40000000223517,
+        "listHttpMs": 15.900000002235174,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 150.60000000149012,
+        "listCalls": 1,
+        "listRequestStartMs": 82.90000000223517,
+        "listBodyMs": 101,
+        "listHttpMs": 18.099999997764826,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 153.5,
+        "listCalls": 1,
+        "listRequestStartMs": 84.5,
+        "listBodyMs": 102.5,
+        "listHttpMs": 18,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 154.59999999776483,
+        "listCalls": 1,
+        "listRequestStartMs": 86.59999999776483,
+        "listBodyMs": 103.89999999850988,
+        "listHttpMs": 17.300000000745058,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 145,
+        "listCalls": 1,
+        "listRequestStartMs": 83.09999999776483,
+        "listBodyMs": 98.79999999701977,
+        "listHttpMs": 15.699999999254942,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 144.39999999850988,
+        "listCalls": 1,
+        "listRequestStartMs": 78.79999999701977,
+        "listBodyMs": 94.69999999925494,
+        "listHttpMs": 15.900000002235174,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 157.39999999850988,
+        "listCalls": 1,
+        "listRequestStartMs": 83.69999999925494,
+        "listBodyMs": 101,
+        "listHttpMs": 17.300000000745058,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 142.80000000074506,
+        "listCalls": 1,
+        "listRequestStartMs": 61.599999997764826,
+        "listBodyMs": 75.80000000074506,
+        "listHttpMs": 14.200000002980232,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 142.60000000149012,
+        "listCalls": 1,
+        "listRequestStartMs": 78.5,
+        "listBodyMs": 96,
+        "listHttpMs": 17.5,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 139.79999999701977,
+        "listCalls": 1,
+        "listRequestStartMs": 82.29999999701977,
+        "listBodyMs": 97.5,
+        "listHttpMs": 15.200000002980232,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 146.10000000149012,
+        "listCalls": 1,
+        "listRequestStartMs": 78.40000000223517,
+        "listBodyMs": 92.30000000074506,
+        "listHttpMs": 13.899999998509884,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 157.09999999776483,
+        "listCalls": 1,
+        "listRequestStartMs": 83.5,
+        "listBodyMs": 100.89999999850988,
+        "listHttpMs": 17.399999998509884,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 162.19999999925494,
+        "listCalls": 1,
+        "listRequestStartMs": 95,
+        "listBodyMs": 111.10000000149012,
+        "listHttpMs": 16.100000001490116,
+        "readyBeforeBody": false
+      }
+    ],
+    "warm": [
+      {
+        "readyMs": 48.80000000074506,
+        "listCalls": 1,
+        "listRequestStartMs": 42.100000001490116,
+        "listBodyMs": 68.5,
+        "listHttpMs": 26.399999998509884,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 49.5,
+        "listCalls": 1,
+        "listRequestStartMs": 40,
+        "listBodyMs": 65.89999999850988,
+        "listHttpMs": 25.899999998509884,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 53.100000001490116,
+        "listCalls": 1,
+        "listRequestStartMs": 41.899999998509884,
+        "listBodyMs": 69.69999999925494,
+        "listHttpMs": 27.800000000745058,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 47.5,
+        "listCalls": 1,
+        "listRequestStartMs": 39.5,
+        "listBodyMs": 63.20000000298023,
+        "listHttpMs": 23.700000002980232,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 52,
+        "listCalls": 1,
+        "listRequestStartMs": 42.19999999925494,
+        "listBodyMs": 67.19999999925494,
+        "listHttpMs": 25,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 50.30000000074506,
+        "listCalls": 1,
+        "listRequestStartMs": 39.69999999925494,
+        "listBodyMs": 68.5,
+        "listHttpMs": 28.800000000745058,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 56.900000002235174,
+        "listCalls": 1,
+        "listRequestStartMs": 41.600000001490116,
+        "listBodyMs": 60.19999999925494,
+        "listHttpMs": 18.599999997764826,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 59,
+        "listCalls": 1,
+        "listRequestStartMs": 42.69999999925494,
+        "listBodyMs": 63.900000002235174,
+        "listHttpMs": 21.200000002980232,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 59.600000001490116,
+        "listCalls": 1,
+        "listRequestStartMs": 43.5,
+        "listBodyMs": 64.5,
+        "listHttpMs": 21,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 60.899999998509884,
+        "listCalls": 1,
+        "listRequestStartMs": 46.600000001490116,
+        "listBodyMs": 67.39999999850988,
+        "listHttpMs": 20.799999997019768,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 57.5,
+        "listCalls": 1,
+        "listRequestStartMs": 38.80000000074506,
+        "listBodyMs": 62.20000000298023,
+        "listHttpMs": 23.400000002235174,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 51.899999998509884,
+        "listCalls": 1,
+        "listRequestStartMs": 42,
+        "listBodyMs": 61.399999998509884,
+        "listHttpMs": 19.399999998509884,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 51.69999999925494,
+        "listCalls": 1,
+        "listRequestStartMs": 43.80000000074506,
+        "listBodyMs": 64.59999999776483,
+        "listHttpMs": 20.799999997019768,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 58.099999997764826,
+        "listCalls": 1,
+        "listRequestStartMs": 42.599999997764826,
+        "listBodyMs": 64.5,
+        "listHttpMs": 21.900000002235174,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 59.20000000298023,
+        "listCalls": 1,
+        "listRequestStartMs": 42.5,
+        "listBodyMs": 63.100000001490116,
+        "listHttpMs": 20.600000001490116,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 57.30000000074506,
+        "listCalls": 1,
+        "listRequestStartMs": 47.80000000074506,
+        "listBodyMs": 67.19999999925494,
+        "listHttpMs": 19.399999998509884,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 50.899999998509884,
+        "listCalls": 1,
+        "listRequestStartMs": 39.399999998509884,
+        "listBodyMs": 58.100000001490116,
+        "listHttpMs": 18.700000002980232,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 59,
+        "listCalls": 1,
+        "listRequestStartMs": 38.70000000298023,
+        "listBodyMs": 55.80000000074506,
+        "listHttpMs": 17.099999997764826,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 60.099999997764826,
+        "listCalls": 1,
+        "listRequestStartMs": 44.5,
+        "listBodyMs": 63.79999999701977,
+        "listHttpMs": 19.299999997019768,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 47.399999998509884,
+        "listCalls": 1,
+        "listRequestStartMs": 38.79999999701977,
+        "listBodyMs": 58.19999999925494,
+        "listHttpMs": 19.400000002235174,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 57.5,
+        "listCalls": 1,
+        "listRequestStartMs": 45.19999999925494,
+        "listBodyMs": 64,
+        "listHttpMs": 18.800000000745058,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 47.099999997764826,
+        "listCalls": 1,
+        "listRequestStartMs": 41.399999998509884,
+        "listBodyMs": 60.19999999925494,
+        "listHttpMs": 18.800000000745058,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 60.599999997764826,
+        "listCalls": 1,
+        "listRequestStartMs": 42.69999999925494,
+        "listBodyMs": 59.599999997764826,
+        "listHttpMs": 16.899999998509884,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 50.399999998509884,
+        "listCalls": 1,
+        "listRequestStartMs": 40.30000000074506,
+        "listBodyMs": 58.899999998509884,
+        "listHttpMs": 18.599999997764826,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 73.39999999850988,
+        "listCalls": 1,
+        "listRequestStartMs": 53.099999997764826,
+        "listBodyMs": 69.30000000074506,
+        "listHttpMs": 16.200000002980232,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 48.19999999925494,
+        "listCalls": 1,
+        "listRequestStartMs": 38.79999999701977,
+        "listBodyMs": 57.19999999925494,
+        "listHttpMs": 18.400000002235174,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 52.69999999925494,
+        "listCalls": 1,
+        "listRequestStartMs": 41.100000001490116,
+        "listBodyMs": 59.600000001490116,
+        "listHttpMs": 18.5,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 58.5,
+        "listCalls": 1,
+        "listRequestStartMs": 38.19999999925494,
+        "listBodyMs": 52.69999999925494,
+        "listHttpMs": 14.5,
+        "readyBeforeBody": false
+      },
+      {
+        "readyMs": 50.69999999925494,
+        "listCalls": 1,
+        "listRequestStartMs": 41.600000001490116,
+        "listBodyMs": 58.19999999925494,
+        "listHttpMs": 16.599999997764826,
+        "readyBeforeBody": true
+      },
+      {
+        "readyMs": 57.20000000298023,
+        "listCalls": 1,
+        "listRequestStartMs": 40.400000002235174,
+        "listBodyMs": 59.600000001490116,
+        "listHttpMs": 19.199999999254942,
+        "readyBeforeBody": true
+      }
+    ]
+  }
+}

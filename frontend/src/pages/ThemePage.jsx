@@ -124,7 +124,7 @@ function ThemeOption({ title, circleColor, selected, onClick, palette }) {
   );
 }
 
-function ThemePage() {
+function ThemePage({ embedded = false, onBack }) {
   const navigate = useNavigate();
 
   const [themeSettings, setThemeSettings] = useState(getSavedThemeSettings());
@@ -142,6 +142,7 @@ function ThemePage() {
   const saveTheme = (nextSettings) => {
     localStorage.setItem("appTheme", JSON.stringify(nextSettings));
     setThemeSettings(nextSettings);
+    window.dispatchEvent(new Event("penx-theme-change"));
   };
 
   const handlePresetClick = (mode) => {
@@ -161,7 +162,8 @@ function ThemePage() {
   return (
     <div
       style={{
-        minHeight: "100vh",
+        height: embedded ? "100%" : "100dvh",
+        minHeight: embedded ? 0 : "100dvh",
         background: palette.pageBg,
         display: "flex",
         justifyContent: "center",
@@ -170,12 +172,14 @@ function ThemePage() {
       <div
         style={{
           width: "100%",
-          maxWidth: 390,
-          minHeight: "100vh",
+          maxWidth: embedded ? "none" : 390,
+          height: embedded ? "100%" : "100dvh",
+          minHeight: embedded ? 0 : "100dvh",
           background: palette.pageBg,
           color: palette.text,
-          borderRadius: 32,
-          overflow: "hidden",
+          borderRadius: embedded ? 0 : 32,
+          overflowY: "auto",
+          overflowX: "hidden",
           boxSizing: "border-box",
           border: `1px solid ${palette.border}`,
         }}
@@ -190,7 +194,7 @@ function ThemePage() {
           }}
         >
           <button
-            onClick={() => navigate("/settings")}
+            onClick={() => embedded ? onBack?.() : navigate("/settings")}
             style={{
               background: "transparent",
               border: "none",
